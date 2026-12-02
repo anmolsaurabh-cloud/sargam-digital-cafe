@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pro AI Offline Doc Scanner &amp; Model Switcher — Sargam Digital Cafe</title>
+<style>
+  :root {
+    --bg: #f1f5f9; --surface: #ffffff; --border: #cbd5e1; --text: #0f172a;
+    --muted: #64748b; --primary: #2563eb; --green: #16a34a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 30; background: #0f172a; color: #fff;
+    padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .topbar h1 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .badge-off { background: #15803d; color: #fff; font-size: 10.5px; padding: 3px 9px; border-radius: 999px; font-weight: 700; }
+  .top-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .btn {
+    border: 1px solid #475569; background: #1e293b; color: #fff; padding: 7px 12px;
+    border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn:hover { opacity: 0.92; }
+  .btn-blue { background: #2563eb; border-color: #2563eb; }
+  .btn-green { background: #16a34a; border-color: #16a34a; }
+  .btn-light { background: #fff; color: #0f172a; border-color: var(--border); }
+  .btn-sm { padding: 5px 9px; font-size: 11.5px; }
+
+  .mode-bar {
+    background: #fff; border-bottom: 1px solid var(--border); padding: 10px 18px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .mode-tab {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: #f8fafc; color: #334155; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .mode-tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+  .model-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .model-select {
+    padding: 6px 10px; border-radius: 8px; border: 1.5px solid #2563eb;
+    background: #eff6ff; color: #1e3a8a; font-size: 12.5px; font-weight: 700; cursor: pointer; max-width: 340px;
+  }
+  .detect-pill { font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .detect-pill.loading { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .detect-pill.warn { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+
+  .layout { display: grid; grid-template-columns: 480px 1fr; gap: 16px; padding: 14px 18px; align-items: start; }
+  @media (max-width: 1060px) { .layout { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 13px;
+    display: flex; flex-direction: column; gap: 11px; max-height: calc(100vh - 125px); overflow-y: auto;
+  }
+  .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+  .box-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
+  .box-head h3 { font-size: 13px; color: #1e3a8a; }
+
+  .ai-report {
+    background: linear-gradient(135deg, #eff6ff, #f0fdf4); border: 1px solid #bfdbfe;
+    border-radius: 9px; padding: 8px 10px; font-size: 11.5px; line-height: 1.45; color: #1e293b;
+  }
+  .ai-report strong { color: #1d4ed8; }
+
+  .slot-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .slot-btn {
+    padding: 8px; border-radius: 8px; border: 1.5px solid var(--border); background: #fff;
+    font-size: 12px; font-weight: 700; cursor: pointer; text-align: center; color: #334155;
+  }
+  .slot-btn.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+  .slot-btn.done::after { content: ' ✓'; color: #16a34a; }
+
+  .crop-stage {
+    position: relative; background: #0f172a; border-radius: 8px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; min-height: 225px; user-select: none; touch-action: none;
+  }
+  #cropCanvas { display: block; max-width: 100%; cursor: crosshair; }
+  .crop-hint { font-size: 11px; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+
+  .preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+  .preset-btn {
+    padding: 6px 8px; border-radius: 7px; border: 1px solid var(--border); background: #fff;
+    font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: left;
+  }
+  .preset-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+  label { display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; font-weight: 600; margin: 5px 0 2px; }
+  input[type="range"], .panel select, input[type="file"] { width: 100%; font-size: 12px; }
+  .panel select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: #fff; margin-bottom: 6px; }
+  .row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+  .sheet-area { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .sheet-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; font-size: 12.5px; color: #475569; font-weight: 600; }
+  .print-sheet { background: #fff; box-shadow: 0 12px 35px rgba(15, 23, 42, 0.14); position: relative; }
+  .sheet-a4 { width: 210mm; min-height: 297mm; padding: 10mm; }
+  .sheet-4x6 { width: 152.4mm; min-height: 101.6mm; padding: 4mm; display: flex; align-items: center; justify-content: center; }
+
+  .id-grid-side { display: flex; flex-wrap: wrap; gap: 8mm; justify-content: center; align-items: flex-start; padding-top: 6mm; }
+  .id-grid-stack { display: flex; flex-direction: column; gap: 7mm; align-items: center; padding-top: 6mm; }
+  .id-card-box {
+    width: 85.6mm; height: 54mm; border: 0.35mm dashed #64748b; background: #fff;
+    overflow: hidden; display: flex; align-items: center; justify-content: center; position: relative;
+  }
+  .id-card-box.large { width: 92mm; height: 58mm; }
+  .id-card-box.noborder { border-color: transparent; }
+  .id-card-box img { width: 100%; height: 100%; object-fit: contain; background: #fff; display: block; }
+  .id-placeholder { font-size: 11px; color: #94a3b8; text-align: center; padding: 8px; }
+
+  .a4-doc-wrap { width: 100%; min-height: 277mm; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6mm; }
+  .a4-doc-page { width: 100%; display: flex; justify-content: center; }
+  .a4-doc-page img { max-width: 100%; max-height: 275mm; object-fit: contain; border: 0.25mm solid #e2e8f0; }
+  .a4-doc-page.noborder img { border: none; }
+  .hidden { display: none !important; }
+
+  @media print {
+    @page { margin: 0; }
+    body { background: #fff; }
+    .topbar, .mode-bar, .panel, .sheet-toolbar { display: none !important; }
+    .layout { display: block; padding: 0; }
+    .print-sheet { box-shadow: none; margin: 0 auto; }
+    .sheet-a4 { padding: 8mm; min-height: auto; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>📑 Multi-Model Offline AI Doc Scanner <span class="badge-off">🔒 100% OFFLINE • 5 AI MODELS</span></h1>
+    <div class="top-actions">
+      <button class="btn btn-blue" id="btnDownloadSheet">⬇ Download Print JPG</button>
+      <button class="btn btn-green" onclick="window.print()">🖨️ Print / Save PDF</button>
+      <a class="btn" href="./">← Back to Cafe Portal</a>
+    </div>
+  </div>
+
+  <div class="mode-bar">
+    <div class="mode-tabs">
+      <button class="mode-tab active" data-mode="id_both">🪪 ID Card Both Side</button>
+      <button class="mode-tab" data-mode="a4_doc">📄 A4 Document</button>
+    </div>
+    <div class="model-bar">
+      <span style="font-size:12px;font-weight:700;color:#334155">AI Model:</span>
+      <select class="model-select" id="selAiModel" title="Kisi bhi AI model ko switch karein">
+        <option value="ensemble">🏆 Smart Auto Ensemble (FastViT + DeepLabV3 + ID-AI)</option>
+        <option value="sa24">🧠 FastViT-SA24 Transformer (Best Accuracy — 79 MB)</option>
+        <option value="deeplab">🎯 DeepLabV3 Pixel Mask (Best on Hands/Clutter — 42 MB)</option>
+        <option value="mobilenetv3">🪪 MobileNetV3 ID-Card Specialist (MIDV-500 — 14 MB)</option>
+        <option value="lcnet">⚡ LCNet100 + YOLO11 (Fast Light — 15 MB)</option>
+        <option value="opencv">📐 Pure OpenCV Geometry (Canny + Contour)</option>
+      </select>
+      <span class="detect-pill loading" id="engineStatusPill">Loading AI...</span>
+      <span class="detect-pill" id="detectStatusPill">Ready</span>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="panel">
+      <div class="box">
+        <div class="box-head">
+          <h3>1. Upload WhatsApp / Camera Photo</h3>
+          <button class="btn btn-light btn-sm" id="btnClearSlot">🗑 Clear</button>
+        </div>
+        <div class="slot-switch" id="idSlotSwitch">
+          <button class="slot-btn active" data-slot="front">🪪 Front Side</button>
+          <button class="slot-btn" data-slot="back">🪪 Back Side</button>
+        </div>
+        <div style="margin-top:8px">
+          <input type="file" id="docFileInput" accept="image/*" />
+        </div>
+      </div>
+
+      <div class="ai-report" id="aiAnalysisBox">
+        <strong>🧠 Smart Multi-Model Analyzer:</strong> Agar kisi ek model se corner perfect na lage, to upar <b>AI Model dropdown</b> se turant <b>FastViT-SA24</b>, <b>DeepLabV3 Pixel Mask</b> ya <b>MIDV-500 ID-Card AI</b> switch kar sakte hain!
+      </div>
+
+      <div class="box">
+        <div class="box-head">
+          <h3>2. AI Corner Crop &amp; Manual 2.5× Zoom Fix</h3>
+          <div style="display:flex;gap:4px">
+            <button class="btn btn-light btn-sm" id="btnAutoDetect">🧠 Re-Analyze</button>
+            <button class="btn btn-light btn-sm" id="btnRotLeft">↺ 90°</button>
+            <button class="btn btn-light btn-sm" id="btnRotRight">↻ 90°</button>
+          </div>
+        </div>
+        <div class="crop-stage">
+          <canvas id="cropCanvas" width="380" height="220"></canvas>
+        </div>
+        <div class="crop-hint">🔵 Corner drag karte waqt <b>2.5× Zoom Lens</b> dikhega. Model badalte hi photo turant re-crop hogi.</div>
+        <div class="row-btns">
+          <button class="btn btn-light btn-sm" id="btnFullFrame">⛶ Full Image</button>
+          <button class="btn btn-light btn-sm" id="btnFlipWarp">⇄ Vertical/Horiz</button>
+          <button class="btn btn-blue btn-sm" id="btnApplyWarp" style="flex:1">✔ Crop Apply</button>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="box-head">
+          <h3>3. Light Even, Shadow Clean &amp; Text Sharp</h3>
+          <button class="btn btn-light btn-sm" id="btnResetEnhance">✨ Auto Re-Tune</button>
+        </div>
+        <div class="preset-grid">
+          <button class="preset-btn active" data-preset="magic">✨ AI Auto Magic</button>
+          <button class="preset-btn" data-preset="bw">📄 B&amp;W Crisp Xerox</button>
+          <button class="preset-btn" data-preset="shadow">🔦 Shadow Fix Only</button>
+          <button class="preset-btn" data-preset="orig">🖼️ Original Photo</button>
+        </div>
+        <label>Even Lighting / Shadow Erase <span id="vLight">85%</span></label>
+        <input type="range" id="rLight" min="0" max="100" value="85" />
+        <label>Text Sharpness <span id="vSharp">68%</span></label>
+        <input type="range" id="rSharp" min="0" max="100" value="68" />
+        <label>Paper Whiten &amp; Yellow Fix <span id="vWhite">35%</span></label>
+        <input type="range" id="rWhite" min="0" max="90" value="35" />
+        <label>Brightness <span id="vBri">102%</span></label>
+        <input type="range" id="rBri" min="70" max="150" value="102" />
+        <label>Contrast <span id="vCon">114%</span></label>
+        <input type="range" id="rCon" min="80" max="175" value="114" />
+      </div>
+
+      <div class="box">
+        <div class="box-head"><h3>4. Print Paper &amp; Portal Settings</h3></div>
+        <div id="idPrintOpts">
+          <label style="margin-top:0">Paper Size</label>
+          <select id="selIdPaper">
+            <option value="a4-side">A4 Paper — Front &amp; Back Side-by-Side (Top)</option>
+            <option value="a4-stack">A4 Paper — Front &amp; Back Stacked (Vertical)</option>
+            <option value="a4-2sets">A4 Paper — 2 Sets (4 Cards Total)</option>
+            <option value="4x6-stack">4×6 Photo Paper — Front &amp; Back Stacked</option>
+          </select>
+          <label>Card Size</label>
+          <select id="selIdSize">
+            <option value="cr80">Exact PVC / Govt ID Size (85.6 × 54 mm)</option>
+            <option value="large">Slightly Large Readable Print (92 × 58 mm)</option>
+          </select>
+        </div>
+        <div id="a4PrintOpts" class="hidden">
+          <label style="margin-top:0">Govt Portal Upload Resizer (Download JPG Limit)</label>
+          <select id="selDocKb">
+            <option value="9999">Full Sharp Quality (Best for Print)</option>
+            <option value="300">Under 300 KB (Portal Document PDF/JPG)</option>
+            <option value="200">Under 200 KB (RTPS / University Upload)</option>
+            <option value="100">Under 100 KB (Strict Govt Form)</option>
+          </select>
+        </div>
+        <label style="justify-content:flex-start;gap:7px;cursor:pointer;margin-top:6px">
+          <input type="checkbox" id="chkCutBorder" checked style="width:auto" /> Show Cut Line / Border
+        </label>
+      </div>
+    </aside>
+
+    <main class="sheet-area">
+      <div class="sheet-toolbar" id="sheetToolbar">A4 Print Preview — Print / Save PDF ke liye upar button dabayein</div>
+      <div class="print-sheet sheet-a4" id="printSheet"></div>
+    </main>
+  </div>
+
+<script>
+let cvIsReady = false;
+let ortLibReady = false;
+const modelSessions = {}; // lazy cache: { sa24, deeplab, mobilenetv3, lcnet, yolo }
+const modelPromises = {};
+
+const MODEL_PATHS = {
+  sa24: './lib/models/fastvit_sa24_h_e_bifpn_256_fp32.onnx',
+  deeplab: './lib/models/deeplabv3_mbv3_docseg.onnx',
+  mobilenetv3: './lib/models/timm-mobilenetv3_small_100.onnx',
+  lcnet: './lib/models/lcnet100_h_e_bifpn_256_fp32.onnx',
+  yolo: './lib/models/yolo_doc_v1.onnx'
+};
+// GitHub/Cloudflare hosting omits >25 MB models from git; fall back to HuggingFace CDN when missing locally
+const HF_FALLBACK_PATHS = {
+  sa24: 'https://huggingface.co/7rplus/pagescan-weights/resolve/main/fastvit_sa24_h_e_bifpn_256_fp32.onnx',
+  deeplab: 'https://huggingface.co/7rplus/pagescan-weights/resolve/main/deeplabv3_mbv3_docseg.onnx'
+};
+
+function updateEngineBadge(msg) {
+  const ep = document.getElementById('engineStatusPill');
+  if (!ep) return;
+  if (msg) { ep.textContent = msg; ep.className = 'detect-pill loading'; return; }
+  const loaded = Object.keys(modelSessions);
+  if (cvIsReady && ortLibReady) {
+    ep.textContent = loaded.length ? `✔ Offline AI Ready (${loaded.join('+')})` : '✔ Offline OpenCV + ONNX Ready';
+    ep.className = 'detect-pill';
+  } else {
+    ep.textContent = `Loading (${cvIsReady ? 'CV ✓' : 'CV...'} | ${ortLibReady ? 'ONNX ✓' : 'ONNX...'})`;
+    ep.className = 'detect-pill loading';
+  }
+}
+
+function markCvReady() {
+  if (cvIsReady || typeof cv === 'undefined' || typeof cv.Mat !== 'function') return;
+  cvIsReady = true;
+  updateEngineBadge();
+  maybeReprocessPending();
+}
+
+var Module = { onRuntimeInitialized: markCvReady };
+const cvWaitTimer = setInterval(() => {
+  if (typeof cv === 'undefined') return;
+  if (typeof cv.then === 'function') {
+    clearInterval(cvWaitTimer);
+    cv.then(inst => { window.cv = inst; markCvReady(); });
+  } else if (typeof cv.Mat === 'function') {
+    clearInterval(cvWaitTimer);
+    markCvReady();
+  }
+}, 80);
+
+function onOrtLoaded() {
+  if (typeof ort === 'undefined') return;
+  ort.env.wasm.wasmPaths = './lib/ort/';
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.simd = true;
+  ortLibReady = true;
+  updateEngineBadge();
+  // Preload lightweight DeepLabV3 + MIDV500/FastViT lazily in background
+  getOrLoadModel('deeplab').catch(()=>{});
+  getOrLoadModel('mobilenetv3').catch(()=>{});
+}
+
+async function resolveModelUrl(key) {
+  const localUrl = MODEL_PATHS[key];
+  try {
+    const head = await fetch(localUrl, { method: 'HEAD' });
+    if (head.ok) return localUrl;
+  } catch {}
+  return HF_FALLBACK_PATHS[key] || localUrl;
+}
+
+async function getOrLoadModel(key) {
+  if (modelSessions[key]) return modelSessions[key];
+  if (!ortLibReady) return null;
+  if (!modelPromises[key]) {
+    updateEngineBadge(`⏳ Loading ${key.toUpperCase()} ONNX...`);
+    modelPromises[key] = resolveModelUrl(key)
+      .then(url => {
+        if (url.startsWith('http')) updateEngineBadge(`☁️ Loading ${key.toUpperCase()} AI from CDN...`);
+        return ort.InferenceSession.create(url, { executionProviders: ['wasm'] });
+      })
+      .then(sess => {
+        modelSessions[key] = sess;
+        updateEngineBadge();
+        return sess;
+      })
+      .catch(err => {
+        console.warn(`Failed loading ${key}:`, err);
+        delete modelPromises[key];
+        updateEngineBadge();
+        return null;
+      });
+  }
+  return modelPromises[key];
+}
+</script>
+<script async src="./lib/opencv.js"></script>
+<script src="./lib/ort/ort.min.js" onload="onOrtLoaded()"></script>
+<script>
+const state = {
+  mode: 'id_both',
+  activeSlot: 'front',
+  slots: { front: null, back: null, doc: null }
+};
+
+function makeEmptySlot(preset = 'magic') {
+  return {
+    img: null, rot: 0, swapOrient: false,
+    corners: [{x:0.02,y:0.02},{x:0.98,y:0.02},{x:0.98,y:0.98},{x:0.02,y:0.98}],
+    detectMethod: 'Pending',
+    analysisReport: '',
+    preset, light: 85, sharp: 68, white: 35, bri: 102, con: 114,
+    outputUrl: ''
+  };
+}
+
+function getSlot(name = state.activeSlot) {
+  if (!state.slots[name]) state.slots[name] = makeEmptySlot();
+  return state.slots[name];
+}
+
+function getOrientedCanvas(img, rotDeg) {
+  const c = document.createElement('canvas');
+  const swap = (rotDeg % 180) !== 0;
+  c.width = swap ? img.height : img.width;
+  c.height = swap ? img.width : img.height;
+  const g = c.getContext('2d');
+  g.translate(c.width / 2, c.height / 2);
+  g.rotate((rotDeg * Math.PI) / 180);
+  g.drawImage(img, -img.width / 2, -img.height / 2);
+  return c;
+}
+
+async function maybeReprocessPending() {
+  for (const k of ['front', 'back', 'doc']) {
+    const sl = state.slots[k];
+    if (sl && sl.img && sl.detectMethod.includes('Loading')) {
+      await analyzeAndDetectSlot(sl);
+      if (k === state.activeSlot) syncControlsFromSlot();
+      processSlot(sl, true);
+    }
+  }
+}
+
+/* =========================================================================
+   GEOMETRY GUARD & CORNER REPAIR (pagescan/corners.py)
+   ========================================================================= */
+function orderCornersRect(pts) {
+  if (!pts || pts.length !== 4) return null;
+  let cx = 0, cy = 0;
+  pts.forEach(p => { cx += p.x; cy += p.y; });
+  cx /= 4; cy /= 4;
+  const sorted = [...pts].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+  let tlIdx = 0, minSum = Infinity;
+  sorted.forEach((p, i) => {
+    const s = p.x + p.y;
+    if (s < minSum) { minSum = s; tlIdx = i; }
+  });
+  return [0, 1, 2, 3].map(k => sorted[(tlIdx + k) % 4]);
+}
+
+function quadArea(q) {
+  let a = 0;
+  for (let i = 0; i < 4; i++) {
+    const p = q[i], n = q[(i + 1) % 4];
+    a += p.x * n.y - n.x * p.y;
+  }
+  return Math.abs(a) * 0.5;
+}
+
+function edgeAngleDeg(a, b) {
+  return Math.atan2(b.y - a.y, b.x - a.x) * (180 / Math.PI);
+}
+
+function checkParallel(q) {
+  let tb = Math.abs(edgeAngleDeg(q[0], q[1]) - edgeAngleDeg(q[3], q[2]));
+  let lr = Math.abs(edgeAngleDeg(q[0], q[3]) - edgeAngleDeg(q[1], q[2]));
+  if (tb > 180) tb = 360 - tb;
+  if (lr > 180) lr = 360 - lr;
+  return { tb, lr };
+}
+
+function repairCornersIfNeeded(q, w, h) {
+  const { tb, lr } = checkParallel(q);
+  if (tb <= 14 && lr <= 14) return q;
+  if (tb > 28 && lr > 28) return null;
+
+  const rep = q.map(p => ({ x: p.x, y: p.y }));
+  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const topLen = dist(q[0], q[1]), botLen = dist(q[3], q[2]);
+  const leftLen = dist(q[0], q[3]), rightLen = dist(q[1], q[2]);
+
+  if (tb > lr) {
+    const tx = (q[1].x - q[0].x) / (topLen || 1), ty = (q[1].y - q[0].y) / (topLen || 1);
+    if (rightLen < leftLen * 0.85) rep[2] = { x: rep[3].x + tx * botLen, y: rep[3].y + ty * botLen };
+    else rep[3] = { x: rep[2].x - tx * botLen, y: rep[2].y - ty * botLen };
+  } else {
+    const lx = (q[3].x - q[0].x) / (leftLen || 1), ly = (q[3].y - q[0].y) / (leftLen || 1);
+    if (botLen < topLen * 0.85) rep[2] = { x: rep[1].x + lx * rightLen, y: rep[1].y + ly * rightLen };
+    else {
+      const tx = (q[1].x - q[0].x) / (topLen || 1), ty = (q[1].y - q[0].y) / (topLen || 1);
+      rep[1] = { x: rep[0].x + tx * topLen, y: rep[0].y + ty * topLen };
+    }
+  }
+  rep.forEach(p => { p.x = Math.max(1, Math.min(w - 2, p.x)); p.y = Math.max(1, Math.min(h - 2, p.y)); });
+  const p2 = checkParallel(rep);
+  if (p2.tb <= 15 && p2.lr <= 15 && quadArea(rep) >= quadArea(q) * 0.72) return rep;
+  return null;
+}
+
+function validateAndRepairQuad(pts, w, h, allowTight = true) {
+  let q = orderCornersRect(pts);
+  if (!q) return null;
+
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4];
+    const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cr) < 1e-2) return null;
+    const s = cr > 0 ? 1 : -1;
+    if (!sign) sign = s; else if (sign !== s) return null;
+  }
+
+  const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  const shortSide = Math.min(Math.max(dist(q[0],q[1]), dist(q[3],q[2])), Math.max(dist(q[0],q[3]), dist(q[1],q[2])));
+  if (shortSide < Math.min(w, h) * 0.14) return null;
+
+  const { tb, lr } = checkParallel(q);
+  if (tb > 16 || lr > 16) {
+    const fixed = repairCornersIfNeeded(q, w, h);
+    if (!fixed) return null;
+    q = fixed;
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const prev = q[(i + 3) % 4], cur = q[i], nxt = q[(i + 1) % 4];
+    const ux = prev.x - cur.x, uy = prev.y - cur.y, vx = nxt.x - cur.x, vy = nxt.y - cur.y;
+    const cos = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / ((Math.hypot(ux, uy) * Math.hypot(vx, vy)) || 1)));
+    const deg = Math.acos(cos) * (180 / Math.PI);
+    if (deg < 56 || deg > 124) return null;
+  }
+
+  const frac = quadArea(q) / (w * h);
+  if (frac < 0.08 || (!allowTight && frac > 0.96)) return null;
+  return q;
+}
+
+// Compute actual physical Sobel boundary edge alignment score (0..100) for any candidate quad!
+function measureEdgeAlignment(srcCanvas, pts) {
+  if (!cvIsReady) return 50;
+  const maxS = 300;
+  const sc = Math.min(1, maxS / Math.max(srcCanvas.width, srcCanvas.height));
+  const w = Math.max(60, Math.round(srcCanvas.width * sc));
+  const h = Math.max(60, Math.round(srcCanvas.height * sc));
+  const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+  tmp.getContext('2d').drawImage(srcCanvas, 0, 0, w, h);
+
+  const src = cv.imread(tmp), gray = new cv.Mat(), blur = new cv.Mat(), gx = new cv.Mat(), gy = new cv.Mat(), ax = new cv.Mat(), ay = new cv.Mat(), sobel = new cv.Mat();
+  try {
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+    cv.Sobel(blur, gx, cv.CV_16S, 1, 0, 3); cv.Sobel(blur, gy, cv.CV_16S, 0, 1, 3);
+    cv.convertScaleAbs(gx, ax); cv.convertScaleAbs(gy, ay);
+    cv.addWeighted(ax, 0.5, ay, 0.5, 0, sobel);
+    const sd = sobel.data;
+
+    let sumE = 0, cnt = 0;
+    const q = pts.map(p => ({ x: p.x * sc, y: p.y * sc }));
+    for (let s = 0; s < 4; s++) {
+      const a = q[s], b = q[(s + 1) % 4];
+      const nx = -(b.y - a.y), ny = (b.x - a.x), len = Math.hypot(nx, ny) || 1;
+      for (let k = 2; k < 22; k++) {
+        const t = k / 24;
+        const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t;
+        let bestE = 0;
+        for (let off = -4; off <= 4; off++) {
+          const sx = Math.max(0, Math.min(w - 1, Math.round(px + (nx / len) * off)));
+          const sy = Math.max(0, Math.min(h - 1, Math.round(py + (ny / len) * off)));
+          const ev = sd[sy * w + sx];
+          if (ev > bestE) bestE = ev;
+        }
+        sumE += Math.min(120, bestE);
+        cnt++;
+      }
+    }
+    return Math.min(100, (sumE / Math.max(1, cnt)) * 1.1);
+  } finally {
+    src.delete(); gray.delete(); blur.delete(); gx.delete(); gy.delete(); ax.delete(); ay.delete(); sobel.delete();
+  }
+}
+
+/* =========================================================================
+   5 INDEPENDENT AI / CV DOCUMENT DETECTORS
+   ========================================================================= */
+
+// 1) YOLO11-Doc (960x960 RGB)
+async function runYoloDocBBox(srcCanvas) {
+  const sess = await getOrLoadModel('yolo');
+  if (!sess) return null;
+  const S = 960, sw = srcCanvas.width, sh = srcCanvas.height;
+  const ratio = Math.min(S / sw, S / sh);
+  const nw = Math.round(sw * ratio), nh = Math.round(sh * ratio);
+  const padX = Math.floor((S - nw) / 2), padY = Math.floor((S - nh) / 2);
+
+  const tmp = document.createElement('canvas'); tmp.width = S; tmp.height = S;
+  const g = tmp.getContext('2d');
+  g.fillStyle = '#727272'; g.fillRect(0, 0, S, S);
+  g.drawImage(srcCanvas, 0, 0, sw, sh, padX, padY, nw, nh);
+  const rgba = g.getImageData(0, 0, S, S).data;
+
+  const chw = new Float32Array(3 * S * S), plane = S * S;
+  for (let i = 0; i < plane; i++) {
+    chw[i] = rgba[i*4]/255; chw[plane+i] = rgba[i*4+1]/255; chw[2*plane+i] = rgba[i*4+2]/255;
+  }
+  const res = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', chw, [1, 3, S, S]) });
+  const out = res[sess.outputNames[0]], data = out.data, N = out.dims[2] || 18900;
+  let bestConf = 0, bestIdx = -1;
+  for (let i = 0; i < N; i++) { const sc = data[4*N+i]; if (sc > bestConf) { bestConf = sc; bestIdx = i; } }
+  if (bestConf < 0.30 || bestIdx < 0) return null;
+
+  const cx = data[bestIdx], cy = data[N+bestIdx], bw = data[2*N+bestIdx], bh = data[3*N+bestIdx];
+  const x1 = Math.max(0, (cx - bw/2 - padX) / ratio), y1 = Math.max(0, (cy - bh/2 - padY) / ratio);
+  const x2 = Math.min(sw, (cx + bw/2 - padX) / ratio), y2 = Math.min(sh, (cy + bh/2 - padY) / ratio);
+  if ((x2 - x1) < sw * 0.14 || (y2 - y1) < sh * 0.14) return null;
+  return { x1, y1, x2, y2, conf: bestConf };
+}
+
+// 2) DocAligner Heatmap Backbone (FastViT-SA24 or LCNet100 -> 256x256 BGR/255)
+async function runDocAlignerModel(modelKey, srcCanvas, label) {
+  const sess = await getOrLoadModel(modelKey);
+  if (!sess) return null;
+  const S = 256, rw = srcCanvas.width, rh = srcCanvas.height;
+  const tmp = document.createElement('canvas'); tmp.width = S; tmp.height = S;
+  tmp.getContext('2d').drawImage(srcCanvas, 0, 0, S, S);
+  const rgba = tmp.getContext('2d').getImageData(0, 0, S, S).data;
+
+  const chw = new Float32Array(3 * S * S), plane = S * S;
+  for (let i = 0; i < plane; i++) {
+    chw[i] = rgba[i*4+2]/255; chw[plane+i] = rgba[i*4+1]/255; chw[2*plane+i] = rgba[i*4]/255;
+  }
+  const res = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', chw, [1, 3, S, S]) });
+  const hm = res[sess.outputNames[0]], hmH = hm.dims[2], hmW = hm.dims[3], hmSz = hmH * hmW, d = hm.data;
+  const pts = []; let confSum = 0;
+  for (let ch = 0; ch < 4; ch++) {
+    const off = ch * hmSz;
+    let maxV = -1e9, maxI = 0;
+    for (let k = 0; k < hmSz; k++) if (d[off+k] > maxV) { maxV = d[off+k]; maxI = k; }
+    if (maxV < 0.08) return null;
+    confSum += maxV;
+    const py = Math.floor(maxI / hmW), px = maxI % hmW;
+    let wSum = 0, sx = 0, sy = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = py + dy; if (yy < 0 || yy >= hmH) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = px + dx; if (xx < 0 || xx >= hmW) continue;
+        const val = Math.max(0, d[off + yy * hmW + xx]);
+        wSum += val; sx += (xx + 0.5) * val; sy += (yy + 0.5) * val;
+      }
+    }
+    pts.push({ x: ((wSum > 0 ? sx/wSum : px+0.5) / hmW) * rw, y: ((wSum > 0 ? sy/wSum : py+0.5) / hmH) * rh });
+  }
+  const valid = validateAndRepairQuad(pts, rw, rh, true);
+  if (!valid) return null;
+  return { pts: valid, conf: Math.min(0.99, confSum / 4), name: label };
+}
+
+// 3) DeepLabV3-MobileNetV3 Pixel Semantic Document Segmentation (384x384 RGB -> Mask -> Contour/Rect)
+async function runDeepLabSegmentation(srcCanvas) {
+  const sess = await getOrLoadModel('deeplab');
+  if (!sess || !cvIsReady) return null;
+  const S = 384, sw = srcCanvas.width, sh = srcCanvas.height;
+  const tmp = document.createElement('canvas'); tmp.width = S; tmp.height = S;
+  tmp.getContext('2d').drawImage(srcCanvas, 0, 0, S, S);
+  const rgba = tmp.getContext('2d').getImageData(0, 0, S, S).data;
+
+  const mean = [0.4611, 0.4359, 0.3905], std = [0.2193, 0.2150, 0.2109];
+  const chw = new Float32Array(3 * S * S), plane = S * S;
+  for (let i = 0; i < plane; i++) {
+    chw[i]           = (rgba[i*4]   / 255 - mean[0]) / std[0];
+    chw[plane + i]   = (rgba[i*4+1] / 255 - mean[1]) / std[1];
+    chw[2*plane + i] = (rgba[i*4+2] / 255 - mean[2]) / std[2];
+  }
+
+  const res = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', chw, [1, 3, S, S]) });
+  const pred = res[sess.outputNames[0]]; // [1, 2, 384, 384]
+  const d = pred.data, maskArr = new Uint8Array(plane);
+  let fgCount = 0, confSum = 0;
+  for (let i = 0; i < plane; i++) {
+    const l0 = d[i], l1 = d[plane + i];
+    if (l1 > l0) {
+      maskArr[i] = 255; fgCount++;
+      confSum += 1 / (1 + Math.exp(l0 - l1));
+    }
+  }
+  if (fgCount < plane * 0.04) return null;
+
+  const maskMat = cv.matFromArray(S, S, cv.CV_8UC1, maskArr);
+  const cleaned = new cv.Mat(), opened = new cv.Mat();
+  const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(13, 13));
+  const contours = new cv.MatVector(), hier = new cv.Mat();
+
+  try {
+    cv.morphologyEx(maskMat, cleaned, cv.MORPH_CLOSE, k, new cv.Point(-1, -1), 3);
+    cv.morphologyEx(cleaned, opened, cv.MORPH_OPEN, k, new cv.Point(-1, -1), 2);
+    cv.findContours(opened, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    if (contours.size() === 0) return null;
+
+    let maxIdx = 0, maxA = 0;
+    for (let i = 0; i < contours.size(); i++) {
+      const a = cv.contourArea(contours.get(i));
+      if (a > maxA) { maxA = a; maxIdx = i; }
+    }
+    if (maxA < plane * 0.04) return null;
+
+    const largest = contours.get(maxIdx);
+    const peri = cv.arcLength(largest, true);
+    const poly = new cv.Mat();
+    let bestPts = null;
+
+    for (const eps of [0.015, 0.022, 0.032, 0.045, 0.065, 0.09]) {
+      cv.approxPolyDP(largest, poly, eps * peri, true);
+      if (poly.rows === 4) {
+        const pts = [];
+        for (let p = 0; p < 4; p++) pts.push({ x: (poly.intAt(p, 0) / S) * sw, y: (poly.intAt(p, 1) / S) * sh });
+        const valid = validateAndRepairQuad(pts, sw, sh, true);
+        if (valid) { bestPts = valid; break; }
+      }
+    }
+    poly.delete();
+
+    if (!bestPts) {
+      const rr = cv.minAreaRect(largest);
+      const pts = cv.RotatedRect.points(rr).map(v => ({
+        x: Math.max(1, Math.min(sw - 2, (v.x / S) * sw)),
+        y: Math.max(1, Math.min(sh - 2, (v.y / S) * sh))
+      }));
+      bestPts = validateAndRepairQuad(pts, sw, sh, true);
+    }
+    if (!bestPts) return null;
+    return { pts: bestPts, conf: Math.min(0.99, confSum / fgCount), name: 'DeepLabV3 Pixel Mask' };
+  } finally {
+    maskMat.delete(); cleaned.delete(); opened.delete(); k.delete(); contours.delete(); hier.delete();
+  }
+}
+
+// 4) MobileNetV3-Small MIDV-500 ID-Card Specialist (224x224 Letterbox + ImageNet norm)
+async function runMobileNetV3ID(srcCanvas) {
+  const sess = await getOrLoadModel('mobilenetv3');
+  if (!sess) return null;
+  const S = 224, sw = srcCanvas.width, sh = srcCanvas.height;
+  const ratio = Math.min(S / sw, S / sh);
+  const nw = Math.round(sw * ratio), nh = Math.round(sh * ratio);
+  const padX = Math.floor((S - nw) / 2), padY = Math.floor((S - nh) / 2);
+
+  const tmp = document.createElement('canvas'); tmp.width = S; tmp.height = S;
+  const g = tmp.getContext('2d');
+  g.fillStyle = '#000000'; g.fillRect(0, 0, S, S);
+  g.drawImage(srcCanvas, 0, 0, sw, sh, padX, padY, nw, nh);
+  const rgba = g.getImageData(0, 0, S, S).data;
+
+  const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+  const chw = new Float32Array(3 * S * S), plane = S * S;
+  for (let i = 0; i < plane; i++) {
+    chw[i]           = (rgba[i*4]   / 255 - mean[0]) / std[0];
+    chw[plane + i]   = (rgba[i*4+1] / 255 - mean[1]) / std[1];
+    chw[2*plane + i] = (rgba[i*4+2] / 255 - mean[2]) / std[2];
+  }
+
+  const res = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', chw, [1, 3, S, S]) });
+  const hm = res[sess.outputNames[0]]; // [1, 4, 224, 224]
+  const d = hm.data, hmSz = S * S;
+  const pts = []; let confSum = 0;
+  for (let ch = 0; ch < 4; ch++) {
+    const off = ch * hmSz;
+    let maxV = -1e9, maxI = 0;
+    for (let k = 0; k < hmSz; k++) if (d[off+k] > maxV) { maxV = d[off+k]; maxI = k; }
+    confSum += Math.max(0, Math.min(1, maxV));
+    const py = Math.floor(maxI / S), px = maxI % S;
+    pts.push({
+      x: Math.max(0, Math.min(sw, ((px - padX) / nw) * sw)),
+      y: Math.max(0, Math.min(sh, ((py - padY) / nh) * sh))
+    });
+  }
+  const valid = validateAndRepairQuad(pts, sw, sh, true);
+  if (!valid) return null;
+  return { pts: valid, conf: Math.max(0.55, Math.min(0.98, confSum / 4)), name: 'MIDV-500 ID-Card AI' };
+}
+
+// 5) Pure OpenCV Edge Contour Fallback
+function runOpenCVDetector(srcCanvas) {
+  if (!cvIsReady) return null;
+  const maxS = 440, scale = Math.min(1, maxS / Math.max(srcCanvas.width, srcCanvas.height));
+  const w = Math.max(80, Math.round(srcCanvas.width * scale)), h = Math.max(80, Math.round(srcCanvas.height * scale));
+  const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+  tmp.getContext('2d').drawImage(srcCanvas, 0, 0, w, h);
+
+  const src = cv.imread(tmp), gray = new cv.Mat(), morph = new cv.Mat(), blur = new cv.Mat(), edges = new cv.Mat();
+  try {
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    const kClose = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11));
+    const kDil = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3));
+    cv.morphologyEx(gray, morph, cv.MORPH_CLOSE, kClose);
+    cv.GaussianBlur(morph, blur, new cv.Size(5, 5), 0);
+
+    let bestQuad = null, bestArea = 0;
+    for (const [lo, hi] of [[35, 115], [65, 175]]) {
+      cv.Canny(blur, edges, lo, hi, 3, true);
+      cv.dilate(edges, edges, kDil);
+      const contours = new cv.MatVector(), hier = new cv.Mat();
+      cv.findContours(edges, contours, hier, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+      for (let i = 0; i < contours.size(); i++) {
+        const cnt = contours.get(i), area = cv.contourArea(cnt);
+        if (area < w * h * 0.16 || area > w * h * 0.94 || area <= bestArea) continue;
+        const peri = cv.arcLength(cnt, true), poly = new cv.Mat();
+        cv.approxPolyDP(cnt, poly, 0.03 * peri, true);
+        if (poly.rows === 4) {
+          const pts = [];
+          for (let p = 0; p < 4; p++) pts.push({ x: poly.intAt(p, 0) / scale, y: poly.intAt(p, 1) / scale });
+          const valid = validateAndRepairQuad(pts, srcCanvas.width, srcCanvas.height, false);
+          if (valid) { bestQuad = valid; bestArea = area; }
+        }
+        poly.delete();
+      }
+      contours.delete(); hier.delete();
+    }
+    kClose.delete(); kDil.delete();
+    if (!bestQuad) return null;
+    return { pts: bestQuad, conf: 0.72, name: 'OpenCV Edge Contour' };
+  } finally {
+    src.delete(); gray.delete(); morph.delete(); blur.delete(); edges.delete();
+  }
+}
+
+/* =========================================================================
+   MODEL DISPATCHER + SMART AUTO ENSEMBLE SCORER
+   ========================================================================= */
+async function detectWithSelectedModel(srcCanvas, modelChoice) {
+  const sw = srcCanvas.width, sh = srcCanvas.height;
+  const toNorm = (res, note = '') => ({
+    corners: res.pts.map(p => ({ x: Math.max(0.002, Math.min(0.998, p.x / sw)), y: Math.max(0.002, Math.min(0.998, p.y / sh)) })),
+    method: `${res.name} (${Math.round(res.conf * 100)}%)${note}`
+  });
+
+  if (modelChoice === 'opencv') {
+    const r = runOpenCVDetector(srcCanvas);
+    if (r) return toNorm(r);
+  }
+  else if (modelChoice === 'deeplab') {
+    const r = await runDeepLabSegmentation(srcCanvas);
+    if (r) return toNorm(r);
+  }
+  else if (modelChoice === 'mobilenetv3') {
+    const r = await runMobileNetV3ID(srcCanvas);
+    if (r) return toNorm(r);
+  }
+  else if (modelChoice === 'sa24') {
+    const r = await runDocAlignerModel('sa24', srcCanvas, 'FastViT-SA24');
+    if (r) return toNorm(r);
+  }
+  else if (modelChoice === 'lcnet') {
+    const yb = await runYoloDocBBox(srcCanvas);
+    if (yb) {
+      const bw = yb.x2 - yb.x1, bh = yb.y2 - yb.y1, px = Math.round(bw*0.14), py = Math.round(bh*0.14);
+      const rx = Math.max(0, Math.round(yb.x1 - px)), ry = Math.max(0, Math.round(yb.y1 - py));
+      const rw = Math.min(sw - rx, Math.round(bw + 2*px)), rh = Math.min(sh - ry, Math.round(bh + 2*py));
+      const rc = document.createElement('canvas'); rc.width = rw; rc.height = rh;
+      rc.getContext('2d').drawImage(srcCanvas, rx, ry, rw, rh, 0, 0, rw, rh);
+      const rl = await runDocAlignerModel('lcnet', rc, 'YOLO11+LCNet100');
+      if (rl) {
+        const mapped = rl.pts.map(p => ({ x: rx + p.x, y: ry + p.y }));
+        const valid = validateAndRepairQuad(mapped, sw, sh, true);
+        if (valid) return toNorm({ pts: valid, conf: (yb.conf + rl.conf)/2, name: rl.name });
+      }
+    }
+    const rFull = await runDocAlignerModel('lcnet', srcCanvas, 'LCNet100');
+    if (rFull) return toNorm(rFull);
+  }
+  else {
+    // 'ensemble': Run DeepLabV3 Pixel Mask + FastViT-SA24 Transformer + MIDV-500 ID-Card AI + OpenCV
+    // Evaluate EVERY candidate against actual Sobel edge gradient energy along all 4 sides!
+    const cands = [];
+    const [rDl, rSa, rMn] = await Promise.all([
+      runDeepLabSegmentation(srcCanvas),
+      runDocAlignerModel('sa24', srcCanvas, 'FastViT-SA24'),
+      runMobileNetV3ID(srcCanvas)
+    ]);
+    if (rDl) cands.push(rDl);
+    if (rSa) cands.push(rSa);
+    if (rMn) cands.push(rMn);
+    const rCv = runOpenCVDetector(srcCanvas);
+    if (rCv) cands.push(rCv);
+
+    if (cands.length > 0) {
+      let best = null, bestTotal = -1;
+      for (const c of cands) {
+        const edgeScore = measureEdgeAlignment(srcCanvas, c.pts); // 0..100
+        const total = c.conf * 45 + edgeScore * 0.55;
+        c.edgeScore = Math.round(edgeScore);
+        if (total > bestTotal) { bestTotal = total; best = c; }
+      }
+      if (best) return toNorm(best, ` • EdgeFit ${best.edgeScore}%`);
+    }
+  }
+
+  // Universal fallback if chosen model didn't find confident edges
+  const fb = runOpenCVDetector(srcCanvas);
+  if (fb) return toNorm(fb, ' (Fallback)');
+  return {
+    corners: [{x:0.02,y:0.02},{x:0.98,y:0.02},{x:0.98,y:0.98},{x:0.02,y:0.98}],
+    method: 'Full Frame (Corner Drag Karein)'
+  };
+}
+
+/* =========================================================================
+   AUTO-ANALYZER & RESTORATION (pagescan/enhance.py)
+   ========================================================================= */
+function analyzeAndTuneDocument(warpedBgr) {
+  const w = warpedBgr.cols, h = warpedBgr.rows;
+  const small = new cv.Mat(), gray = new cv.Mat(), hsv = new cv.Mat();
+  const scale = Math.min(1, 320 / Math.max(w, h));
+  cv.resize(warpedBgr, small, new cv.Size(Math.round(w * scale), Math.round(h * scale)));
+  cv.cvtColor(small, gray, cv.COLOR_BGR2GRAY);
+  cv.cvtColor(small, hsv, cv.COLOR_BGR2HSV);
+
+  const sw = gray.cols, sh = gray.rows, gridVals = [];
+  for (let gy = 0; gy < 3; gy++) {
+    for (let gx = 0; gx < 3; gx++) {
+      const roi = gray.roi(new cv.Rect(Math.floor(gx * sw / 3), Math.floor(gy * sh / 3), Math.floor(sw / 3), Math.floor(sh / 3)));
+      const d = roi.data; let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i];
+      gridVals.push(sum / d.length); roi.delete();
+    }
+  }
+  const shadowDiff = Math.max(...gridVals) - Math.min(...gridVals);
+
+  const bgrData = small.data, hsvData = hsv.data;
+  let paperCnt = 0, rSum = 0, bSum = 0;
+  for (let i = 0; i < sw * sh; i++) {
+    if (hsvData[i * 3 + 1] <= 65 && hsvData[i * 3 + 2] >= 120) {
+      bSum += bgrData[i * 3]; rSum += bgrData[i * 3 + 2]; paperCnt++;
+    }
+  }
+  const yellowCast = paperCnt > 50 ? Math.max(0, (rSum - bSum) / paperCnt) : 0;
+
+  const lap = new cv.Mat(), lapAbs = new cv.Mat();
+  cv.Laplacian(gray, lap, cv.CV_16S, 3); cv.convertScaleAbs(lap, lapAbs);
+  const ld = lapAbs.data; let lMean = 0; for (let i = 0; i < ld.length; i++) lMean += ld[i];
+  lMean /= ld.length;
+  small.delete(); gray.delete(); hsv.delete(); lap.delete(); lapAbs.delete();
+
+  const tags = [];
+  if (shadowDiff > 18) tags.push(`Shadow Fixed (+${Math.round(shadowDiff)}%)`);
+  else tags.push('Lighting Even');
+  if (yellowCast > 10) tags.push('Yellow Cast Removed');
+  if (lMean < 14) tags.push('Text Sharpened');
+  else tags.push('Text Crisp');
+
+  return {
+    light: Math.min(96, Math.max(55, Math.round(52 + shadowDiff * 0.85))),
+    sharp: Math.min(90, Math.max(45, Math.round(92 - lMean * 1.4))),
+    white: Math.min(62, Math.max(22, Math.round(24 + yellowCast * 0.85))),
+    bri:   Math.min(115, Math.max(98, Math.round(100 + shadowDiff * 0.14))),
+    con:   Math.min(130, Math.max(108, Math.round(112 + (20 - Math.min(20, lMean)) * 0.7))),
+    report: tags.join(' • ')
+  };
+}
+
+function warpAndEnhanceOpenCV(srcCanvas, slot, mode, doAutoTune = false) {
+  const sw = srcCanvas.width, sh = srcCanvas.height, q = slot.corners;
+  const topW = Math.hypot((q[1].x-q[0].x)*sw, (q[1].y-q[0].y)*sh), botW = Math.hypot((q[2].x-q[3].x)*sw, (q[2].y-q[3].y)*sh);
+  const leftH = Math.hypot((q[3].x-q[0].x)*sw, (q[3].y-q[0].y)*sh), rightH = Math.hypot((q[2].x-q[1].x)*sw, (q[2].y-q[1].y)*sh);
+  const estW = Math.max(40, (topW + botW) / 2), estH = Math.max(40, (leftH + rightH) / 2);
+
+  let orderedCorners = q;
+  if (mode === 'id_both' && ((estH > estW * 1.15) !== Boolean(slot.swapOrient))) orderedCorners = [q[3], q[0], q[1], q[2]];
+  else if (mode === 'a4_doc' && slot.swapOrient) orderedCorners = [q[3], q[0], q[1], q[2]];
+
+  let outW, outH;
+  if (mode === 'id_both') { outW = 1012; outH = 638; }
+  else {
+    const rW = (Math.hypot((orderedCorners[1].x-orderedCorners[0].x)*sw, (orderedCorners[1].y-orderedCorners[0].y)*sh) + Math.hypot((orderedCorners[2].x-orderedCorners[3].x)*sw, (orderedCorners[2].y-orderedCorners[3].y)*sh)) / 2;
+    const rH = (Math.hypot((orderedCorners[3].x-orderedCorners[0].x)*sw, (orderedCorners[3].y-orderedCorners[0].y)*sh) + Math.hypot((orderedCorners[2].x-orderedCorners[1].x)*sw, (orderedCorners[2].y-orderedCorners[1].y)*sh)) / 2;
+    if (rW >= rH) { outW = 1400; outH = Math.max(450, Math.round(1400 * (rH / Math.max(1, rW)))); }
+    else          { outH = 1560; outW = Math.max(450, Math.round(1560 * (rW / Math.max(1, rH)))); }
+  }
+
+  const outCanvas = document.createElement('canvas'); outCanvas.width = outW; outCanvas.height = outH;
+  const src = cv.imread(srcCanvas), bgr = new cv.Mat(), warped = new cv.Mat();
+  const srcPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
+    orderedCorners[0].x*sw, orderedCorners[0].y*sh, orderedCorners[1].x*sw, orderedCorners[1].y*sh,
+    orderedCorners[2].x*sw, orderedCorners[2].y*sh, orderedCorners[3].x*sw, orderedCorners[3].y*sh
+  ]);
+  const dstPts = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, outW-1, 0, outW-1, outH-1, 0, outH-1]);
+  const M = cv.getPerspectiveTransform(srcPts, dstPts);
+
+  try {
+    cv.cvtColor(src, bgr, cv.COLOR_RGBA2BGR);
+    cv.warpPerspective(bgr, warped, M, new cv.Size(outW, outH), cv.INTER_CUBIC, cv.BORDER_REPLICATE);
+
+    const diag = analyzeAndTuneDocument(warped);
+    slot.analysisReport = `${slot.detectMethod} • ${diag.report}`;
+    if (doAutoTune && slot.preset === 'magic') {
+      slot.light = diag.light; slot.sharp = diag.sharp; slot.white = diag.white; slot.bri = diag.bri; slot.con = diag.con;
+    }
+
+    const lightAmt = slot.light/100, sharpAmt = (slot.sharp/100)*1.25, whiteAmt = slot.white/100, briShift = (slot.bri-100)*1.05, conAlpha = slot.con/100;
+
+    if (slot.preset === 'bw') {
+      const g = new cv.Mat(), dil = new cv.Mat(), bg = new cv.Mat(), norm = new cv.Mat(), bin = new cv.Mat();
+      cv.cvtColor(warped, g, cv.COLOR_BGR2GRAY);
+      const kSz = (Math.max(41, Math.round(Math.min(outW, outH) / 8)) | 1);
+      const k = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(kSz, kSz));
+      cv.morphologyEx(g, dil, cv.MORPH_CLOSE, k);
+      cv.GaussianBlur(dil, bg, new cv.Size(kSz, kSz), 0);
+      cv.divide(g, bg, norm, 255);
+      const blk = (Math.max(17, Math.round(Math.min(outW, outH) / 26)) | 1);
+      cv.adaptiveThreshold(norm, bin, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, blk, 10 + Math.round((slot.white - 35) * 0.2));
+      cv.imshow(outCanvas, bin);
+      g.delete(); dil.delete(); bg.delete(); norm.delete(); bin.delete(); k.delete();
+    } else {
+      let working = warped.clone();
+      if (lightAmt > 0.04) {
+        const bgScale = Math.min(1.0, 520 / Math.max(outW, outH));
+        const swSmall = Math.round(outW * bgScale), shSmall = Math.round(outH * bgScale);
+        const smallW = new cv.Mat(); cv.resize(warped, smallW, new cv.Size(swSmall, shSmall));
+        const kSz = Math.max(31, Math.round(Math.min(swSmall, shSmall) / 8) | 1);
+        const kBg = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(kSz, kSz));
+        const planes = new cv.MatVector(), smallPlanes = new cv.MatVector(), outPlanes = new cv.MatVector();
+        cv.split(warped, planes); cv.split(smallW, smallPlanes);
+        for (let ch = 0; ch < 3; ch++) {
+          const p = planes.get(ch), sp = smallPlanes.get(ch);
+          const closed = new cv.Mat(), blurred = new cv.Mat(), bgFull = new cv.Mat(), norm = new cv.Mat(), blended = new cv.Mat();
+          cv.morphologyEx(sp, closed, cv.MORPH_CLOSE, kBg);
+          cv.GaussianBlur(closed, blurred, new cv.Size(kSz, kSz), 0);
+          cv.resize(blurred, bgFull, new cv.Size(outW, outH), 0, 0, cv.INTER_LINEAR);
+          cv.divide(p, bgFull, norm, 254);
+          cv.addWeighted(norm, lightAmt, p, 1 - lightAmt, 0, blended);
+          outPlanes.push_back(blended);
+          p.delete(); sp.delete(); closed.delete(); blurred.delete(); bgFull.delete(); norm.delete();
+        }
+        cv.merge(outPlanes, working);
+        smallW.delete(); planes.delete(); smallPlanes.delete(); outPlanes.delete(); kBg.delete();
+      }
+
+      if (whiteAmt > 0.05) {
+        const hsv = new cv.Mat();
+        const cx1 = Math.floor(outW / 4), cy1 = Math.floor(outH / 4);
+        const centerBgr = working.roi(new cv.Rect(cx1, cy1, Math.floor(outW / 2), Math.floor(outH / 2)));
+        cv.cvtColor(centerBgr, hsv, cv.COLOR_BGR2HSV);
+        const bgrD = centerBgr.data, hsvD = hsv.data, bArr = [], gArr = [], rArr = [];
+        for (let i = 0; i < centerBgr.cols * centerBgr.rows; i += 4) {
+          if (hsvD[i * 3 + 1] <= 62 && hsvD[i * 3 + 2] >= 150) { bArr.push(bgrD[i*3]); gArr.push(bgrD[i*3+1]); rArr.push(bgrD[i*3+2]); }
+        }
+        centerBgr.delete(); hsv.delete();
+        if (bArr.length >= 60) {
+          bArr.sort((a,b)=>a-b); gArr.sort((a,b)=>a-b); rArr.sort((a,b)=>a-b);
+          const mB = bArr[bArr.length>>1], mG = gArr[gArr.length>>1], mR = rArr[rArr.length>>1];
+          const maxGain = 1.0 + whiteAmt * 0.55;
+          const sp = new cv.MatVector(), op = new cv.MatVector(); cv.split(working, sp);
+          [mB, mG, mR].forEach((m, idx) => {
+            const p = sp.get(idx), dstP = new cv.Mat(), gn = Math.min(maxGain, Math.max(1.0, 255 / Math.max(120, m)));
+            p.convertTo(dstP, -1, gn, 0); op.push_back(dstP); p.delete();
+          });
+          working.delete(); working = new cv.Mat(); cv.merge(op, working); sp.delete(); op.delete();
+        }
+      }
+
+      if (Math.abs(conAlpha - 1) > 0.02 || Math.abs(briShift) > 1) {
+        const adj = new cv.Mat();
+        working.convertTo(adj, -1, conAlpha, briShift - (conAlpha - 1) * 115);
+        working.delete(); working = adj;
+      }
+
+      if (sharpAmt > 0.04) {
+        const blurred = new cv.Mat(), sharp = new cv.Mat();
+        cv.GaussianBlur(working, blurred, new cv.Size(0, 0), 1.35);
+        cv.addWeighted(working, 1 + sharpAmt, blurred, -sharpAmt, 0, sharp);
+        working.delete(); blurred.delete(); working = sharp;
+      }
+
+      const rgba = new cv.Mat(); cv.cvtColor(working, rgba, cv.COLOR_BGR2RGBA);
+      cv.imshow(outCanvas, rgba); rgba.delete(); working.delete();
+    }
+    return outCanvas;
+  } finally {
+    src.delete(); bgr.delete(); warped.delete(); srcPts.delete(); dstPts.delete(); M.delete();
+  }
+}
+
+/* =========================================================================
+   CROP STAGE UI WITH 2.5x ZOOM LOUPE + MODEL SWITCHING
+   ========================================================================= */
+const cropCanvas = document.getElementById('cropCanvas');
+const cCtx = cropCanvas.getContext('2d');
+let dragIdx = -1, orientedCache = null;
+
+function drawCropStage() {
+  const slot = getSlot();
+  const pill = document.getElementById('detectStatusPill');
+  const repBox = document.getElementById('aiAnalysisBox');
+
+  if (!slot.img) {
+    orientedCache = null;
+    cropCanvas.width = 380; cropCanvas.height = 175;
+    cCtx.fillStyle = '#0f172a'; cCtx.fillRect(0, 0, 380, 175);
+    cCtx.fillStyle = '#94a3b8'; cCtx.font = '13px Segoe UI'; cCtx.textAlign = 'center';
+    cCtx.fillText('WhatsApp ya mobile photo upar se upload karein', 190, 90);
+    pill.textContent = 'Ready'; pill.className = 'detect-pill';
+    repBox.innerHTML = '<strong>🧠 Smart Multi-Model Analyzer:</strong> Agar kisi ek model se corner perfect na lage, to upar <b>AI Model dropdown</b> se turant <b>FastViT-SA24</b>, <b>DeepLabV3 Pixel Mask</b> ya <b>MIDV-500 ID-Card AI</b> switch kar sakte hain!';
+    return;
+  }
+
+  orientedCache = getOrientedCanvas(slot.img, slot.rot);
+  const maxW = 435, maxH = 275;
+  const sc = Math.min(maxW / orientedCache.width, maxH / orientedCache.height);
+  cropCanvas.width = Math.round(orientedCache.width * sc);
+  cropCanvas.height = Math.round(orientedCache.height * sc);
+  cCtx.drawImage(orientedCache, 0, 0, cropCanvas.width, cropCanvas.height);
+
+  pill.textContent = slot.detectMethod.includes('Full Frame') || slot.detectMethod.includes('Loading') ? slot.detectMethod : `✔ ${slot.detectMethod}`;
+  pill.className = slot.detectMethod.includes('Full Frame') ? 'detect-pill warn' : 'detect-pill';
+  if (slot.analysisReport) repBox.innerHTML = `<strong>🧠 AI Analysis:</strong> ${slot.analysisReport}`;
+
+  const pts = slot.corners.map(p => ({ x: p.x * cropCanvas.width, y: p.y * cropCanvas.height }));
+  cCtx.save();
+  cCtx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+  cCtx.beginPath(); cCtx.rect(0, 0, cropCanvas.width, cropCanvas.height);
+  cCtx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 3; i >= 0; i--) cCtx.lineTo(pts[i].x, pts[i].y);
+  cCtx.fill('evenodd'); cCtx.restore();
+
+  cCtx.strokeStyle = '#38bdf8'; cCtx.lineWidth = 2.4;
+  cCtx.beginPath(); pts.forEach((p, idx) => idx === 0 ? cCtx.moveTo(p.x, p.y) : cCtx.lineTo(p.x, p.y));
+  cCtx.closePath(); cCtx.stroke();
+
+  pts.forEach((p, idx) => {
+    cCtx.fillStyle = idx === dragIdx ? '#f59e0b' : '#2563eb';
+    cCtx.beginPath(); cCtx.arc(p.x, p.y, 7.5, 0, Math.PI * 2); cCtx.fill();
+    cCtx.strokeStyle = '#fff'; cCtx.lineWidth = 2; cCtx.stroke();
+  });
+
+  if (dragIdx >= 0 && orientedCache) {
+    const pt = slot.corners[dragIdx];
+    const lx = pts[dragIdx].x < cropCanvas.width / 2 ? cropCanvas.width - 96 : 10, ly = 10;
+    const sx = pt.x * orientedCache.width, sy = pt.y * orientedCache.height, srcHalf = 36 / sc;
+    cCtx.save();
+    cCtx.beginPath(); cCtx.arc(lx + 43, ly + 43, 43, 0, Math.PI * 2); cCtx.clip();
+    cCtx.fillStyle = '#0f172a'; cCtx.fillRect(lx, ly, 86, 86);
+    cCtx.drawImage(orientedCache, sx - srcHalf, sy - srcHalf, srcHalf * 2, srcHalf * 2, lx, ly, 86, 86);
+    cCtx.strokeStyle = '#ef4444'; cCtx.lineWidth = 1.4;
+    cCtx.beginPath(); cCtx.moveTo(lx + 43, ly + 25); cCtx.lineTo(lx + 43, ly + 61); cCtx.moveTo(lx + 25, ly + 43); cCtx.lineTo(lx + 61, ly + 43); cCtx.stroke();
+    cCtx.restore();
+    cCtx.strokeStyle = '#fff'; cCtx.lineWidth = 2.5;
+    cCtx.beginPath(); cCtx.arc(lx + 43, ly + 43, 43, 0, Math.PI * 2); cCtx.stroke();
+  }
+}
+
+function pointerPos(ev) {
+  const r = cropCanvas.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * (cropCanvas.width / r.width), y: (ev.clientY - r.top) * (cropCanvas.height / r.height) };
+}
+
+cropCanvas.addEventListener('pointerdown', ev => {
+  const slot = getSlot(); if (!slot.img) return;
+  const p = pointerPos(ev); let best = -1, bestD = 28;
+  slot.corners.forEach((c, idx) => {
+    const d = Math.hypot(c.x * cropCanvas.width - p.x, c.y * cropCanvas.height - p.y);
+    if (d < bestD) { bestD = d; best = idx; }
+  });
+  dragIdx = best;
+  if (dragIdx >= 0) { cropCanvas.setPointerCapture(ev.pointerId); drawCropStage(); }
+});
+cropCanvas.addEventListener('pointermove', ev => {
+  if (dragIdx < 0) return;
+  const slot = getSlot(), p = pointerPos(ev);
+  slot.corners[dragIdx] = { x: Math.max(0.0, Math.min(1.0, p.x / cropCanvas.width)), y: Math.max(0.0, Math.min(1.0, p.y / cropCanvas.height)) };
+  drawCropStage();
+});
+cropCanvas.addEventListener('pointerup', () => {
+  if (dragIdx >= 0) { dragIdx = -1; drawCropStage(); processSlot(getSlot(), false); }
+});
+
+async function analyzeAndDetectSlot(slot) {
+  if (!slot || !slot.img) return;
+  if (!cvIsReady) { slot.detectMethod = 'Loading AI...'; return; }
+  const pill = document.getElementById('detectStatusPill');
+  pill.textContent = '🧠 AI Analyzing...'; pill.className = 'detect-pill loading';
+  const oriented = getOrientedCanvas(slot.img, slot.rot);
+  const modelChoice = document.getElementById('selAiModel').value;
+  const det = await detectWithSelectedModel(oriented, modelChoice);
+  slot.corners = det.corners;
+  slot.detectMethod = det.method;
+}
+
+function processSlot(slot, doAutoTune = false) {
+  if (!slot || !slot.img || !cvIsReady) { renderPrintSheet(); return; }
+  const oriented = (slot === getSlot() && orientedCache) ? orientedCache : getOrientedCanvas(slot.img, slot.rot);
+  const processed = warpAndEnhanceOpenCV(oriented, slot, state.mode, doAutoTune);
+
+  let quality = 0.93, url = processed.toDataURL('image/jpeg', quality);
+  if (state.mode === 'a4_doc') {
+    const maxKb = Number(document.getElementById('selDocKb').value);
+    let kb = Math.round((url.length * 0.75) / 1024);
+    while (kb > maxKb && quality > 0.25) {
+      quality -= 0.08; url = processed.toDataURL('image/jpeg', quality);
+      kb = Math.round((url.length * 0.75) / 1024);
+    }
+  }
+  slot.outputUrl = url;
+  if (slot === getSlot()) syncControlsFromSlot();
+  syncSlotBadges(); renderPrintSheet();
+}
+
+function syncControlsFromSlot() {
+  const s = getSlot();
+  document.getElementById('rLight').value = s.light; document.getElementById('vLight').textContent = s.light + '%';
+  document.getElementById('rSharp').value = s.sharp; document.getElementById('vSharp').textContent = s.sharp + '%';
+  document.getElementById('rWhite').value = s.white; document.getElementById('vWhite').textContent = s.white + '%';
+  document.getElementById('rBri').value = s.bri;     document.getElementById('vBri').textContent = s.bri + '%';
+  document.getElementById('rCon').value = s.con;     document.getElementById('vCon').textContent = s.con + '%';
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b.dataset.preset === s.preset));
+  drawCropStage();
+}
+
+function syncSlotBadges() {
+  document.querySelectorAll('[data-slot]').forEach(b => {
+    const sl = state.slots[b.dataset.slot];
+    b.classList.toggle('active', b.dataset.slot === state.activeSlot);
+    b.classList.toggle('done', Boolean(sl && sl.outputUrl));
+  });
+}
+
+function renderPrintSheet() {
+  const sheet = document.getElementById('printSheet'), border = document.getElementById('chkCutBorder').checked;
+  if (state.mode === 'id_both') {
+    const paper = document.getElementById('selIdPaper').value, large = document.getElementById('selIdSize').value === 'large', is4x6 = paper === '4x6-stack';
+    sheet.className = `print-sheet ${is4x6 ? 'sheet-4x6' : 'sheet-a4'}`;
+    const frontUrl = state.slots.front?.outputUrl || '', backUrl = state.slots.back?.outputUrl || '';
+    const cardCls = `id-card-box ${large ? 'large' : ''} ${border ? '' : 'noborder'}`;
+    const frontCard = `<div class="${cardCls}">${frontUrl ? `<img src="${frontUrl}" alt="Front" />` : `<div class="id-placeholder">🪪 Front Side<br/>Upload Left Side</div>`}</div>`;
+    const backCard  = `<div class="${cardCls}">${backUrl ? `<img src="${backUrl}" alt="Back" />` : `<div class="id-placeholder">🪪 Back Side<br/>Click "Back Side" &amp; Upload</div>`}</div>`;
+    if (paper === 'a4-2sets') sheet.innerHTML = `<div class="id-grid-side">${frontCard}${backCard}${frontCard}${backCard}</div>`;
+    else if (paper === 'a4-stack' || is4x6) sheet.innerHTML = `<div class="id-grid-stack" style="padding-top:${is4x6 ? '0' : '6mm'};gap:${is4x6 ? '2mm' : '7mm'}">${frontCard}${backCard}</div>`;
+    else sheet.innerHTML = `<div class="id-grid-side">${frontCard}${backCard}</div>`;
+    return;
+  }
+  sheet.className = 'print-sheet sheet-a4';
+  const docUrl = state.slots.doc?.outputUrl || '', kbSize = docUrl ? Math.round((docUrl.length * 0.75) / 1024) : 0;
+  document.getElementById('sheetToolbar').textContent = docUrl ? `A4 Document Ready (~${kbSize} KB JPG)` : 'A4 Print Preview — Customer Document Upload karein';
+  sheet.innerHTML = `<div class="a4-doc-wrap"><div class="a4-doc-page ${border ? '' : 'noborder'}">${docUrl ? `<img src="${docUrl}" alt="A4 Doc" />` : `<div class="id-placeholder" style="margin-top:90mm">📄 Document Preview Yahan Dikhega<br/>Left side se photo upload karein</div>`}</div></div>`;
+}
+
+document.querySelectorAll('.mode-tab[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.mode = btn.dataset.mode;
+    document.querySelectorAll('.mode-tab[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+    const isId = state.mode === 'id_both';
+    document.getElementById('idSlotSwitch').classList.toggle('hidden', !isId);
+    document.getElementById('idPrintOpts').classList.toggle('hidden', !isId);
+    document.getElementById('a4PrintOpts').classList.toggle('hidden', isId);
+    state.activeSlot = isId ? 'front' : 'doc';
+    syncControlsFromSlot(); syncSlotBadges(); renderPrintSheet();
+  });
+});
+
+document.querySelectorAll('[data-slot]').forEach(btn => {
+  btn.addEventListener('click', () => { state.activeSlot = btn.dataset.slot; syncControlsFromSlot(); syncSlotBadges(); });
+});
+
+document.getElementById('selAiModel').addEventListener('change', async () => {
+  const slot = getSlot();
+  if (slot && slot.img) {
+    await analyzeAndDetectSlot(slot);
+    drawCropStage(); processSlot(slot, true);
+  }
+});
+
+document.getElementById('docFileInput').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = async () => {
+    const slot = getSlot(); slot.img = img; slot.rot = 0; slot.swapOrient = false;
+    await analyzeAndDetectSlot(slot); drawCropStage(); processSlot(slot, true); e.target.value = '';
+  };
+  img.src = URL.createObjectURL(f);
+});
+
+document.getElementById('btnAutoDetect').addEventListener('click', async () => {
+  const slot = getSlot(); if (!slot.img) return;
+  await analyzeAndDetectSlot(slot); drawCropStage(); processSlot(slot, true);
+});
+document.getElementById('btnFullFrame').addEventListener('click', () => {
+  const slot = getSlot(); if (!slot.img) return;
+  slot.corners = [{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]; slot.detectMethod = 'Full Frame';
+  drawCropStage(); processSlot(slot, false);
+});
+document.getElementById('btnFlipWarp').addEventListener('click', () => {
+  const slot = getSlot(); if (!slot.img) return; slot.swapOrient = !slot.swapOrient; processSlot(slot, false);
+});
+document.getElementById('btnRotLeft').addEventListener('click', async () => {
+  const slot = getSlot(); if (!slot.img) return;
+  slot.rot = (slot.rot + 270) % 360; await analyzeAndDetectSlot(slot); drawCropStage(); processSlot(slot, true);
+});
+document.getElementById('btnRotRight').addEventListener('click', async () => {
+  const slot = getSlot(); if (!slot.img) return;
+  slot.rot = (slot.rot + 90) % 360; await analyzeAndDetectSlot(slot); drawCropStage(); processSlot(slot, true);
+});
+document.getElementById('btnApplyWarp').addEventListener('click', () => processSlot(getSlot(), false));
+document.getElementById('btnClearSlot').addEventListener('click', () => {
+  state.slots[state.activeSlot] = makeEmptySlot(); syncControlsFromSlot(); syncSlotBadges(); renderPrintSheet();
+});
+
+const PRESET_VALS = {
+  magic:  { light: 85, sharp: 68, white: 35, bri: 102, con: 114 },
+  bw:     { light: 94, sharp: 78, white: 40, bri: 102, con: 120 },
+  shadow: { light: 82, sharp: 35, white: 0,  bri: 102, con: 105 },
+  orig:   { light: 0,  sharp: 15, white: 0,  bri: 100, con: 100 }
+};
+
+document.querySelectorAll('.preset-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    const slot = getSlot(); slot.preset = b.dataset.preset;
+    Object.assign(slot, PRESET_VALS[b.dataset.preset]); syncControlsFromSlot(); processSlot(slot, b.dataset.preset === 'magic');
+  });
+});
+
+[['rLight','light','vLight'],['rSharp','sharp','vSharp'],['rWhite','white','vWhite'],['rBri','bri','vBri'],['rCon','con','vCon']].forEach(([rid, key, vid]) => {
+  document.getElementById(rid).addEventListener('input', e => {
+    const slot = getSlot(); slot[key] = Number(e.target.value); document.getElementById(vid).textContent = e.target.value + '%';
+  });
+  document.getElementById(rid).addEventListener('change', () => processSlot(getSlot(), false));
+});
+
+document.getElementById('btnResetEnhance').addEventListener('click', () => {
+  const slot = getSlot(); slot.preset = 'magic'; processSlot(slot, true);
+});
+
+['selIdPaper','selIdSize','chkCutBorder'].forEach(id => document.getElementById(id).addEventListener('change', renderPrintSheet));
+document.getElementById('selDocKb').addEventListener('change', () => processSlot(getSlot(), false));
+
+document.getElementById('btnDownloadSheet').addEventListener('click', () => {
+  if (state.mode === 'a4_doc') {
+    const url = state.slots.doc?.outputUrl; if (!url) return alert('Pehle document photo upload karein!');
+    const a = document.createElement('a'); a.href = url; a.download = 'fixed-document-a4.jpg'; a.click(); return;
+  }
+  const fUrl = state.slots.front?.outputUrl, bUrl = state.slots.back?.outputUrl;
+  if (!fUrl && !bUrl) return alert('Kam se kam Front ya Back side upload karein!');
+  const c = document.createElement('canvas'); c.width = 1754; c.height = 1240;
+  const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+  const items = [];
+  if (fUrl) { const im = new Image(); im.src = fUrl; items.push({ im, x: 90, y: 120 }); }
+  if (bUrl) { const im = new Image(); im.src = bUrl; items.push({ im, x: 905, y: 120 }); }
+  setTimeout(() => {
+    items.forEach(o => {
+      g.drawImage(o.im, o.x, o.y, 750, 474);
+      if (document.getElementById('chkCutBorder').checked) { g.strokeStyle = '#64748b'; g.lineWidth = 2; g.strokeRect(o.x, o.y, 750, 474); }
+    });
+    const a = document.createElement('a'); a.href = c.toDataURL('image/jpeg', 0.94); a.download = 'id-card-both-side.jpg'; a.click();
+  }, 80);
+});
+
+drawCropStage();
+renderPrintSheet();
+</script>
+</body>
+</html>

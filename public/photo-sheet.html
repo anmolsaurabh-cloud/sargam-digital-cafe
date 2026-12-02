@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Passport Print Sheet &amp; Govt KB Resizer — Sargam Digital Cafe</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; color: #0f172a; }
+  .topbar {
+    position: sticky; top: 0; z-index: 20; background: #0f172a; color: #fff;
+    padding: 10px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .topbar h1 { font-size: 16px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    border: 1px solid #475569; background: #1e293b; color: #fff; padding: 7px 12px;
+    border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  .btn-blue { background: #2563eb; border-color: #2563eb; }
+  .btn-green { background: #16a34a; border-color: #16a34a; }
+  .btn-amber { background: #d97706; border-color: #d97706; }
+
+  .workspace { display: grid; grid-template-columns: 370px 1fr; gap: 18px; padding: 16px 18px; align-items: start; }
+  @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .card-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+  .card-box h3 { font-size: 13px; color: #1e40af; margin-bottom: 8px; }
+  label { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: #475569; margin: 5px 0 3px; }
+  input[type="range"], select, input[type="text"], input[type="file"] {
+    width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 12.5px; background: #fff;
+  }
+  input[type="range"] { padding: 0; }
+  .preview-single { display: flex; align-items: center; gap: 12px; }
+  #singleCanvas { width: 105px; height: 135px; border: 1px solid #94a3b8; background: #fff; border-radius: 4px; object-fit: contain; }
+  .kb-badge { font-size: 12px; font-weight: 700; color: #15803d; margin-top: 6px; }
+
+  .sheet-area { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .sheet-info { font-size: 12.5px; color: #475569; font-weight: 600; }
+  .print-sheet {
+    background: #fff; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+    padding: 5mm; display: grid; gap: 3.5mm; justify-content: center; align-content: start;
+  }
+  .sheet-4x6 { width: 152.4mm; min-height: 101.6mm; grid-template-columns: repeat(4, 34mm); }
+  .sheet-a4 { width: 210mm; min-height: 297mm; grid-template-columns: repeat(5, 35mm); gap: 4mm; padding: 8mm; }
+  .pp-cell { width: 34mm; height: 44mm; border: 0.35mm solid #0f172a; overflow: hidden; background: #fff; display: flex; align-items: center; justify-content: center; }
+  .sheet-a4 .pp-cell { width: 35mm; height: 45mm; }
+  .pp-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .empty-tip { padding: 40px 20px; text-align: center; color: #64748b; grid-column: 1 / -1; border: 1.5px dashed #cbd5e1; border-radius: 10px; }
+
+  @media print {
+    @page { margin: 4mm; }
+    body { background: #fff; }
+    .topbar, .panel, .sheet-info { display: none !important; }
+    .workspace { display: block; padding: 0; }
+    .print-sheet { box-shadow: none; margin: 0 auto; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>🖨️ Passport Photo Studio (Brightness • Govt Form KB Resizer • 4×6 / A4 Sheet)</h1>
+    <div class="actions">
+      <button class="btn btn-amber" id="btnResetTune">↺ Reset Colors</button>
+      <button class="btn btn-green" onclick="window.print()">🖨️ Print Photo Sheet</button>
+      <a class="btn btn-blue" href="./">← Back to Cafe Portal</a>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <aside class="panel">
+      <div class="card-box">
+        <h3>1. Upload Customer / AI Photo</h3>
+        <input type="file" id="photoInput" accept="image/*" />
+        <div class="preview-single" style="margin-top:10px">
+          <canvas id="singleCanvas" width="413" height="531"></canvas>
+          <div style="flex:1">
+            <div style="font-size:12px;color:#475569">Standard 3.5 × 4.5 cm (300 DPI)</div>
+            <div class="kb-badge" id="kbStatus">Photo upload karein...</div>
+            <button class="btn btn-blue" id="btnDownloadSingle" style="margin-top:8px;width:100%">⬇ Download Govt JPG</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-box">
+        <h3>2. Print Brightness, Contrast &amp; BG Fill</h3>
+        <label>Brightness <span id="lblBri">106%</span></label>
+        <input type="range" id="rngBri" min="70" max="155" value="106" />
+        <label>Contrast <span id="lblCon">105%</span></label>
+        <input type="range" id="rngCon" min="75" max="145" value="105" />
+        <label>Color / Warmth <span id="lblSat">104%</span></label>
+        <input type="range" id="rngSat" min="70" max="140" value="104" />
+        <label>Background Color (For PNG Cutouts)</label>
+        <select id="selBg">
+          <option value="#ffffff">Pure White (#FFFFFF) — Best for Govt Forms</option>
+          <option value="#d6ecfa">Light Sky Blue — Passport / Bihar Portal</option>
+          <option value="#2563eb">Royal Studio Blue</option>
+          <option value="#f8fafc">Off-White Cream</option>
+        </select>
+        <label style="justify-content:flex-start;gap:7px;margin-top:8px;cursor:pointer">
+          <input type="checkbox" id="chkBorder" checked /> Thin Print Cut Border
+        </label>
+      </div>
+
+      <div class="card-box">
+        <h3>3. Govt Form Stamp &amp; KB Limit</h3>
+        <label>Optional Bottom Strip (Name &amp; Photo Date)</label>
+        <input type="text" id="txtStamp" placeholder="e.g. RAHUL KUMAR • 02-12-2026 (Blank = Off)" />
+        <label>Target JPG Size (For SSC / BPSC / Passport)</label>
+        <select id="selMaxKb">
+          <option value="20">Under 20 KB (Tight Govt Forms)</option>
+          <option value="50" selected>Under 50 KB (SSC / BPSC / Railway Standard)</option>
+          <option value="100">Under 100 KB (High Clarity)</option>
+          <option value="999">Full Print Quality (High DPI)</option>
+        </select>
+      </div>
+
+      <div class="card-box">
+        <h3>4. Print Paper &amp; Copies</h3>
+        <label>Paper Layout</label>
+        <select id="selPaper">
+          <option value="4x6-8">4×6 Glossy Photo Paper — 8 Copies</option>
+          <option value="4x6-12">4×6 Glossy Photo Paper — 12 Copies (3 Rows)</option>
+          <option value="a4-15">A4 Sheet — 15 Copies</option>
+          <option value="a4-30">A4 Sheet — 30 Copies</option>
+        </select>
+      </div>
+    </aside>
+
+    <main class="sheet-area">
+      <div class="sheet-info" id="sheetLabel">Print Sheet Preview (4×6 Photo Paper • 8 Copies)</div>
+      <div class="print-sheet sheet-4x6" id="printSheet">
+        <div class="empty-tip">Left side se photo upload karein — turant print sheet aur Govt Form JPG taiyar ho jayegi!</div>
+      </div>
+    </main>
+  </div>
+
+<script>
+let loadedImg = null;
+let latestJpgDataUrl = '';
+
+const singleCanvas = document.getElementById('singleCanvas');
+const ctx = singleCanvas.getContext('2d');
+
+function updateSingleAndSheet() {
+  const bri = document.getElementById('rngBri').value;
+  const con = document.getElementById('rngCon').value;
+  const sat = document.getElementById('rngSat').value;
+  document.getElementById('lblBri').textContent = `${bri}%`;
+  document.getElementById('lblCon').textContent = `${con}%`;
+  document.getElementById('lblSat').textContent = `${sat}%`;
+
+  const bg = document.getElementById('selBg').value;
+  const stamp = document.getElementById('txtStamp').value.trim();
+
+  ctx.clearRect(0, 0, singleCanvas.width, singleCanvas.height);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, singleCanvas.width, singleCanvas.height);
+
+  if (!loadedImg) return;
+
+  ctx.save();
+  ctx.filter = `brightness(${bri}%) contrast(${con}%) saturate(${sat}%)`;
+
+  // Cover-fit customer photo cleanly into 413x531 (3.5 x 4.5 cm @ 300 DPI)
+  const cw = singleCanvas.width;
+  const ch = stamp ? singleCanvas.height - 62 : singleCanvas.height;
+  const scale = Math.max(cw / loadedImg.width, ch / loadedImg.height);
+  const dw = loadedImg.width * scale;
+  const dh = loadedImg.height * scale;
+  const dx = (cw - dw) / 2;
+  const dy = (ch - dh) / 2;
+  ctx.drawImage(loadedImg, dx, dy, dw, dh);
+  ctx.restore();
+
+  if (stamp) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, singleCanvas.height - 62, singleCanvas.width, 62);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, singleCanvas.height - 62);
+    ctx.lineTo(singleCanvas.width, singleCanvas.height - 62);
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 23px Segoe UI, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(stamp.toUpperCase(), singleCanvas.width / 2, singleCanvas.height - 30);
+  }
+
+  // Compute target KB JPG
+  const maxKb = Number(document.getElementById('selMaxKb').value);
+  let q = 0.94;
+  let dataUrl = singleCanvas.toDataURL('image/jpeg', q);
+  let sizeKb = Math.round((dataUrl.length * 0.75) / 1024);
+  while (sizeKb > maxKb && q > 0.22) {
+    q -= 0.06;
+    dataUrl = singleCanvas.toDataURL('image/jpeg', q);
+    sizeKb = Math.round((dataUrl.length * 0.75) / 1024);
+  }
+  latestJpgDataUrl = dataUrl;
+  document.getElementById('kbStatus').textContent = `Ready JPG: ~${sizeKb} KB (413×531 px)`;
+
+  // Render print sheet
+  const paper = document.getElementById('selPaper').value;
+  const [ptype, cntStr] = paper.split('-');
+  const count = Number(cntStr);
+  const sheet = document.getElementById('printSheet');
+  sheet.className = `print-sheet ${ptype === 'a4' ? 'sheet-a4' : 'sheet-4x6'}`;
+  document.getElementById('sheetLabel').textContent = `Print Sheet Preview (${ptype.toUpperCase()} • ${count} Copies)`;
+  const showBorder = document.getElementById('chkBorder').checked;
+
+  let html = '';
+  for (let i = 0; i < count; i++) {
+    html += `<div class="pp-cell" style="border-color:${showBorder ? '#0f172a' : 'transparent'}"><img src="${dataUrl}" alt="Passport" /></div>`;
+  }
+  sheet.innerHTML = html;
+}
+
+document.getElementById('photoInput').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => { loadedImg = img; updateSingleAndSheet(); };
+  img.src = URL.createObjectURL(f);
+});
+
+['rngBri','rngCon','rngSat','selBg','chkBorder','txtStamp','selMaxKb','selPaper'].forEach(id => {
+  document.getElementById(id).addEventListener('input', updateSingleAndSheet);
+  document.getElementById(id).addEventListener('change', updateSingleAndSheet);
+});
+
+document.getElementById('btnResetTune').addEventListener('click', () => {
+  document.getElementById('rngBri').value = 106;
+  document.getElementById('rngCon').value = 105;
+  document.getElementById('rngSat').value = 104;
+  updateSingleAndSheet();
+});
+
+document.getElementById('btnDownloadSingle').addEventListener('click', () => {
+  if (!latestJpgDataUrl) return alert('Pehle customer photo upload karein!');
+  const a = document.createElement('a');
+  a.href = latestJpgDataUrl;
+  a.download = 'govt-passport-photo.jpg';
+  a.click();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sargam Digital Cafe — Portal</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ticker-bar">
+    <span class="ticker-badge"><span class="pulse-dot"></span> LIVE</span>
+    <div class="ticker-track">
+      <div class="ticker-content" id="tickerContent">Loading active forms, university notices, admit cards &amp; schemes...</div>
+    </div>
+  </div>
+
+  <header class="top-header">
+    <div class="brand-wrap">
+      <div class="logo-box" id="logoTrigger" title="Click to upload Cafe Logo">
+        <img id="cafeLogoImg" alt="Sargam Digital Cafe Logo" class="hidden" />
+        <div id="cafeLogoFallback" class="logo-fallback">SD</div>
+        <span class="logo-edit-pill">Edit</span>
+      </div>
+      <div class="brand-text">
+        <div class="title-row">
+          <h1 id="cafeNameTitle">Sargam Digital Cafe</h1>
+          <span class="status-chip" id="syncChip">Syncing...</span>
+        </div>
+        <p id="cafeTagline">Online Forms • Bihar RTPS &amp; EPDS 2.0 • Magadh / PPU / Patna Univ • Scholarships • Schemes</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <div class="live-clock" id="liveClock">--:--</div>
+      <button class="btn" id="btnThemeToggle" title="Switch Light / Dark mode">🌙</button>
+      <button class="btn" id="btnDesktopNotify" title="Enable Desktop Notifications">🔔 <span id="notifyBtnText">Alerts</span></button>
+
+      <div class="notif-wrapper">
+        <button class="btn" id="btnNotifBell">
+          <span>Updates</span>
+          <span class="notif-count hidden" id="notifCount">0</span>
+        </button>
+        <div class="notif-dropdown hidden" id="notifDropdown">
+          <div class="notif-head">
+            <strong>New Notifications</strong>
+            <button class="link-btn" id="btnMarkRead">Mark read</button>
+          </div>
+          <div class="notif-list" id="notifList"></div>
+        </div>
+      </div>
+
+      <a class="btn btn-outline" href="./doc-scanner.html" target="_blank" rel="noopener">📑 Doc &amp; ID Scanner</a>
+      <button class="btn btn-outline" id="btnAddItem">+ Add Link</button>
+      <button class="btn btn-primary" id="btnCafeSettings">Logo &amp; Settings</button>
+      <button class="btn btn-success" id="btnRefresh"><span id="refreshIcon">↻</span> Refresh</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="nav-bar">
+      <div class="tabs-row" id="tabsRow">
+        <button class="tab active" data-cat="all">All <span class="tab-cnt" id="countAll">0</span></button>
+        <button class="tab tab-urgent" data-cat="closing_soon">⏰ Closing in 5 Days <span class="tab-cnt" id="countClosing">0</span></button>
+        <button class="tab tab-highlight" data-cat="jaruri_services">⚡ Jaruri Services <span class="tab-cnt" id="countJaruri">0</span></button>
+        <button class="tab" data-cat="universities">🏫 Bihar Universities <span class="tab-cnt" id="countUniv">0</span></button>
+        <button class="tab" data-cat="forms">📋 Forms &amp; Jobs <span class="tab-cnt" id="countForms">0</span></button>
+        <button class="tab" data-cat="admission">🎓 Admission <span class="tab-cnt" id="countAdmission">0</span></button>
+        <button class="tab" data-cat="admit_cards">🎫 Admit Cards <span class="tab-cnt" id="countAdmit">0</span></button>
+        <button class="tab" data-cat="scholarships">🎓 Scholarships <span class="tab-cnt" id="countScholarships">0</span></button>
+        <button class="tab" data-cat="offline_forms">📝 Offline Forms <span class="tab-cnt" id="countOffline">0</span></button>
+        <button class="tab" data-cat="schemes">🏛️ Govt Schemes <span class="tab-cnt" id="countSchemes">0</span></button>
+        <button class="tab" data-cat="results">📊 Results <span class="tab-cnt" id="countResults">0</span></button>
+        <button class="tab tab-studio" data-cat="resume_tools">📄 Resume, Biodata &amp; AI Photo <span class="tab-cnt" id="countResumeTools">0</span></button>
+        <button class="tab tab-bg" data-cat="bg_remover">✂️ HD BG Remover <span class="tab-cnt" id="countBgRemover">0</span></button>
+        <button class="tab" data-cat="pinned">★ Pinned <span class="tab-cnt" id="countPinned">0</span></button>
+      </div>
+
+      <!-- University Sub-Filter (Visible when Bihar Universities tab is active) -->
+      <div class="hidden" id="univFilterRow" style="display:flex;flex-direction:column;gap:8px">
+        <div class="subfilter-row">
+          <span class="subfilter-label">University:</span>
+          <button class="subpill active" data-univ="all">All 3 Universities</button>
+          <button class="subpill" data-univ="Magadh University">Magadh University</button>
+          <button class="subpill" data-univ="Patliputra University">Patliputra University (PPU)</button>
+          <button class="subpill" data-univ="Patna University">Patna University (PU)</button>
+        </div>
+        <div class="subfilter-row">
+          <span class="subfilter-label">Kis Liye:</span>
+          <button class="subpill active" data-upurp="all">All Updates</button>
+          <button class="subpill" data-upurp="Exam Form">📝 Exam Form</button>
+          <button class="subpill" data-upurp="Admit Card">🎫 Admit Card</button>
+          <button class="subpill" data-upurp="Registration">📋 Registration</button>
+          <button class="subpill" data-upurp="Result">📊 Result / Marksheet</button>
+          <button class="subpill" data-upurp="Admission">🎓 Admission</button>
+          <button class="subpill" data-upurp="Program">📅 Exam Program / Notice</button>
+          <button class="subpill" data-upurp="Degree">📜 Degree / Migration</button>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="searchInput" placeholder="Search Magadh, PPU, Patna Univ, RTPS, EPDS 2.0, PAN, Aadhaar, Scholarship... (Ctrl+K)" autocomplete="off" />
+        <button class="clear-search hidden" id="btnClearSearch">✕</button>
+      </div>
+    </section>
+
+    <div class="meta-bar">
+      <span id="metaInfo">Click any card to read details, documents &amp; official links • Auto-sync every 2 hours</span>
+      <span id="cafeContactDisplay"></span>
+    </div>
+
+    <section class="cards-grid" id="cardsGrid"></section>
+  </main>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Detail Modal -->
+  <div class="modal-backdrop hidden" id="modalDetails">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <span class="cat-badge" id="detBadge">Form</span>
+          <h2 id="detTitle" style="margin-top:6px">Loading...</h2>
+        </div>
+        <button class="close-btn" data-close="modalDetails">✕</button>
+      </div>
+      <div class="modal-body" id="detBody">
+        <div class="det-loading">Fetching full notification details...</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="modalDetails">Close</button>
+        <a class="btn btn-primary" id="detSourceLink" href="#" target="_blank" rel="noopener">Open Page ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Passport Photo Maker Modal (ChatGPT & Gemini) -->
+  <div class="modal-backdrop hidden" id="modalAiPhoto">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <span class="cat-badge cat-resume_tools">AI Passport Photo Maker</span>
+          <h2 style="margin-top:6px">High-Quality Govt Form Passport Photo (No Face Change)</h2>
+        </div>
+        <button class="close-btn" data-close="modalAiPhoto">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="det-box">
+          <h4>Kaise Banayein (3 Easy Steps)</h4>
+          <p>1) Neeche Background aur Dress choose karein → 2) <b>ChatGPT</b> ya <b>Gemini</b> button dabate hi Prompt auto-copy hokar site khul jayegi → 3) Customer ki photo upload karke Prompt paste karein, phir <b>Passport Print Sheet</b> me 4×6/A4 print karein.</p>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="aiBgSelect">Background Color</label>
+            <select id="aiBgSelect">
+              <option value="pure solid studio white (#FFFFFF) background with even bright illumination and zero shadows">Pure White (#FFFFFF) — SSC / UPSC / BPSC / All Govt Forms</option>
+              <option value="clean uniform light sky blue (#D6ECFA) studio background with bright even illumination">Light Sky Blue — Passport / Bihar Portal / Bank</option>
+              <option value="soft neutral studio off-white background with crisp edge separation">Studio Off-White / Cream</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="aiDressSelect">Clothes / Dress Option</label>
+            <select id="aiDressSelect">
+              <option value="smart dark navy formal blazer over a crisp white collared shirt and neat tie">Formal Coat, White Shirt &amp; Tie (Best Look)</option>
+              <option value="crisp neat formal plain white collared shirt, well-ironed">Formal White Shirt Only</option>
+              <option value="keep the person's original clothes intact, just neatly straightened, clean, and wrinkle-free">Keep Original Clothes (Saree / Kurti / Shirt Clean)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="aiPromptPreview">High-Quality Face-Preserving Passport Prompt (Auto-Copy Hoga)</label>
+          <textarea class="wa-textarea" id="aiPromptPreview" style="min-height:155px"></textarea>
+        </div>
+        <div class="ai-choice-grid">
+          <button class="ai-choice-btn ai-chatgpt" id="btnOpenChatGpt">
+            <span class="ai-ico">🤖</span>
+            <div>
+              <strong>ChatGPT (OpenAI)</strong>
+              <small>Prompt Copy + Open chatgpt.com ↗</small>
+            </div>
+          </button>
+          <button class="ai-choice-btn ai-gemini" id="btnOpenGemini">
+            <span class="ai-ico">✨</span>
+            <div>
+              <strong>Google Gemini</strong>
+              <small>Prompt Copy + Open gemini.google.com ↗</small>
+            </div>
+          </button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <a class="btn btn-outline" href="./photo-sheet.html" target="_blank" rel="noopener">🖨️ Passport Print Sheet &amp; KB Resizer ↗</a>
+        <button class="btn" id="btnOnlyCopyAiPrompt">📋 Copy Prompt Only</button>
+        <button class="btn" data-close="modalAiPhoto">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logo & Settings Modal -->
+  <div class="modal-backdrop hidden" id="modalSettings">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Cafe Logo &amp; Branding</h2>
+        <button class="close-btn" data-close="modalSettings">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="logo-upload-area">
+          <div class="logo-preview">
+            <img id="modalLogoImg" class="hidden" alt="Logo Preview" />
+            <span id="modalLogoPlaceholder">SD</span>
+          </div>
+          <div>
+            <label class="btn btn-primary file-label">
+              Upload Logo (PNG / JPG / SVG)
+              <input type="file" id="logoFileInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
+            </label>
+            <p class="hint">Logo aapke PC me permanently save hoga.</p>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="inputCafeName">Cafe Name</label>
+          <input type="text" id="inputCafeName" />
+        </div>
+        <div class="form-group">
+          <label for="inputTagline">Tagline</label>
+          <input type="text" id="inputTagline" />
+        </div>
+        <div class="form-group">
+          <label for="inputPhone">Phone / WhatsApp (WhatsApp Post me dikhega)</label>
+          <input type="text" id="inputPhone" placeholder="+91 98XXXXXXXX" />
+        </div>
+        <div class="form-group">
+          <label for="inputAddress">Cafe Address / Location (Optional)</label>
+          <input type="text" id="inputAddress" placeholder="e.g. Main Road, Near Station, Bihar" />
+        </div>
+        <div class="form-group">
+          <label for="inputTickerNote">Scrolling Notice</label>
+          <input type="text" id="inputTickerNote" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="modalSettings">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveSettings">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Custom Form Modal -->
+  <div class="modal-backdrop hidden" id="modalAddItem">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Add Form / University / Portal</h2>
+        <button class="close-btn" data-close="modalAddItem">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="itemTitle">Title</label>
+          <input type="text" id="itemTitle" placeholder="e.g. Patliputra Univ UG Sem-3 Exam Form" />
+        </div>
+        <div class="form-group">
+          <label for="itemUrl">Official URL</label>
+          <input type="url" id="itemUrl" placeholder="https://..." />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="itemCategory">Category</label>
+            <select id="itemCategory">
+              <option value="jaruri_services">Jaruri Services</option>
+              <option value="universities">Bihar Universities</option>
+              <option value="forms">Forms &amp; Vacancies</option>
+              <option value="admission">Admission</option>
+              <option value="admit_cards">Admit Cards</option>
+              <option value="scholarships">Scholarships</option>
+              <option value="offline_forms">Offline Forms</option>
+              <option value="schemes">Govt Schemes</option>
+              <option value="results">Results</option>
+              <option value="resume_tools">Resume / Biodata / AI Photo</option>
+              <option value="bg_remover">HD BG Remover</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="itemBadge">Last Date / Short Tag</label>
+            <input type="text" id="itemBadge" placeholder="e.g. Last Date: 07/12/2026" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="itemSummary">Short Information (Optional)</label>
+          <input type="text" id="itemSummary" placeholder="Ye form kis liye hai..." />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="itemFee">Category Fee (Optional)</label>
+            <input type="text" id="itemFee" placeholder="e.g. Gen/OBC: 600 | SC/ST/Fem: 150" />
+          </div>
+          <div class="form-group">
+            <label for="itemEligibility">Eligibility / Seats (Optional)</label>
+            <input type="text" id="itemEligibility" placeholder="e.g. 12th Pass | Total 500 Seats" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="itemDocs">Required Documents (Optional)</label>
+          <input type="text" id="itemDocs" placeholder="Aadhaar, Photo, Marksheet, Caste/Niwas..." />
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="itemPinned" checked />
+          <span>Pin to top (★ Pinned)</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="modalAddItem">Cancel</button>
+        <button class="btn btn-primary" id="btnSaveItem">Save Link</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

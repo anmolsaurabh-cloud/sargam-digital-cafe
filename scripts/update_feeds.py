@@ -1,0 +1,688 @@
+#!/usr/bin/env python3
+"""Sargam Digital Cafe — 2-Hour Feed & Details Scraper (Pure Python Stdlib).
+Generates static public/data/{feeds.json, details_cache.json, custom_items.json, config.json}
+for 24x7 serverless hosting on GitHub Pages / Cloudflare Pages / Netlify.
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import datetime
+import html as htmllib
+import json
+import os
+import re
+import shutil
+import ssl
+import urllib.request
+import xml.etree.ElementTree as ET
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+PUB_DIR = ROOT / "public"
+PUB_DATA_DIR = PUB_DIR / "data"
+PUB_DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/json,application/xml;q=0.9,*/*;q=0.8",
+}
+
+SSL_CTX = ssl.create_default_context()
+SSL_CTX.check_hostname = False
+SSL_CTX.verify_mode = ssl.CERT_NONE
+
+IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+NOW_IST = datetime.datetime.now(IST)
+TODAY = NOW_IST.date()
+
+
+def fetch_text(url: str, timeout: int = 10) -> str | None:
+    try:
+        req = urllib.request.Request(url, headers=HEADERS)
+        with urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX) as resp:
+            raw = resp.read()
+            if resp.headers.get("Content-Encoding") == "gzip":
+                raw = zlib.decompress(raw, 16 + zlib.MAX_WBITS)
+            return raw.decode("utf-8", errors="replace")
+    except Exception:
+        return None
+
+
+def clean_text(s: str) -> str:
+    if not s:
+        return ""
+    return re.sub(r"\s+", " ", htmllib.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+
+
+def html_to_lines(frag: str) -> list[str]:
+    if not frag:
+        return []
+    prep = re.sub(r"<(?:li|tr|p|br|h[1-6]|div)[^>]*>", "\n", frag, flags=re.I)
+    prep = htmllib.unescape(re.sub(r"<[^>]+>", " ", prep))
+    lines = []
+    for ln in prep.splitlines():
+        c = re.sub(r"^[\s\*•\-–—|]+", "", re.sub(r"[ \t]+", " ", ln)).strip()
+        if len(c) >= 3:
+            lines.append(c)
+    return lines
+
+
+def parse_last_date(text: str, strict_only: bool = False) -> datetime.date | None:
+    if not text:
+        return None
+    patterns = [
+        r"Last\s*Date[^0-9A-Za-z]{0,8}([0-9]{1,2}[/\-][0-9]{1,2}[/\-][0-9]{2,4})",
+        r"Last\s*Date[^0-9A-Za-z]{0,8}([0-9]{1,2}[\s\-][A-Za-z]{3,9}[\s\-][0-9]{2,4})",
+    ]
+    if not strict_only:
+        patterns += [
+            r"\b([0-9]{1,2}/[0-9]{1,2}/20[0-9]{2})\b",
+            r"\b([0-9]{1,2}-[0-9]{1,2}-20[0-9]{2})\b",
+        ]
+    fmts = ["%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y", "%d %B %Y"]
+    for pat in patterns:
+        m = re.search(pat, text, re.I)
+        if m:
+            raw = m.group(1).strip()
+            for fmt in fmts:
+                try:
+                    return datetime.datetime.strptime(raw, fmt).date()
+                except ValueError:
+                    pass
+    return None
+
+
+def classify_title(title: str, default_cat: str = "forms") -> str:
+    t = title.lower()
+    if re.search(r"apply\s*offline|\boffline\b.*form|\bwalk-?in\b|\boffline\b", t):
+        return "offline_forms"
+    if re.search(r"scholarship|protsahan|fellowship|\bnsp\b|\bpms\b|post[\s-]*matric|pre[\s-]*matric|medhasoft|nmms|student\s*credit\s*card", t):
+        return "scholarships"
+    if re.search(r"admit\s*card|hall\s*ticket|call\s*letter|exam\s*date|exam\s*city|city\s*slip|pet/pst|interview\s*letter|dummy\s*admit", t):
+        return "admit_cards"
+    if re.search(r"\bresult\b|merit\s*list|answer\s*key|cut\s*off|score\s*card|marksheet|allotment\s*result", t):
+        return "results"
+    if re.search(r"\badmission\b|counselling|jeecup|deled|d\.el\.ed|b\.ed|cuet|neet|jee\s*main|cmat|polytechnic|ofss|iticat|spot\s*admission", t):
+        return "admission"
+    if re.search(r"yojana|scheme|\bpension\b|\bration\s*card\b|ayushman|\bpm\s*kisan\b|\bpm\s*awas\b|vishwakarma|eshram|e-shram|fasal\s*sahayata", t):
+        return "schemes"
+    return default_cat
+
+
+def extract_univ_meta(title: str, hint: str = "") -> dict[str, str]:
+    t = f"{title} {hint}"
+    purpose = "Official Notice"
+    if re.search(r"admit\s*card|hall\s*ticket", t, re.I):
+        purpose = "Admit Card"
+    elif re.search(r"exam(?:ination)?\s*form|fill.*exam|exam.*fill", t, re.I):
+        purpose = "Exam Form"
+    elif re.search(r"exam(?:ination)?\s*program|routine|schedule|date\s*sheet|time\s*table", t, re.I):
+        purpose = "Exam Program"
+    elif re.search(r"registration|reg\.?\s*(?:form|slip|card)|newregistration", t, re.I):
+        purpose = "Registration"
+    elif re.search(r"\bresult\b|marksheet|transcript|correction\s*slip|merit\s*list", t, re.I):
+        purpose = "Result / Marksheet"
+    elif re.search(r"admi[s]{1,2}i[so]n|spot|counselling|entrance", t, re.I):
+        purpose = "Admission"
+    elif re.search(r"degree|migration|provisional", t, re.I):
+        purpose = "Degree / Migration"
+    elif re.search(r"payment|receipt|fee", t, re.I):
+        purpose = "Fee / Receipt"
+    elif re.search(r"exam", t, re.I):
+        purpose = "Exam Notice"
+
+    course = "UG & PG"
+    if re.search(r"b\.?\s*ed|m\.?\s*ed", t, re.I):
+        course = "B.Ed / M.Ed"
+    elif re.search(r"bba\s*llb|\bllb\b|law", t, re.I):
+        course = "LLB / Law"
+    elif re.search(r"ph\.?\s*d", t, re.I):
+        course = "Ph.D"
+    elif re.search(r"physiotherapy", t, re.I):
+        course = "Physiotherapy"
+    elif re.search(r"\bb\.?\s*com\b|bachelor\s*of\s*commerce", t, re.I):
+        course = "UG (B.Com)"
+    elif re.search(r"\bb\.?\s*sc\b|bachelor\s*of\s*science", t, re.I):
+        course = "UG (B.Sc)"
+    elif re.search(r"\bb\.?\s*a\b|bachelor\s*of\s*arts", t, re.I):
+        course = "UG (B.A)"
+    elif re.search(r"\bug\s*(?:&|/|and)\s*pg\b", t, re.I):
+        course = "UG & PG"
+    elif re.search(r"\bp\.?\s*g\.?\b|post\s*grad|\bm\.?\s*a\b|\bm\.?\s*sc\b|\bm\.?\s*com\b", t, re.I):
+        course = "PG (MA/MSc/MCom)"
+    elif re.search(r"\bu\.?\s*g\.?\b|under\s*grad|cbcs|4[\s-]*year", t, re.I):
+        course = "UG (BA/BSc/BCom)"
+    elif re.search(r"vocational|bba|bca|blis", t, re.I):
+        course = "Vocational (BBA/BCA)"
+
+    sem = "All / Check Notice"
+    m_sem = re.search(r"sem(?:ester)?[\s\-]*(III\s*&\s*V|I{1,3}|IV|VI|V|[1-6])", t, re.I)
+    m_part = re.search(r"part[\s\-]*(I{1,3}|[1-3])", t, re.I)
+    m_ord = re.search(r"\b([1-6])(?:st|nd|rd|th)\s*(?:sem|semester|year)\b", t, re.I)
+    if m_sem:
+        sem = "Sem-" + m_sem.group(1).upper().replace(" ", "")
+    elif m_part:
+        sem = "Part-" + m_part.group(1).upper()
+    elif m_ord:
+        sem = "Sem / Yr " + m_ord.group(1)
+    elif re.search(r"\b1st\b", t, re.I):
+        sem = "1st Year / Sem-1"
+
+    session = "2026 Current"
+    m_sess = re.search(r"(20[2-3][0-9][\s\-–]+(?:20)?[2-3][0-9])", t)
+    m_yr = re.search(r"(202[4-7])", t)
+    if m_sess:
+        session = re.sub(r"\s+", "", m_sess.group(1))
+    elif m_yr:
+        session = "Year " + m_yr.group(1)
+
+    return {"purpose": purpose, "course": course, "sem": sem, "session": session}
+
+
+def stable_hash(s: str) -> str:
+    return str(abs(zlib.crc32(s.encode("utf-8"))))
+
+
+def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is_new, univ="", summary="", u_hint=""):
+    strict_mode = cat in ("admit_cards", "results", "universities")
+    dt = parse_last_date(f"{title} {last_date_str}", strict_mode)
+    days_left = None
+    closing_soon = False
+    is_expired = False
+    final_date = "" if (strict_mode and not re.search(r"Last\s*Date", last_date_str, re.I)) else last_date_str
+
+    if dt:
+        days_left = (dt - TODAY).days
+        final_date = dt.strftime("%d %b %Y")
+        if days_left < 0:
+            is_expired = True
+        elif days_left <= 5:
+            closing_soon = True
+
+    um = extract_univ_meta(title, u_hint) if cat == "universities" else None
+    return {
+        "id": item_id,
+        "title": title,
+        "category": cat,
+        "url": url,
+        "source": source,
+        "univ": univ,
+        "summary": summary,
+        "lastDate": final_date,
+        "daysLeft": days_left,
+        "closingSoon": closing_soon,
+        "isExpired": is_expired,
+        "pubDate": pub_date,
+        "isNew": bool(is_new),
+        "uPurpose": um["purpose"] if um else "",
+        "uCourse": um["course"] if um else "",
+        "uSem": um["sem"] if um else "",
+        "uSession": um["session"] if um else "",
+    }
+
+
+def parse_sarkari_page(url: str, default_cat: str, limit: int = 45) -> list[dict]:
+    html = fetch_text(url)
+    items = []
+    if not html:
+        return items
+    skip_re = re.compile(r"terms-and-conditions|privacy-policy|contact-us|contactus|about-us|disclaimer|sitemap|/latestjob/?$|/admitcard/?$|/result/?$|/admission/?$|/syllabus/?$|/answerkey/?$|/important/?$|/up-scholarship/?$|android-app|youtube|twitter|facebook|instagram|telegram", re.I)
+    matches = re.findall(r'<li[^>]*>\s*<a[^>]+href="(https?://(?:www\.)?sarkariresult\.com/[^"]+)"[^>]*>(.*?)</a>([^<]*)', html, re.I | re.S)
+    if not matches:
+        matches = re.findall(r'<a[^>]+href="(https?://(?:www\.)?sarkariresult\.com/20\d{2}/[^"]+)"[^>]*>(.*?)</a>([^<]*)', html, re.I | re.S)
+    seen = set()
+    for link, raw_t, extra_raw in matches:
+        link = link.strip()
+        if skip_re.search(link) or link in seen:
+            continue
+        raw_title = clean_text(raw_t)
+        if len(raw_title) < 10:
+            continue
+        seen.add(link)
+        extra = clean_text(extra_raw)
+        cat = classify_title(raw_title, default_cat)
+        items.append(make_feed_item("sr-" + stable_hash(link), raw_title, cat, link, "SarkariResult", extra, TODAY.strftime("%d %b %Y"), len(items) < 6))
+        if len(items) >= limit:
+            break
+    return items
+
+
+def parse_fastjobsearchers(limit: int = 34) -> list[dict]:
+    items = []
+    seen = set()
+    skip_re = re.compile(r"/(?:current-job|admit-card|results|syllabuses|admissions|contact-us|privacy-policy|disclaimer|syllabus|ap|assam|bihar|cg|delhi|jharkhand|haryana|hp|mp|odisha|rajasthan|tn|telangana|uk|up|wb)/?$", re.I)
+    for url, tag in [("https://www.fastjobsearchers.com/bihar", "FastJob Bihar"), ("https://www.fastjobsearchers.com/", "FastJob")]:
+        html = fetch_text(url)
+        if not html:
+            continue
+        matches = re.findall(r'<li[^>]*>\s*<a[^>]+href="(https://www\.fastjobsearchers\.com/[^"]+)"[^>]*>(.*?)</a>([^<]*)', html, re.I | re.S)
+        for link, raw_t, extra_raw in matches:
+            link = link.strip()
+            if skip_re.search(link) or link in seen:
+                continue
+            if not re.search(r"/(?:job|br|admitcard|admission|result|ssc|rrb|upsc)/", link) and not re.search(r"scholarship|vidhan|deled|chsl", link):
+                continue
+            raw_title = clean_text(raw_t)
+            if len(raw_title) < 10 or re.search(r"syllabus|question\s*paper", raw_title, re.I):
+                continue
+            if re.search(r"\b202[0-4]\b", raw_title) and not re.search(r"\b202[5-7]\b", raw_title):
+                continue
+            seen.add(link)
+            cat = classify_title(raw_title, "forms")
+            items.append(make_feed_item("fjs-" + stable_hash(link), raw_title, cat, link, tag, clean_text(extra_raw), TODAY.strftime("%d %b %Y"), len(items) < 8))
+            if len(items) >= limit:
+                return items
+    return items
+
+
+def parse_biharhelp(limit: int = 16) -> list[dict]:
+    raw = fetch_text(f"https://biharhelp.in/wp-json/wp/v2/posts?per_page={limit}&_fields=id,date,link,title,excerpt")
+    items = []
+    if not raw:
+        return items
+    try:
+        posts = json.loads(raw)
+        for p in posts:
+            title = clean_text(p.get("title", {}).get("rendered", ""))
+            link = (p.get("link") or "").strip()
+            if not title or not link or re.search(r"demanding\s*skills|best\s*laptop|smartphone|recharge\s*plan|share\s*price", title, re.I):
+                continue
+            desc = clean_text(p.get("excerpt", {}).get("rendered", ""))
+            if len(desc) > 190:
+                desc = desc[:187] + "..."
+            pub = ""
+            try:
+                pub = datetime.datetime.fromisoformat(p["date"][:19]).strftime("%d %b %Y")
+            except Exception:
+                pass
+            items.append(make_feed_item(f"bh-{p.get('id')}", title, classify_title(title, "forms"), link, "BiharHelp", "", pub, len(items) < 6, "", desc))
+    except Exception:
+        pass
+    return items
+
+
+def parse_freejobalert(limit: int = 20) -> list[dict]:
+    xml_str = fetch_text("https://www.freejobalert.com/feed/")
+    items = []
+    if not xml_str:
+        return items
+    try:
+        root = ET.fromstring(xml_str)
+        for idx, it in enumerate(root.findall("./channel/item")):
+            title = clean_text(it.findtext("title", ""))
+            link = (it.findtext("link", "") or "").strip()
+            if not title or not link:
+                continue
+            desc = clean_text(it.findtext("description", ""))
+            ld_m = re.search(r"(Last\s*Date\s*:?\s*[0-9]{1,2}[/\-\s][0-9A-Za-z]{2,9}[/\-\s]20[0-9]{2})", desc, re.I)
+            pub = clean_text(it.findtext("pubDate", ""))[:16]
+            items.append(make_feed_item("fja-" + stable_hash(link), title, classify_title(title, "forms"), link, "FreeJobAlert", ld_m.group(1) if ld_m else "", pub, idx < 5, "", desc))
+            if len(items) >= limit:
+                break
+    except Exception:
+        pass
+    return items
+
+
+def parse_indgovtjobs(limit: int = 12) -> list[dict]:
+    raw = fetch_text(f"https://www.indgovtjobs.in/feeds/posts/default?alt=json&max-results={limit}")
+    items = []
+    if not raw:
+        return items
+    try:
+        j = json.loads(raw)
+        for entry in j.get("feed", {}).get("entry", []):
+            title = (entry.get("title", {}).get("$t") or "").strip()
+            alt = next((lk["href"] for lk in entry.get("link", []) if lk.get("rel") == "alternate"), "")
+            if not title or not alt:
+                continue
+            pub = (entry.get("published", {}).get("$t") or "")[:10]
+            items.append(make_feed_item("igj-" + stable_hash(alt), title, classify_title(title, "forms"), alt, "IndGovtJobs", "", pub, len(items) < 3))
+    except Exception:
+        pass
+    return items
+
+
+def parse_bihar_universities() -> list[dict]:
+    items = []
+
+    # 1. Magadh University (NodeAPI + Sportal)
+    for ep_url, tag in [
+        ("https://magadhuniversity.ac.in/nodeapi/notice?type=Notice", "Notice"),
+        ("https://magadhuniversity.ac.in/nodeapi/notice?type=Ug", "UG"),
+        ("https://magadhuniversity.ac.in/nodeapi/notice?type=Pg", "PG"),
+    ]:
+        raw = fetch_text(ep_url)
+        if raw:
+            try:
+                arr = json.loads(raw)
+                if not isinstance(arr, list):
+                    arr = [arr]
+                for n in arr[:5]:
+                    link = n.get("pdf") or (n.get("url") if str(n.get("url", "")).startswith("http") else "https://magadhuniversity.ac.in/")
+                    clean_t = clean_text(str(n.get("title", "")))
+                    title = f"Magadh Univ ({tag}): {clean_t}"
+                    dt_str = str(n.get("date") or "")
+                    summary = f"Magadh University Bodh Gaya ({tag}) official PDF/Notice ({dt_str})."
+                    items.append(make_feed_item(f"mu-{n.get('id')}-{tag}", title, "universities", link, "Magadh University", "", dt_str, n.get("status") == "new", "Magadh University", summary, tag))
+            except Exception:
+                pass
+
+    mu_sp = fetch_text("https://sportal.magadhuniversity.ac.in/")
+    if mu_sp:
+        seen_mu = set()
+        for href, raw_t in re.findall(r'<a[^>]+href="([^"]+\.php)"[^>]*>([\s\S]*?)</a>', mu_sp, re.I):
+            txt = clean_text(raw_t)
+            if len(txt) < 6 or re.search(r"home|login|about|contact|faq", txt, re.I):
+                continue
+            if not href.startswith("http"):
+                href = "https://sportal.magadhuniversity.ac.in/" + href.lstrip("/")
+            if href in seen_mu:
+                continue
+            seen_mu.add(href)
+            items.append(make_feed_item("musp-" + stable_hash(href), f"Magadh Univ Service: {txt}", "universities", href, "Magadh University", "", "Active Portal", False, "Magadh University", "Magadh University student certificate / registration / marksheet portal.", "UG & PG"))
+            if len(seen_mu) >= 7:
+                break
+
+    # 2. Patliputra University (ppup.ac.in/notice-board + ppuponline.in)
+    ppu_b = fetch_text("https://ppup.ac.in/notice-board")
+    if ppu_b:
+        seen_pb = set()
+        for href, raw_t, dt in re.findall(r'<li[^>]*>[\s\S]*?<a[^>]+href="([^"]*details/\d+[^"]*)"[^>]*>?([\s\S]*?)</a>[\s\S]{0,160}?Updated\s*On\s*:\s*([0-9\-/]+)', ppu_b, re.I):
+            txt = clean_text(raw_t)
+            if len(txt) < 10 or href in seen_pb:
+                continue
+            if not href.startswith("http"):
+                href = "https://ppup.ac.in/" + href.lstrip("/")
+            seen_pb.add(href)
+            items.append(make_feed_item("ppub-" + stable_hash(href), f"PPU Notice: {txt}", "universities", href, "Patliputra University", "", dt.strip(), len(seen_pb) <= 5, "Patliputra University", f"Patliputra University Patna official notice ({dt.strip()})."))
+            if len(seen_pb) >= 10:
+                break
+
+    ppu_o = fetch_text("https://ppuponline.in/")
+    if ppu_o:
+        seen_ppu = set()
+        for href, raw_t in re.findall(r'<a[^>]+href="([^"]*(?:Examination|Admit|Result|examination|admit|result)[^"]*)"[^>]*>([\s\S]*?)</a>', ppu_o, re.I):
+            txt = clean_text(raw_t)
+            if len(txt) < 8 or href.startswith("#"):
+                continue
+            if not href.startswith("http"):
+                href = "https://ppuponline.in/" + href.lstrip("/")
+            if href in seen_ppu:
+                continue
+            seen_ppu.add(href)
+            items.append(make_feed_item("ppu-" + stable_hash(href), f"PPU Link: {txt}", "universities", href, "Patliputra University", "", "Active Portal", len(seen_ppu) <= 3, "Patliputra University", "Patliputra University (PPU) Patna student exam / admit card / result link."))
+            if len(seen_ppu) >= 6:
+                break
+
+    # 3. Patna University (pup.ac.in)
+    for pu_url in ("https://pup.ac.in/ImpNotificationPortal.aspx", "https://pup.ac.in/"):
+        pu_h = fetch_text(pu_url, timeout=14)
+        if pu_h:
+            seen_pu = set()
+            for href, raw_t in re.findall(r'<a[^>]+href="([^"]*(?:UploadFile|ImpNotification|\.pdf)[^"]*)"[^>]*>([\s\S]*?)</a>', pu_h, re.I):
+                txt = clean_text(raw_t)
+                if len(txt) < 8 or re.search(r"Vision Document|Message from Hon|NIRF", txt, re.I):
+                    continue
+                if not href.startswith("http"):
+                    href = "https://pup.ac.in/" + href.lstrip("/")
+                if href in seen_pu:
+                    continue
+                seen_pu.add(href)
+                items.append(make_feed_item("pup-" + stable_hash(href), f"Patna Univ: {txt}", "universities", href, "Patna University", "", TODAY.strftime("%d %b %Y"), len(seen_pu) <= 3, "Patna University", "Patna University (PU) official circular / notification PDF."))
+                if len(seen_pu) >= 6:
+                    break
+            if seen_pu:
+                break
+
+    return items
+
+
+SPAM_LINKS_RE = re.compile(r"play\.google\.com|itunes\.apple\.com|t\.me/|whatsapp\.com|youtube\.com|youtu\.be|facebook\.com|instagram\.com|twitter\.com|sarkariresultportal\.com|^https?://(?:www\.)?sarkariresult\.com/?$|^https?://(?:www\.)?fastjobsearchers\.com/?$", re.I)
+NOISE_LINE_RE = re.compile(r"^Sarkari\s*Result|^WWW\.|Android\s*App|Apple\s*IOS|Telegram|WhatsApp|Interested\s*Candidates|Pay\s*the\s*Exam\s*Fee\s*Through|adsbygoogle|window\.adsbygoogle|Read\s*the\s*Notification|Check\s*Your\s*Details", re.I)
+
+
+def add_unique(lst: list[str], line: str) -> None:
+    t = re.sub(r"\s+", " ", line).strip()
+    if len(t) < 3 or NOISE_LINE_RE.search(t):
+        return
+    if t not in lst:
+        lst.append(t)
+
+
+def get_post_details(target_url: str) -> dict | None:
+    if re.search(r"\.(pdf|jpg|jpeg|png)(\?|$)", target_url, re.I):
+        return None
+    html = fetch_text(target_url, timeout=9)
+    if not html:
+        return None
+
+    dates, fees, age_limit, eligibility, documents, highlights = [], [], [], [], [], []
+    actions, vacancy_tables = [], []
+    short_info = ""
+    total_post = ""
+    apply_url = ""
+    notif_url = ""
+    seen_act = set()
+
+    for tb_html in re.findall(r"<table[^>]*>([\s\S]*?)</table>", html, re.I):
+        active_tbl = None
+        for row_html in re.findall(r"<tr[^>]*>([\s\S]*?)</tr>", tb_html, re.I):
+            cells = re.findall(r"<t[dh][^>]*>([\s\S]*?)</t[dh]>", row_html, re.I)
+            row_clean = clean_text(row_html)
+            anchors = re.findall(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', row_html, re.I | re.S)
+
+            if anchors and re.search(r"Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam", row_clean, re.I):
+                added = False
+                for href, a_raw in anchors:
+                    href = href.strip()
+                    if SPAM_LINKS_RE.search(href) or "sarkariresult.com/tools" in href:
+                        continue
+                    at = clean_text(a_raw)
+                    lbl = at if (at and not re.match(r"^Click\s*Here(\s*To.*)?$", at, re.I)) else re.sub(r"Click\s*Here(\s*To)?", "", row_clean, flags=re.I).strip()
+                    lbl = (lbl or "Official Link")[:65]
+                    if not apply_url and re.search(r"Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration", row_clean, re.I):
+                        apply_url = href
+                    if not notif_url and re.search(r"Notification", row_clean, re.I):
+                        notif_url = href
+                    if href not in seen_act:
+                        seen_act.add(href)
+                        actions.append({"label": lbl, "url": href})
+                        added = True
+                if added:
+                    continue
+
+            m_tp = re.search(r"Vacancy\s*Details.*Total\s*:?\s*([0-9,]+\s*Post)", row_clean, re.I)
+            if m_tp and not total_post:
+                total_post = m_tp.group(1).strip()
+
+            cell_texts = [clean_text(c) for c in cells]
+            joined_head = " | ".join(cell_texts)
+            if len(cell_texts) >= 3 and re.search(r"Post\s*Name|Category|\bUR\b|\bOBC\b|\bEBC\b|\bEWS\b|\bSC\b|\bST\b|Total\s*Post|Trade\s*Name|Eligibility", joined_head, re.I):
+                if active_tbl and active_tbl["rows"]:
+                    vacancy_tables.append(active_tbl)
+                active_tbl = {
+                    "title": "Category-Wise Seat / Vacancy Details" if re.search(r"\bUR\b|\bEWS\b|\bBC\b|\bSC\b|\bST\b", joined_head, re.I) else "Post-Wise Vacancy & Eligibility",
+                    "headers": cell_texts,
+                    "rows": [],
+                }
+                continue
+
+            if active_tbl is not None:
+                if len(cell_texts) >= 2 and not re.search(r"How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful", joined_head, re.I):
+                    if len(cell_texts[0]) >= 2:
+                        active_tbl["rows"].append(cell_texts)
+                    if len(active_tbl["headers"]) == 3 and len(cell_texts) >= 3:
+                        add_unique(eligibility, f"{cell_texts[0]} ({cell_texts[1]} Post): {cell_texts[2]}")
+                else:
+                    if active_tbl["rows"]:
+                        vacancy_tables.append(active_tbl)
+                    active_tbl = None
+
+            if len(cells) == 2 and 3 <= len(cell_texts[0]) <= 60 and 1 <= len(cell_texts[1]) <= 220 and "<li" not in cells[0].lower():
+                k, v = cell_texts[0], cell_texts[1]
+                kv = f"{k}: {v}"
+                if re.search(r"Total\s*Post|Vacanc", k, re.I) and not total_post:
+                    total_post = v
+                if re.search(r"Date|Slip|Begin|Last|Exam|Schedule", k, re.I):
+                    add_unique(dates, kv)
+                elif re.search(r"Fee|Payment|Charge", k, re.I):
+                    add_unique(fees, kv)
+                elif re.search(r"Age", k, re.I):
+                    add_unique(age_limit, kv)
+                elif re.search(r"Eligibility|Qualification|Who\s*Can\s*Apply", k, re.I):
+                    add_unique(eligibility, kv)
+                elif re.search(r"Short\s*Information", k, re.I) and not short_info and len(v) > 20:
+                    short_info = v
+                continue
+
+            for c_html in cells:
+                c_lines = html_to_lines(c_html)
+                if not c_lines:
+                    continue
+                first = c_lines[0]
+                if re.match(r"Short\s*Information", first, re.I):
+                    joined = " ".join(c_lines[1:])
+                    if not short_info and len(joined) > 20:
+                        short_info = joined[:317] + "..." if len(joined) > 320 else joined
+                elif re.search(r"Important\s*Dates", first, re.I):
+                    for ln in c_lines[1:]:
+                        add_unique(dates, ln)
+                elif re.search(r"Application\s*Fee|Exam\s*Fee", first, re.I):
+                    for ln in c_lines[1:]:
+                        add_unique(fees, ln)
+                elif re.search(r"Age\s*Limit", first, re.I):
+                    for ln in c_lines[1:]:
+                        add_unique(age_limit, ln)
+                elif re.search(r"How\s*to\s*|Documents|Document\s*Required", first, re.I):
+                    for ln in c_lines[1:]:
+                        if re.search(r"Document|Photo|Sign|Marksheet|Aadhaar|Certificate|ID\s*Proof|Thumb|Print", ln, re.I):
+                            dc = re.sub(r"^Kindly\s*(?:Check|Ready|Scan)\s*(?:and\s*)?(?:Collect|Scan)?\s*(?:the\s*)?(?:All\s*)?(?:Document)?\s*(?:Related\s*to\s*Recruitment\s*Form)?\s*[–\-:]*\s*", "", ln, flags=re.I)
+                            add_unique(documents, dc)
+        if active_tbl and active_tbl["rows"]:
+            vacancy_tables.append(active_tbl)
+
+    for tag, h_raw, ul_raw in re.findall(r"<h([2-4])[^>]*>([\s\S]{3,160}?)</h\1>[\s\S]{0,450}?<ul[^>]*>([\s\S]{5,3500}?)</ul>", html, re.I):
+        sec = clean_text(h_raw)
+        for li_raw in re.findall(r"<li[^>]*>([\s\S]{3,400}?)</li>", ul_raw, re.I):
+            txt = clean_text(li_raw)
+            if not (5 <= len(txt) <= 240):
+                continue
+            if re.search(r"Important\s*Date|Date|Schedule|Exam", sec, re.I):
+                add_unique(dates, txt)
+            elif re.search(r"Fee", sec, re.I):
+                add_unique(fees, txt)
+            elif re.search(r"Age", sec, re.I):
+                add_unique(age_limit, txt)
+            elif re.search(r"Eligibil|Qualif|Who\s*Can\s*Apply|Post", sec, re.I):
+                add_unique(eligibility, txt)
+            elif re.search(r"Document|Kagazat", sec, re.I):
+                add_unique(documents, txt)
+            else:
+                add_unique(highlights, txt)
+
+    if len(documents) <= 1:
+        if re.search(r"admit|exam-city|hall-ticket|result", target_url + " " + short_info, re.I):
+            for d in ["Registration Number / Application ID & Date of Birth / Password", "Original Valid Photo ID Proof (Aadhaar / PAN / Voter ID)", "2 Passport Size Color Photographs"]:
+                add_unique(documents, d)
+        else:
+            for d in ["Passport Size Recent Color Photo & Signature", "Aadhaar Card / Valid Photo ID Proof", "10th / 12th / Graduation Marksheet & Certificate", "Caste / NCL / EWS / Niwas Certificate (If Applicable)", "Active Mobile Number & Email ID"]:
+                add_unique(documents, d)
+
+    return {
+        "ok": True,
+        "url": target_url,
+        "shortInfo": short_info,
+        "totalPost": total_post,
+        "dates": dates[:10],
+        "fees": fees[:10],
+        "ageLimit": age_limit[:6],
+        "eligibility": eligibility[:10],
+        "vacancyTables": [t for t in vacancy_tables if t["rows"]][:3],
+        "documents": documents[:8],
+        "highlights": highlights[:12],
+        "actions": actions[:8],
+        "applyUrl": apply_url or (actions[0]["url"] if actions else target_url),
+        "notificationUrl": notif_url,
+    }
+
+
+def main():
+    all_items: list[dict] = []
+    tasks = [
+        lambda: parse_bihar_universities(),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/latestjob.php", "forms", 85),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/admitcard.php", "admit_cards", 45),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/admission.php", "admission", 30),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/result.php", "results", 24),
+        lambda: parse_fastjobsearchers(34),
+        lambda: parse_biharhelp(16),
+        lambda: parse_freejobalert(18),
+        lambda: parse_indgovtjobs(10),
+    ]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+        for res in ex.map(lambda fn: fn(), tasks):
+            all_items.extend(res)
+
+    active = []
+    seen_url = set()
+    expired_hidden = 0
+    for it in all_items:
+        if it["isExpired"]:
+            expired_hidden += 1
+            continue
+        if it["url"] not in seen_url:
+            seen_url.add(it["url"])
+            active.append(it)
+
+    feeds_payload = {
+        "schemaVer": 5,
+        "fetchedAt": NOW_IST.strftime("%d %b %Y, %I:%M:%S %p") + " IST",
+        "fetchedIso": NOW_IST.isoformat(),
+        "count": len(active),
+        "expiredHidden": expired_hidden,
+        "items": active,
+    }
+    (PUB_DATA_DIR / "feeds.json").write_text(json.dumps(feeds_payload, ensure_ascii=False), encoding="utf-8")
+
+    # Pre-fetch details for top ~110 non-PDF, non-university-portal links so GitHub Pages opens modals instantly!
+    detail_urls = [
+        it["url"] for it in active
+        if not re.search(r"\.(pdf|jpg|jpeg|png)$", it["url"], re.I)
+        and it["source"] not in ("Magadh University",)
+    ][:110]
+
+    details_map = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        futs = {ex.submit(get_post_details, u): u for u in detail_urls}
+        for fut in concurrent.futures.as_completed(futs):
+            u = futs[fut]
+            try:
+                res = fut.result()
+                if res:
+                    details_map[u] = res
+            except Exception:
+                pass
+
+    (PUB_DATA_DIR / "details_cache.json").write_text(json.dumps(details_map, ensure_ascii=False), encoding="utf-8")
+
+    # Sync custom_items.json & config.json (+ logo if uploaded locally) into public/data/
+    if (DATA_DIR / "custom_items.json").exists():
+        shutil.copy2(DATA_DIR / "custom_items.json", PUB_DATA_DIR / "custom_items.json")
+    cfg_src = DATA_DIR / "config.json"
+    if cfg_src.exists():
+        cfg = json.loads(cfg_src.read_text(encoding="utf-8"))
+        lf = cfg.get("logoFile", "")
+        if lf and (DATA_DIR / lf).exists():
+            logo_dir = PUB_DIR / "logo"
+            logo_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(DATA_DIR / lf, logo_dir / lf)
+        (PUB_DATA_DIR / "config.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+
+    print(f"Synced feeds={len(active)} expiredHidden={expired_hidden} detailsCached={len(details_map)}")
+
+
+if __name__ == "__main__":
+    main()

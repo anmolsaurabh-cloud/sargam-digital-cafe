@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pro Resume Maker (12 Templates) — Sargam Digital Cafe</title>
+<style>
+  :root {
+    --bg: #f1f5f9; --surface: #fff; --border: #cbd5e1; --text: #0f172a; --muted: #64748b;
+    --primary: #2563eb; --accent: #1e40af;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  .topbar {
+    position: sticky; top: 0; z-index: 20; background: #0f172a; color: #fff;
+    padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .topbar h1 { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .btn {
+    border: 1px solid #475569; background: #1e293b; color: #fff; padding: 7px 12px;
+    border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn-blue { background: #2563eb; border-color: #2563eb; }
+  .btn-green { background: #16a34a; border-color: #16a34a; }
+  .btn-light { background: #fff; color: #0f172a; border-color: var(--border); }
+  .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+  .btn-del { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+
+  .tpl-strip {
+    background: #fff; border-bottom: 1px solid var(--border); padding: 10px 18px;
+    display: flex; align-items: center; gap: 8px; overflow-x: auto;
+  }
+  .tpl-pill {
+    white-space: nowrap; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; color: #334155;
+  }
+  .tpl-pill.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+  .workspace { display: grid; grid-template-columns: 440px 1fr; gap: 18px; padding: 16px 18px; align-items: start; }
+  @media (max-width: 1020px) { .workspace { grid-template-columns: 1fr; } }
+
+  .editor-panel {
+    background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    display: flex; flex-direction: column; gap: 14px; max-height: calc(100vh - 130px); overflow-y: auto;
+  }
+  .sec-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px; background: #f8fafc; }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
+  .sec-head h3 { font-size: 13px; color: #1e293b; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 3px; }
+  input, textarea, select {
+    width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px;
+    font-size: 12.5px; background: #fff; font-family: inherit; margin-bottom: 6px;
+  }
+  textarea { resize: vertical; min-height: 54px; }
+  .dyn-row { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .dyn-row input { margin-bottom: 0; }
+  .edu-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; margin-bottom: 8px; position: relative; }
+  .skill-chip { display: inline-flex; align-items: center; gap: 5px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; padding: 3px 8px; border-radius: 999px; font-size: 11.5px; margin: 2px; }
+  .skill-chip button { border: none; background: none; color: #dc2626; cursor: pointer; font-weight: 700; }
+
+  /* A4 Preview Page */
+  .preview-wrap { display: flex; justify-content: center; }
+  .a4-page {
+    width: 210mm; min-height: 297mm; background: #fff; color: #111827;
+    box-shadow: 0 12px 35px rgba(15, 23, 42, 0.14); padding: 14mm 15mm;
+    font-size: 11pt; line-height: 1.42; position: relative;
+  }
+
+  /* 12 Distinct Template Styles */
+  .cv-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+  .cv-photo { width: 92px; height: 108px; object-fit: cover; border-radius: 6px; border: 1.5px solid #cbd5e1; flex-shrink: 0; }
+  .cv-name { font-size: 22pt; font-weight: 800; letter-spacing: -0.3px; }
+  .cv-role { font-size: 11.5pt; font-weight: 600; opacity: 0.85; margin-top: 2px; }
+  .cv-contact { font-size: 9.5pt; color: #475569; margin-top: 5px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .cv-sec { margin-top: 11px; }
+  .cv-sec-title { font-size: 11pt; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; padding-bottom: 3px; margin-bottom: 6px; border-bottom: 2px solid #2563eb; color: #1e40af; }
+  .cv-table { width: 100%; border-collapse: collapse; font-size: 9.8pt; }
+  .cv-table th, .cv-table td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; }
+  .cv-table th { background: #f1f5f9; font-weight: 700; }
+  .cv-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 10pt; }
+  .cv-kv-item b { display: inline-block; min-width: 118px; color: #334155; }
+  .cv-list { padding-left: 17px; font-size: 10pt; }
+  .cv-list li { margin-bottom: 3px; }
+  .cv-skills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cv-skill-tag { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 2px 9px; border-radius: 4px; font-size: 9.5pt; font-weight: 600; }
+  .cv-exp-item { margin-bottom: 7px; }
+  .cv-exp-top { display: flex; justify-content: space-between; font-weight: 700; font-size: 10.2pt; }
+  .cv-exp-sub { font-size: 9.5pt; color: #475569; font-style: italic; }
+
+  /* Template variants */
+  .tpl-2 { padding: 0; display: grid; grid-template-columns: 68mm 1fr; }
+  .tpl-2 .sidebar { background: #1e3a8a; color: #fff; padding: 14mm 10mm; min-height: 297mm; }
+  .tpl-2 .maincol { padding: 14mm 12mm; }
+  .tpl-2 .sidebar .cv-photo { width: 108px; height: 122px; border-color: rgba(255,255,255,0.5); margin: 0 auto 10px; display: block; border-radius: 8px; }
+  .tpl-2 .sidebar .cv-sec-title { color: #93c5fd; border-bottom-color: rgba(255,255,255,0.3); font-size: 10pt; }
+  .tpl-2 .sidebar .cv-skill-tag { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.25); color: #fff; }
+  .tpl-3 .cv-head { border-bottom: 2px solid #0f172a; padding-bottom: 10px; text-align: left; }
+  .tpl-3 .cv-sec-title { border-bottom: 1.5px solid #0f172a; color: #0f172a; }
+  .tpl-3 .cv-skill-tag { background: #f1f5f9; border-color: #cbd5e1; color: #0f172a; }
+  .tpl-4 { padding: 0; }
+  .tpl-4 .cv-darkbar { background: #18181b; color: #fff; padding: 12mm 15mm; display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+  .tpl-4 .cv-darkbar .cv-contact { color: #cbd5e1; }
+  .tpl-4 .cv-inner { padding: 10mm 15mm; }
+  .tpl-4 .cv-sec-title { border-bottom-color: #18181b; color: #18181b; }
+  .tpl-5 { border: 6px double #1e293b; padding: 11mm 13mm; font-family: Georgia, 'Times New Roman', serif; }
+  .tpl-5 .cv-name { text-align: center; font-size: 20pt; text-decoration: underline; }
+  .tpl-5 .cv-sec-title { background: #e2e8f0; color: #0f172a; border-bottom: none; padding: 3px 8px; }
+  .tpl-6 { padding: 0; display: grid; grid-template-columns: 1fr 66mm; }
+  .tpl-6 .maincol { padding: 14mm 12mm; }
+  .tpl-6 .sidebar { background: #0f766e; color: #fff; padding: 14mm 9mm; min-height: 297mm; }
+  .tpl-6 .sidebar .cv-sec-title { color: #99f6e4; border-bottom-color: rgba(255,255,255,0.3); }
+  .tpl-6 .sidebar .cv-skill-tag { background: rgba(255,255,255,0.16); color: #fff; border-color: transparent; }
+  .tpl-6 .maincol .cv-sec-title { color: #0f766e; border-bottom-color: #0f766e; }
+  .tpl-7 { border-top: 8px solid #ea580c; }
+  .tpl-7 .cv-sec-title { color: #c2410c; border-bottom-color: #ea580c; }
+  .tpl-7 .cv-skill-tag { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+  .tpl-8 { border-left: 10px solid #047857; padding-left: 13mm; }
+  .tpl-8 .cv-sec-title { color: #065f46; border-bottom-color: #10b981; }
+  .tpl-8 .cv-skill-tag { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+  .tpl-9 { font-family: Georgia, serif; border: 1.5px solid #1e3a8a; }
+  .tpl-9 .cv-sec-title { color: #1e3a8a; border-bottom: 1px solid #93c5fd; }
+  .tpl-10 { background: #fff; border-top: 5px solid #7c3aed; }
+  .tpl-10 .cv-name { color: #5b21b6; }
+  .tpl-10 .cv-sec-title { color: #6d28d9; border-bottom-color: #ddd6fe; }
+  .tpl-10 .cv-skill-tag { background: #f5f3ff; color: #5b21b6; border-color: #ddd6fe; }
+  .tpl-11 { border: 2px solid #b45309; padding: 12mm 14mm; }
+  .tpl-11 .cv-head { border-bottom: 3px double #b45309; padding-bottom: 8px; }
+  .tpl-11 .cv-sec-title { color: #92400e; border-bottom-color: #f59e0b; }
+  .tpl-12 { padding: 12mm 14mm; }
+  .tpl-12 .cv-head { background: #eff6ff; padding: 12px 14px; border-radius: 8px; border-left: 5px solid #2563eb; }
+
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { background: #fff; }
+    .topbar, .tpl-strip, .editor-panel { display: none !important; }
+    .workspace { display: block; padding: 0; }
+    .a4-page { box-shadow: none; width: 100%; min-height: auto; margin: 0; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>📄 Pro Resume Maker (12 Templates • Zero Watermark)</h1>
+    <div class="topbar-actions">
+      <button class="btn" id="btnResetBlank">🧹 Blank Form</button>
+      <button class="btn" id="btnLoadSample">✨ Sample Data</button>
+      <button class="btn btn-green" onclick="window.print()">🖨️ Print / Save A4 PDF</button>
+      <a class="btn btn-blue" href="./">← Back to Cafe Portal</a>
+    </div>
+  </div>
+
+  <div class="tpl-strip" id="tplStrip"></div>
+
+  <div class="workspace">
+    <aside class="editor-panel">
+      <div class="sec-card">
+        <div class="sec-head"><h3>1. Basic Header &amp; Photo</h3></div>
+        <div class="grid2">
+          <div><label>Full Name</label><input id="fName" /></div>
+          <div><label>Target Post / Headline</label><input id="fRole" /></div>
+        </div>
+        <div class="grid2">
+          <div><label>Mobile Number</label><input id="fPhone" /></div>
+          <div><label>Email ID</label><input id="fEmail" /></div>
+        </div>
+        <label>Address / District</label><input id="fAddress" />
+        <div class="grid2" style="align-items:center">
+          <div><label>Customer Photo</label><input type="file" id="fPhoto" accept="image/*" /></div>
+          <label style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer">
+            <input type="checkbox" id="chkPhoto" style="width:auto;margin:0" checked /> Show Photo
+          </label>
+        </div>
+      </div>
+
+      <div class="sec-card">
+        <div class="sec-head">
+          <h3>2. Career Objective</h3>
+          <label style="display:flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="chkObj" style="width:auto;margin:0" checked /> Show</label>
+        </div>
+        <textarea id="fObjective"></textarea>
+      </div>
+
+      <div class="sec-card">
+        <div class="sec-head">
+          <h3>3. Personal Fields (Add / Remove Any)</h3>
+          <button class="btn btn-light btn-sm" id="btnAddPersonal">+ Add Field</button>
+        </div>
+        <div id="personalList"></div>
+      </div>
+
+      <div class="sec-card">
+        <div class="sec-head">
+          <h3>4. Education Qualification</h3>
+          <button class="btn btn-light btn-sm" id="btnAddEdu">+ Add Row</button>
+        </div>
+        <div id="eduList"></div>
+      </div>
+
+      <div class="sec-card">
+        <div class="sec-head">
+          <h3>5. Experience / Internship</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <label style="display:flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="chkExp" style="width:auto;margin:0" checked /> Show</label>
+            <button class="btn btn-light btn-sm" id="btnAddExp">+ Add</button>
+          </div>
+        </div>
+        <div id="expList"></div>
+      </div>
+
+      <div class="sec-card">
+        <div class="sec-head"><h3>6. Skills &amp; Computer Knowledge</h3></div>
+        <div style="display:flex;gap:6px">
+          <input id="newSkillInput" placeholder="e.g. Tally Prime, MS Office, Hindi Typing" />
+          <button class="btn btn-light btn-sm" id="btnAddSkill">+ Add</button>
+        </div>
+        <div id="skillsChips"></div>
+      </div>
+
+      <div class="sec-card">
+        <div class="sec-head">
+          <h3>7. Custom Section &amp; Declaration</h3>
+          <button class="btn btn-light btn-sm" id="btnAddCustom">+ Add Line</button>
+        </div>
+        <label>Section Heading</label><input id="fCustomHeading" />
+        <div id="customList"></div>
+        <label>Declaration</label><textarea id="fDeclaration"></textarea>
+      </div>
+    </aside>
+
+    <main class="preview-wrap">
+      <div class="a4-page tpl-1" id="cvPreview"></div>
+    </main>
+  </div>
+
+<script>
+const TEMPLATES = [
+  { id: 1, name: '1. Classic Executive' },
+  { id: 2, name: '2. Royal Blue Sidebar' },
+  { id: 3, name: '3. ATS Fresher Clean' },
+  { id: 4, name: '4. Dark Charcoal Header' },
+  { id: 5, name: '5. Sarkari / Teacher' },
+  { id: 6, name: '6. Teal Right Sidebar' },
+  { id: 7, name: '7. Coral Modern' },
+  { id: 8, name: '8. Emerald Left Accent' },
+  { id: 9, name: '9. Banking & Accounts' },
+  { id: 10, name: '10. Tech Violet Clean' },
+  { id: 11, name: '11. Amber Gold Border' },
+  { id: 12, name: '12. Blue Box Highlight' }
+];
+
+const SAMPLE = () => ({
+  tpl: 1,
+  name: 'RAHUL KUMAR SHARMA',
+  role: 'Data Entry Operator & Office Assistant',
+  phone: '+91 98765 43210',
+  email: 'rahul.sharma@email.com',
+  address: 'Kankarbagh, Patna, Bihar - 800020',
+  photo: '',
+  showPhoto: true,
+  showObj: true,
+  objective: 'To obtain a responsible position in a reputed organization where I can utilize my computer skills, office management abilities, and dedication toward growth.',
+  personal: [
+    { k: "Father's Name", v: 'Shri Rajeshwar Sharma' },
+    { k: 'Date of Birth', v: '15 Aug 2001' },
+    { k: 'Gender', v: 'Male' },
+    { k: 'Marital Status', v: 'Unmarried' },
+    { k: 'Languages', v: 'Hindi, English' },
+    { k: 'Nationality', v: 'Indian' }
+  ],
+  edu: [
+    { degree: 'B.Com (Hons)', board: 'Patliputra University, Patna', year: '2023', marks: '68%' },
+    { degree: 'Intermediate (12th)', board: 'BSEB Patna', year: '2020', marks: '72%' },
+    { degree: 'Matriculation (10th)', board: 'BSEB Patna', year: '2018', marks: '76%' }
+  ],
+  showExp: true,
+  exp: [
+    { title: 'Computer Operator', org: 'Sargam Enterprises, Patna', dur: '2023 - Present', desc: 'Daily MS Excel MIS reporting, online form processing, billing & documentation.' }
+  ],
+  skills: ['MS Office (Word, Excel, PowerPoint)', 'ADCA & Tally Prime with GST', 'Hindi & English Typing (35 WPM)', 'Internet & Online Portal Handling'],
+  customHeading: 'Certificates & Achievements',
+  customItems: ['1 Year ADCA Diploma in Computer Application (85%)', 'KYP (Kushal Yuva Program) Certified — BSDM Bihar'],
+  declaration: 'I hereby declare that all the information given above is true and correct to the best of my knowledge and belief.'
+});
+
+let cv = SAMPLE();
+
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function renderTemplateBar() {
+  document.getElementById('tplStrip').innerHTML = TEMPLATES.map(t =>
+    `<button class="tpl-pill ${cv.tpl === t.id ? 'active' : ''}" data-tpl="${t.id}">${esc(t.name)}</button>`
+  ).join('');
+}
+
+function renderEditorLists() {
+  document.getElementById('fName').value = cv.name;
+  document.getElementById('fRole').value = cv.role;
+  document.getElementById('fPhone').value = cv.phone;
+  document.getElementById('fEmail').value = cv.email;
+  document.getElementById('fAddress').value = cv.address;
+  document.getElementById('chkPhoto').checked = cv.showPhoto;
+  document.getElementById('chkObj').checked = cv.showObj;
+  document.getElementById('fObjective').value = cv.objective;
+  document.getElementById('chkExp').checked = cv.showExp;
+  document.getElementById('fCustomHeading').value = cv.customHeading;
+  document.getElementById('fDeclaration').value = cv.declaration;
+
+  document.getElementById('personalList').innerHTML = cv.personal.map((p, i) => `
+    <div class="dyn-row">
+      <input value="${esc(p.k)}" data-pk="${i}" placeholder="Field Name" />
+      <input value="${esc(p.v)}" data-pv="${i}" placeholder="Value" />
+      <button class="btn btn-del btn-sm" data-pdel="${i}">✕</button>
+    </div>
+  `).join('');
+
+  document.getElementById('eduList').innerHTML = cv.edu.map((e, i) => `
+    <div class="edu-box">
+      <div class="grid2">
+        <input value="${esc(e.degree)}" data-ed="${i}" data-f="degree" placeholder="Exam / Degree" />
+        <input value="${esc(e.board)}" data-ed="${i}" data-f="board" placeholder="Board / University" />
+      </div>
+      <div class="grid2">
+        <input value="${esc(e.year)}" data-ed="${i}" data-f="year" placeholder="Passing Year" />
+        <div style="display:flex;gap:5px">
+          <input value="${esc(e.marks)}" data-ed="${i}" data-f="marks" placeholder="% / CGPA" />
+          <button class="btn btn-del btn-sm" data-edel="${i}">✕</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('expList').innerHTML = cv.exp.map((x, i) => `
+    <div class="edu-box">
+      <div class="grid2">
+        <input value="${esc(x.title)}" data-ex="${i}" data-f="title" placeholder="Job Role" />
+        <input value="${esc(x.dur)}" data-ex="${i}" data-f="dur" placeholder="Duration" />
+      </div>
+      <div style="display:flex;gap:5px">
+        <input value="${esc(x.org)}" data-ex="${i}" data-f="org" placeholder="Company / Organization" />
+        <button class="btn btn-del btn-sm" data-exdel="${i}">✕</button>
+      </div>
+      <textarea data-ex="${i}" data-f="desc" placeholder="Work summary">${esc(x.desc)}</textarea>
+    </div>
+  `).join('');
+
+  document.getElementById('skillsChips').innerHTML = cv.skills.map((s, i) => `
+    <span class="skill-chip">${esc(s)} <button data-skdel="${i}">×</button></span>
+  `).join('');
+
+  document.getElementById('customList').innerHTML = cv.customItems.map((c, i) => `
+    <div style="display:flex;gap:5px;margin-bottom:4px">
+      <input value="${esc(c)}" data-ci="${i}" style="margin:0" />
+      <button class="btn btn-del btn-sm" data-cidel="${i}">✕</button>
+    </div>
+  `).join('');
+}
+
+function renderPreview() {
+  const page = document.getElementById('cvPreview');
+  page.className = `a4-page tpl-${cv.tpl}`;
+  const photoTag = (cv.showPhoto && cv.photo) ? `<img class="cv-photo" src="${cv.photo}" alt="Photo" />` : '';
+
+  const contactHtml = `
+    <div class="cv-contact">
+      ${cv.phone ? `<span>📞 ${esc(cv.phone)}</span>` : ''}
+      ${cv.email ? `<span>✉️ ${esc(cv.email)}</span>` : ''}
+      ${cv.address ? `<span>📍 ${esc(cv.address)}</span>` : ''}
+    </div>`;
+
+  const objHtml = (cv.showObj && cv.objective) ? `<div class="cv-sec"><div class="cv-sec-title">Career Objective</div><p style="font-size:10pt">${esc(cv.objective)}</p></div>` : '';
+  const eduHtml = cv.edu.length ? `
+    <div class="cv-sec">
+      <div class="cv-sec-title">Educational Qualification</div>
+      <table class="cv-table">
+        <thead><tr><th>Examination / Degree</th><th>Board / University</th><th>Year</th><th>Marks / %</th></tr></thead>
+        <tbody>${cv.edu.map(e => `<tr><td><b>${esc(e.degree)}</b></td><td>${esc(e.board)}</td><td>${esc(e.year)}</td><td>${esc(e.marks)}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>` : '';
+  const expHtml = (cv.showExp && cv.exp.length) ? `
+    <div class="cv-sec">
+      <div class="cv-sec-title">Work Experience</div>
+      ${cv.exp.map(x => `
+        <div class="cv-exp-item">
+          <div class="cv-exp-top"><span>${esc(x.title)}</span><span>${esc(x.dur)}</span></div>
+          <div class="cv-exp-sub">${esc(x.org)}</div>
+          ${x.desc ? `<p style="font-size:9.8pt;margin-top:2px">${esc(x.desc)}</p>` : ''}
+        </div>`).join('')}
+    </div>` : '';
+  const skillsHtml = cv.skills.length ? `
+    <div class="cv-sec">
+      <div class="cv-sec-title">Skills &amp; Strengths</div>
+      <div class="cv-skills">${cv.skills.map(s => `<span class="cv-skill-tag">${esc(s)}</span>`).join('')}</div>
+    </div>` : '';
+  const customHtml = cv.customItems.length ? `
+    <div class="cv-sec">
+      <div class="cv-sec-title">${esc(cv.customHeading || 'Additional Details')}</div>
+      <ul class="cv-list">${cv.customItems.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+    </div>` : '';
+  const personalHtml = cv.personal.length ? `
+    <div class="cv-sec">
+      <div class="cv-sec-title">Personal Details</div>
+      <div class="cv-kv">${cv.personal.map(p => `<div class="cv-kv-item"><b>${esc(p.k)}:</b> ${esc(p.v)}</div>`).join('')}</div>
+    </div>` : '';
+  const declHtml = cv.declaration ? `
+    <div class="cv-sec" style="margin-top:16px">
+      <div class="cv-sec-title">Declaration</div>
+      <p style="font-size:9.5pt">${esc(cv.declaration)}</p>
+      <div style="display:flex;justify-content:space-between;margin-top:24px;font-size:9.8pt;font-weight:700">
+        <span>Date: ____________<br/>Place: ${esc((cv.address || '').split(',')[0])}</span>
+        <span style="text-align:right">(${esc(cv.name)})<br/>Signature</span>
+      </div>
+    </div>` : '';
+
+  if (cv.tpl === 2 || cv.tpl === 6) {
+    const side = `
+      <div class="sidebar">
+        ${photoTag}
+        <div class="cv-sec">
+          <div class="cv-sec-title">Contact</div>
+          <div style="font-size:9.3pt;line-height:1.55">
+            ${cv.phone ? `<div>📞 ${esc(cv.phone)}</div>` : ''}
+            ${cv.email ? `<div>✉️ ${esc(cv.email)}</div>` : ''}
+            ${cv.address ? `<div>📍 ${esc(cv.address)}</div>` : ''}
+          </div>
+        </div>
+        ${skillsHtml}
+        ${cv.personal.length ? `<div class="cv-sec"><div class="cv-sec-title">Personal Info</div>${cv.personal.map(p => `<div style="font-size:9.2pt;margin-bottom:3px"><b>${esc(p.k)}:</b> ${esc(p.v)}</div>`).join('')}</div>` : ''}
+      </div>`;
+    const main = `
+      <div class="maincol">
+        <div class="cv-name">${esc(cv.name)}</div>
+        <div class="cv-role">${esc(cv.role)}</div>
+        ${objHtml}${eduHtml}${expHtml}${customHtml}${declHtml}
+      </div>`;
+    page.innerHTML = cv.tpl === 2 ? (side + main) : (main + side);
+    return;
+  }
+
+  if (cv.tpl === 4) {
+    page.innerHTML = `
+      <div class="cv-darkbar">
+        <div>
+          <div class="cv-name">${esc(cv.name)}</div>
+          <div class="cv-role">${esc(cv.role)}</div>
+          ${contactHtml}
+        </div>
+        ${photoTag}
+      </div>
+      <div class="cv-inner">${objHtml}${eduHtml}${expHtml}${skillsHtml}${customHtml}${personalHtml}${declHtml}</div>`;
+    return;
+  }
+
+  page.innerHTML = `
+    <div class="cv-head">
+      <div style="flex:1">
+        <div class="cv-name">${esc(cv.name)}</div>
+        <div class="cv-role">${esc(cv.role)}</div>
+        ${contactHtml}
+      </div>
+      ${photoTag}
+    </div>
+    ${objHtml}${eduHtml}${expHtml}${skillsHtml}${customHtml}${personalHtml}${declHtml}`;
+}
+
+// Event bindings
+document.getElementById('tplStrip').addEventListener('click', e => {
+  const b = e.target.closest('[data-tpl]');
+  if (b) { cv.tpl = Number(b.dataset.tpl); renderTemplateBar(); renderPreview(); }
+});
+
+[['fName','name'],['fRole','role'],['fPhone','phone'],['fEmail','email'],['fAddress','address'],['fObjective','objective'],['fCustomHeading','customHeading'],['fDeclaration','declaration']].forEach(([id, key]) => {
+  document.getElementById(id).addEventListener('input', e => { cv[key] = e.target.value; renderPreview(); });
+});
+[['chkPhoto','showPhoto'],['chkObj','showObj'],['chkExp','showExp']].forEach(([id, key]) => {
+  document.getElementById(id).addEventListener('change', e => { cv[key] = e.target.checked; renderPreview(); });
+});
+document.getElementById('fPhoto').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { cv.photo = r.result; renderPreview(); }; r.readAsDataURL(f);
+});
+
+document.getElementById('btnAddPersonal').addEventListener('click', () => { cv.personal.push({ k: 'Custom Field', v: 'Value' }); renderEditorLists(); renderPreview(); });
+document.getElementById('personalList').addEventListener('input', e => {
+  if (e.target.dataset.pk !== undefined) cv.personal[e.target.dataset.pk].k = e.target.value;
+  if (e.target.dataset.pv !== undefined) cv.personal[e.target.dataset.pv].v = e.target.value;
+  renderPreview();
+});
+document.getElementById('personalList').addEventListener('click', e => {
+  if (e.target.dataset.pdel !== undefined) { cv.personal.splice(Number(e.target.dataset.pdel), 1); renderEditorLists(); renderPreview(); }
+});
+
+document.getElementById('btnAddEdu').addEventListener('click', () => { cv.edu.push({ degree: '', board: '', year: '', marks: '' }); renderEditorLists(); renderPreview(); });
+document.getElementById('eduList').addEventListener('input', e => {
+  if (e.target.dataset.ed !== undefined) { cv.edu[e.target.dataset.ed][e.target.dataset.f] = e.target.value; renderPreview(); }
+});
+document.getElementById('eduList').addEventListener('click', e => {
+  if (e.target.dataset.edel !== undefined) { cv.edu.splice(Number(e.target.dataset.edel), 1); renderEditorLists(); renderPreview(); }
+});
+
+document.getElementById('btnAddExp').addEventListener('click', () => { cv.exp.push({ title: '', org: '', dur: '', desc: '' }); renderEditorLists(); renderPreview(); });
+document.getElementById('expList').addEventListener('input', e => {
+  if (e.target.dataset.ex !== undefined) { cv.exp[e.target.dataset.ex][e.target.dataset.f] = e.target.value; renderPreview(); }
+});
+document.getElementById('expList').addEventListener('click', e => {
+  if (e.target.dataset.exdel !== undefined) { cv.exp.splice(Number(e.target.dataset.exdel), 1); renderEditorLists(); renderPreview(); }
+});
+
+document.getElementById('btnAddSkill').addEventListener('click', () => {
+  const inp = document.getElementById('newSkillInput');
+  if (inp.value.trim()) { cv.skills.push(inp.value.trim()); inp.value = ''; renderEditorLists(); renderPreview(); }
+});
+document.getElementById('skillsChips').addEventListener('click', e => {
+  if (e.target.dataset.skdel !== undefined) { cv.skills.splice(Number(e.target.dataset.skdel), 1); renderEditorLists(); renderPreview(); }
+});
+
+document.getElementById('btnAddCustom').addEventListener('click', () => { cv.customItems.push(''); renderEditorLists(); renderPreview(); });
+document.getElementById('customList').addEventListener('input', e => {
+  if (e.target.dataset.ci !== undefined) { cv.customItems[e.target.dataset.ci] = e.target.value; renderPreview(); }
+});
+document.getElementById('customList').addEventListener('click', e => {
+  if (e.target.dataset.cidel !== undefined) { cv.customItems.splice(Number(e.target.dataset.cidel), 1); renderEditorLists(); renderPreview(); }
+});
+
+document.getElementById('btnLoadSample').addEventListener('click', () => { cv = SAMPLE(); renderTemplateBar(); renderEditorLists(); renderPreview(); });
+document.getElementById('btnResetBlank').addEventListener('click', () => {
+  cv = { ...SAMPLE(), name: '', role: '', phone: '', email: '', address: '', photo: '', objective: '', edu: [{ degree: '', board: '', year: '', marks: '' }], exp: [], skills: [], customItems: [] };
+  renderEditorLists(); renderPreview();
+});
+
+renderTemplateBar();
+renderEditorLists();
+renderPreview();
+</script>
+</body>
+</html>

@@ -1,0 +1,967 @@
+const STATIC_KEYS = {
+  cfg: 'sdc_static_config_v1',
+  logo: 'sdc_static_logo_v1',
+  added: 'sdc_static_added_v1',
+  deleted: 'sdc_static_deleted_v1',
+  pins: 'sdc_static_pins_v1'
+};
+
+const state = {
+  isStatic: false,
+  feeds: [],
+  custom: [],
+  baseCustom: [],
+  config: {},
+  category: 'all',
+  univFilter: 'all',
+  univPurpose: 'all',
+  query: '',
+  expiredHidden: 0,
+  seenIds: new Set(JSON.parse(localStorage.getItem('sdc_seen_ids') || '[]')),
+  unreadItems: []
+};
+
+const CAT_LABELS = {
+  jaruri_services: 'Jaruri Service',
+  universities: 'Bihar University',
+  forms: 'Form / Vacancy',
+  admit_cards: 'Admit Card',
+  admission: 'Admission',
+  scholarships: 'Scholarship',
+  offline_forms: 'Offline Form',
+  schemes: 'Govt Scheme',
+  results: 'Result / Key',
+  resume_tools: 'Resume & Photo',
+  bg_remover: 'HD BG Remover'
+};
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function showToast(msg) {
+  const wrap = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 3800);
+}
+
+function updateClock() {
+  document.getElementById('liveClock').textContent = new Date().toLocaleTimeString('en-IN', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+}
+
+async function fetchJson(url, opts) {
+  const res = await fetch(url, opts);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function applyTheme(theme) {
+  const isDark = theme === 'dark';
+  document.body.classList.toggle('dark', isDark);
+  document.getElementById('btnThemeToggle').textContent = isDark ? '☀️' : '🌙';
+  localStorage.setItem('sdc_theme', theme);
+}
+applyTheme(localStorage.getItem('sdc_theme') || 'light');
+document.getElementById('btnThemeToggle').addEventListener('click', () => {
+  applyTheme(document.body.classList.contains('dark') ? 'light' : 'dark');
+});
+
+function applyConfig(cfg) {
+  state.config = cfg || {};
+  document.getElementById('cafeNameTitle').textContent = cfg.cafeName || 'Sargam Digital Cafe';
+  document.title = `${cfg.cafeName || 'Sargam Digital Cafe'} — Portal`;
+  document.getElementById('cafeTagline').textContent = cfg.tagline || 'Online Forms • Bihar RTPS & EPDS 2.0 • Magadh / PPU / Patna Univ • Scholarships • Schemes';
+  document.getElementById('cafeContactDisplay').textContent = cfg.phone ? `📞 ${cfg.phone}` : '';
+
+  const logoImg = document.getElementById('cafeLogoImg');
+  const logoFb = document.getElementById('cafeLogoFallback');
+  const modalImg = document.getElementById('modalLogoImg');
+  const modalPh = document.getElementById('modalLogoPlaceholder');
+
+  const logoSrc = cfg.logoDataUrl
+    ? cfg.logoDataUrl
+    : (cfg.logoFile ? `${state.isStatic ? './logo' : '/logo'}/${cfg.logoFile}?t=${Date.now()}` : '');
+
+  if (logoSrc) {
+    logoImg.src = logoSrc;
+    logoImg.classList.remove('hidden');
+    logoFb.classList.add('hidden');
+    modalImg.src = logoSrc;
+    modalImg.classList.remove('hidden');
+    modalPh.classList.add('hidden');
+  } else {
+    logoImg.classList.add('hidden');
+    logoFb.classList.remove('hidden');
+    modalImg.classList.add('hidden');
+    modalPh.classList.remove('hidden');
+  }
+}
+
+function getAllItems() {
+  const custom = state.custom.map(x => ({ ...x, isCustom: true }));
+  const live = state.feeds.map(x => ({ ...x, isCustom: false }));
+  const pinnedCustom = custom.filter(x => x.pinned);
+  const otherCustom = custom.filter(x => !x.pinned);
+  return [...pinnedCustom, ...live, ...otherCustom];
+}
+
+function updateCounts(all) {
+  document.getElementById('countAll').textContent = all.length;
+  document.getElementById('countClosing').textContent = all.filter(x => x.closingSoon).length;
+  document.getElementById('countJaruri').textContent = all.filter(x => x.category === 'jaruri_services').length;
+  document.getElementById('countUniv').textContent = all.filter(x => x.category === 'universities').length;
+  document.getElementById('countForms').textContent = all.filter(x => x.category === 'forms').length;
+  document.getElementById('countAdmission').textContent = all.filter(x => x.category === 'admission').length;
+  document.getElementById('countAdmit').textContent = all.filter(x => x.category === 'admit_cards').length;
+  document.getElementById('countScholarships').textContent = all.filter(x => x.category === 'scholarships').length;
+  document.getElementById('countOffline').textContent = all.filter(x => x.category === 'offline_forms').length;
+  document.getElementById('countSchemes').textContent = all.filter(x => x.category === 'schemes').length;
+  document.getElementById('countResults').textContent = all.filter(x => x.category === 'results').length;
+  document.getElementById('countResumeTools').textContent = all.filter(x => x.category === 'resume_tools').length;
+  document.getElementById('countBgRemover').textContent = all.filter(x => x.category === 'bg_remover').length;
+  document.getElementById('countPinned').textContent = all.filter(x => x.pinned).length;
+}
+
+function renderTicker() {
+  const urgent = state.feeds.filter(x => x.closingSoon).slice(0, 5);
+  const recent = state.feeds.slice(0, 10);
+  const top = [...urgent, ...recent].slice(0, 14);
+  const note = state.config.tickerNote ? `<span>📢 ${esc(state.config.tickerNote)}</span>` : '';
+  const links = top.map(it => `<a href="${esc(it.url)}" target="_blank" rel="noopener">${it.closingSoon ? '⏰' : '•'} ${esc(it.title)}</a>`).join(' ');
+  document.getElementById('tickerContent').innerHTML = `${note} ${links || 'Sargam Digital Cafe Ready!'}`;
+}
+
+function renderNotifications() {
+  const badge = document.getElementById('notifCount');
+  const list = document.getElementById('notifList');
+  const items = state.unreadItems.length ? state.unreadItems : state.feeds.slice(0, 12);
+
+  if (state.unreadItems.length > 0) {
+    badge.textContent = state.unreadItems.length;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+
+  list.innerHTML = items.slice(0, 15).map((it, idx) => `
+    <div class="notif-item" data-notif-idx="${idx}">
+      <strong>${esc(it.title)}</strong>
+      <small>${esc(CAT_LABELS[it.category] || 'Update')} • ${esc(it.source || 'Live')}</small>
+    </div>
+  `).join('') || '<div class="notif-item">No new alerts right now.</div>';
+
+  list.querySelectorAll('[data-notif-idx]').forEach(el => {
+    el.addEventListener('click', () => {
+      const it = items[Number(el.dataset.notifIdx)];
+      document.getElementById('notifDropdown').classList.add('hidden');
+      if (it) openItemDetails(it);
+    });
+  });
+}
+
+let renderedList = [];
+const detailCache = new Map();
+let staticDetailsPromise = null;
+
+async function getStaticDetailsMap() {
+  if (!staticDetailsPromise) {
+    staticDetailsPromise = fetchJson('./data/details_cache.json').catch(() => ({}));
+  }
+  return staticDetailsPromise;
+}
+
+async function getItemDetailsData(item) {
+  if (detailCache.has(item.url)) return detailCache.get(item.url);
+  if (item.isCustom) return null;
+  if (state.isStatic) {
+    const map = await getStaticDetailsMap();
+    const det = map[item.url] || {
+      ok: true,
+      url: item.url,
+      shortInfo: item.summary || 'Direct official portal link available below.',
+      totalPost: item.seats || '',
+      dates: item.lastDate ? [`Last Date / Notice: ${item.lastDate}`] : [],
+      fees: item.fee ? [item.fee] : [],
+      ageLimit: item.ageLimit ? [item.ageLimit] : [],
+      eligibility: item.eligibility ? [item.eligibility] : [],
+      vacancyTables: [],
+      documents: item.docs ? item.docs.split(',').map(x => x.trim()).filter(Boolean) : [],
+      highlights: [],
+      actions: [{ label: 'Open Official Page', url: item.url }],
+      applyUrl: item.url
+    };
+    detailCache.set(item.url, det);
+    return det;
+  }
+  const det = await fetchJson(`/api/details?url=${encodeURIComponent(item.url)}`);
+  detailCache.set(item.url, det);
+  return det;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
+
+function buildWhatsAppPost(item, det) {
+  const cfg = state.config || {};
+  const cafe = cfg.cafeName || 'Sargam Digital Cafe';
+  const catName = CAT_LABELS[item.category] || 'Update';
+  const lines = [];
+
+  if (item.closingSoon) {
+    lines.push(`⏰ *LAST DATE ALERT (${formatDaysLeft(item.daysLeft)})* ⏰`);
+  }
+  lines.push(`📢 *${catName.toUpperCase()} : ${item.title}*`);
+  lines.push('');
+
+  if (item.summary) {
+    lines.push(`ℹ️ ${item.summary}`);
+    lines.push('');
+  } else if (det && det.shortInfo) {
+    lines.push(`ℹ️ ${det.shortInfo}`);
+    lines.push('');
+  }
+
+  if (item.category === 'universities' && (item.uPurpose || item.uCourse || item.uSem || item.uSession)) {
+    lines.push(`🏫 *University Details:*`);
+    if (item.uPurpose) lines.push(`• *Work / Type:* ${item.uPurpose}`);
+    if (item.uCourse) lines.push(`• *Course:* ${item.uCourse}`);
+    if (item.uSem) lines.push(`• *Semester / Part:* ${item.uSem}`);
+    if (item.uSession) lines.push(`• *Session:* ${item.uSession}`);
+    lines.push('');
+  }
+
+  // Dates
+  const dateLines = [];
+  if (det && det.dates && det.dates.length) {
+    det.dates.slice(0, 5).forEach(d => dateLines.push(`• ${d}`));
+  } else if (item.lastDate) {
+    dateLines.push(`• *Last Date:* ${item.lastDate}`);
+  }
+  if (dateLines.length) {
+    lines.push(`📅 *Important Dates (Start / Last Date):*`);
+    lines.push(...dateLines);
+    lines.push('');
+  }
+
+  // Fees
+  const feeLines = [];
+  if (det && det.fees && det.fees.length) {
+    det.fees.slice(0, 6).forEach(f => feeLines.push(`• ${f}`));
+  } else if (item.fee) {
+    feeLines.push(`• ${item.fee}`);
+  }
+  if (feeLines.length) {
+    lines.push(`💰 *Application Fee (Category-Wise):*`);
+    lines.push(...feeLines);
+    lines.push('');
+  }
+
+  // Seats / Vacancy Tables
+  if (det && det.totalPost) {
+    lines.push(`💺 *Total Vacancies:* *${det.totalPost}*`);
+  } else if (item.seats) {
+    lines.push(`💺 *Seats / Vacancy:* ${item.seats}`);
+  }
+  if (det && det.vacancyTables && det.vacancyTables.length) {
+    det.vacancyTables.forEach(tbl => {
+      if (tbl.rows && tbl.rows.length) {
+        lines.push(`📊 *${tbl.title}:*`);
+        tbl.rows.slice(0, 6).forEach(row => {
+          const pairs = tbl.headers.map((h, i) => `${h}: ${row[i] || '-'}`).join(' | ');
+          lines.push(`• ${pairs}`);
+        });
+      }
+    });
+    lines.push('');
+  } else if (det && det.totalPost) {
+    lines.push('');
+  }
+
+  // Eligibility & Age Limit
+  const eligLines = [];
+  if (det && det.eligibility && det.eligibility.length) {
+    det.eligibility.slice(0, 4).forEach(e => eligLines.push(`• ${e}`));
+  } else if (item.eligibility) {
+    eligLines.push(`• ${item.eligibility}`);
+  }
+  if (det && det.ageLimit && det.ageLimit.length) {
+    det.ageLimit.slice(0, 3).forEach(a => eligLines.push(`• Age: ${a}`));
+  } else if (item.ageLimit) {
+    eligLines.push(`• Age: ${item.ageLimit}`);
+  }
+  if (eligLines.length) {
+    lines.push(`🎓 *Eligibility / Kon Apply Kar Sakta Hai:*`);
+    lines.push(...eligLines);
+    lines.push('');
+  }
+
+  // Documents Required
+  const docLines = [];
+  if (det && det.documents && det.documents.length) {
+    det.documents.slice(0, 6).forEach(d => docLines.push(`• ${d}`));
+  } else if (item.docs) {
+    item.docs.split(',').map(x => x.trim()).filter(Boolean).forEach(d => docLines.push(`• ${d}`));
+  }
+  if (docLines.length) {
+    lines.push(`📄 *Zaruri Documents (Kagazat):*`);
+    lines.push(...docLines);
+    lines.push('');
+  }
+
+  const bestLink = (det && det.applyUrl) ? det.applyUrl : item.url;
+  lines.push(`🔗 *Apply / Official Link:*`);
+  lines.push(bestLink);
+  lines.push('');
+  lines.push(`━━━━━━━━━━━━━━━━━━━━`);
+  lines.push(`🏪 *${cafe}*`);
+  if (cfg.address) lines.push(`📍 ${cfg.address}`);
+  if (cfg.phone) lines.push(`📞 *Contact / WhatsApp:* ${cfg.phone}`);
+  lines.push(`✅ _Online Form, Admit Card, Scholarship & Bihar RTPS ke liye sampark karein!_`);
+
+  return lines.join('\n');
+}
+
+function formatDaysLeft(days) {
+  if (days === null || days === undefined) return '';
+  if (days === 0) return 'Last Day Today!';
+  if (days === 1) return '1 Day Left';
+  return `${days} Days Left`;
+}
+
+function renderCards() {
+  const all = getAllItems();
+  updateCounts(all);
+
+  document.getElementById('univFilterRow').classList.toggle('hidden', state.category !== 'universities');
+
+  const q = state.query.trim().toLowerCase();
+  renderedList = all.filter(it => {
+    if (state.category === 'pinned' && !it.pinned) return false;
+    else if (state.category === 'closing_soon' && !it.closingSoon) return false;
+    else if (state.category !== 'all' && state.category !== 'pinned' && state.category !== 'closing_soon' && it.category !== state.category) return false;
+
+    if (state.category === 'universities' && state.univFilter !== 'all') {
+      if ((it.univ || it.source) !== state.univFilter) return false;
+    }
+    if (state.category === 'universities' && state.univPurpose !== 'all') {
+      const pHay = `${it.uPurpose || ''} ${it.title || ''}`.toLowerCase();
+      if (!pHay.includes(state.univPurpose.toLowerCase())) return false;
+    }
+
+    if (q) {
+      const hay = `${it.title} ${it.summary || ''} ${it.docs || ''} ${it.source || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (state.category === 'closing_soon') {
+    renderedList.sort((a, b) => (a.daysLeft ?? 99) - (b.daysLeft ?? 99));
+  }
+
+  const grid = document.getElementById('cardsGrid');
+  if (renderedList.length === 0) {
+    grid.innerHTML = `<div class="empty-state">Is section me abhi koi matching item nahi hai. Search clear karein ya "+ Add Link" se add karein.</div>`;
+    return;
+  }
+
+  grid.innerHTML = renderedList.map((it, idx) => `
+    <article class="item-card" data-idx="${idx}">
+      <div>
+        <div class="card-top">
+          <div class="badge-row">
+            <span class="cat-badge cat-${esc(it.category)}">${esc(CAT_LABELS[it.category] || it.category)}</span>
+            ${it.closingSoon ? `<span class="urgent-tag">${esc(formatDaysLeft(it.daysLeft))}</span>` : ''}
+            ${it.isNew && !it.closingSoon ? '<span class="new-tag">NEW</span>' : ''}
+          </div>
+          <span style="font-size:11px;color:var(--text-muted)">${esc(it.source || '')}</span>
+        </div>
+        <h3 class="card-title">${esc(it.title)}</h3>
+        ${it.category === 'universities' && (it.uPurpose || it.uCourse || it.uSem || it.uSession) ? `
+          <div class="univ-meta-chips">
+            ${it.uPurpose ? `<span class="um-chip um-purpose">📌 ${esc(it.uPurpose)}</span>` : ''}
+            ${it.uCourse ? `<span class="um-chip um-course">🎓 ${esc(it.uCourse)}</span>` : ''}
+            ${it.uSem ? `<span class="um-chip um-sem">📚 ${esc(it.uSem)}</span>` : ''}
+            ${it.uSession ? `<span class="um-chip um-session">🗓️ ${esc(it.uSession)}</span>` : ''}
+          </div>
+        ` : ''}
+        ${it.summary ? `<p class="card-summary">${esc(it.summary)}</p>` : ''}
+      </div>
+
+      <div class="card-footer">
+        <div>
+          ${it.lastDate ? `<span class="last-date">Last Date: ${esc(it.lastDate)}</span>` : `<span>${esc(it.badge || it.pubDate || 'Click for details')}</span>`}
+        </div>
+        <div class="card-btns">
+          ${it.isCustom ? `
+            <button class="mini-btn ${it.pinned ? 'pinned' : ''}" data-pin="${esc(it.id)}" title="Pin / Unpin">★</button>
+            <button class="mini-btn del" data-del="${esc(it.id)}" title="Delete">🗑</button>
+          ` : ''}
+          <button class="mini-btn wa" data-wa="${idx}" title="Copy Beautiful WhatsApp Post">📲 WhatsApp</button>
+          <a class="mini-btn" href="${esc(it.url)}" target="_blank" rel="noopener" title="Direct Open" data-direct="1">Open ↗</a>
+        </div>
+      </div>
+    </article>
+  `).join('');
+}
+
+function renderWhatsAppBox(waText) {
+  const waHref = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+  return `
+    <div class="wa-box">
+      <div class="wa-head">
+        <h4>📲 WhatsApp Group Post (Ready to Share)</h4>
+        <div class="det-actions" style="margin:0">
+          <button class="btn btn-wa" id="btnCopyWaPost">📋 Copy Post</button>
+          <a class="btn btn-success" id="btnOpenWaWeb" href="${esc(waHref)}" target="_blank" rel="noopener">💬 Send WhatsApp</a>
+        </div>
+      </div>
+      <textarea class="wa-textarea" id="waPostText">${esc(waText)}</textarea>
+    </div>
+  `;
+}
+
+function wireWhatsAppBox(body) {
+  const ta = body.querySelector('#waPostText');
+  const copyBtn = body.querySelector('#btnCopyWaPost');
+  const sendBtn = body.querySelector('#btnOpenWaWeb');
+  if (!ta) return;
+  ta.addEventListener('input', () => {
+    if (sendBtn) sendBtn.href = `https://wa.me/?text=${encodeURIComponent(ta.value)}`;
+  });
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const ok = await copyText(ta.value);
+      showToast(ok ? '✅ WhatsApp Post copy ho gaya! Group me paste karein.' : 'Copy failed — text select karke Ctrl+C karein.');
+    });
+  }
+}
+
+async function openItemDetails(item) {
+  const badge = document.getElementById('detBadge');
+  badge.className = `cat-badge cat-${item.category}`;
+  badge.textContent = CAT_LABELS[item.category] || item.category;
+  document.getElementById('detTitle').textContent = item.title;
+  document.getElementById('detSourceLink').href = item.url;
+
+  const body = document.getElementById('detBody');
+  openModal('modalDetails');
+
+  if (item.isCustom) {
+    const waText = buildWhatsAppPost(item, null);
+    body.innerHTML = `
+      <div class="det-grid">
+        ${item.lastDate ? `<div class="det-box"><h4>📅 Last Date</h4><p><b style="color:#dc2626">${esc(item.lastDate)}</b> ${item.closingSoon ? `(${esc(formatDaysLeft(item.daysLeft))})` : ''}</p></div>` : ''}
+        ${item.fee ? `<div class="det-box"><h4>💰 Fee Details</h4><p>${esc(item.fee)}</p></div>` : ''}
+      </div>
+      ${item.summary ? `<div class="det-box"><h4>ℹ️ Kya Hai / Purpose</h4><p>${esc(item.summary)}</p></div>` : ''}
+      <div class="det-grid">
+        ${item.eligibility ? `<div class="det-box"><h4>🎓 Kon Apply Kar Sakta Hai</h4><p>${esc(item.eligibility)}</p></div>` : ''}
+        ${item.ageLimit ? `<div class="det-box"><h4>🎂 Age Limit</h4><p>${esc(item.ageLimit)}</p></div>` : ''}
+      </div>
+      ${item.docs ? `<div class="det-box"><h4>📄 Zaruri Documents (Kagazat)</h4><p>${esc(item.docs)}</p></div>` : ''}
+      <div class="det-box">
+        <h4>🔗 Direct Official Portal</h4>
+        <div class="det-actions">
+          <a class="btn btn-primary" href="${esc(item.url)}" target="_blank" rel="noopener">Open Official Portal / Notice ↗</a>
+        </div>
+      </div>
+      ${renderWhatsAppBox(waText)}
+    `;
+    wireWhatsAppBox(body);
+    return;
+  }
+
+  body.innerHTML = `<div class="det-loading">📅 Start/Last Date • 💰 Category Fee • 💺 Category Seats • 📄 Documents load ho rahe hain...</div>`;
+  try {
+    const det = await getItemDetailsData(item);
+    const datesArr = (det.dates && det.dates.length) ? det.dates : (item.lastDate ? [`Last Date: ${item.lastDate}`] : []);
+    const feesArr = det.fees || [];
+    const eligArr = det.eligibility || [];
+    const ageArr = det.ageLimit || [];
+    const docsArr = det.documents || [];
+    const tables = det.vacancyTables || [];
+
+    const datesHtml = datesArr.length
+      ? `<div class="det-box"><h4>📅 Important Dates (Start / Last Date)</h4><ul class="det-bullets">${datesArr.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`
+      : '';
+    const feesHtml = feesArr.length
+      ? `<div class="det-box"><h4>💰 Category-Wise Application Fee</h4><ul class="det-bullets">${feesArr.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`
+      : '';
+    const eligHtml = (eligArr.length || ageArr.length)
+      ? `<div class="det-box"><h4>🎓 Eligibility &amp; Age Limit (Kon Apply Kar Sakta Hai)</h4><ul class="det-bullets">${eligArr.map(e => `<li>${esc(e)}</li>`).join('')}${ageArr.map(a => `<li><b>Age:</b> ${esc(a)}</li>`).join('')}</ul></div>`
+      : '';
+    const tablesHtml = tables.map(t => `
+      <div class="det-box">
+        <h4>💺 ${esc(t.title || 'Vacancy & Seat Details')} ${det.totalPost ? `(${esc(det.totalPost)})` : ''}</h4>
+        <div class="det-table-wrap">
+          <table class="det-table">
+            <thead><tr>${t.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+            <tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </div>
+      </div>
+    `).join('');
+    const docsHtml = docsArr.length
+      ? `<div class="det-box"><h4>📄 Zaruri Documents (Documents Required)</h4><ul class="det-bullets">${docsArr.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`
+      : '';
+    const actionsHtml = (det.actions && det.actions.length)
+      ? `<div class="det-box"><h4>🔗 Direct Official Links (1-Click)</h4><div class="det-actions">${det.actions.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)} ↗</a>`).join('')}</div></div>`
+      : '';
+    const extraHtml = (!datesArr.length && !feesArr.length && !tables.length && det.highlights && det.highlights.length)
+      ? `<div class="det-box"><h4>📌 Important Points</h4><ul class="det-bullets">${det.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>`
+      : '';
+
+    const waText = buildWhatsAppPost(item, det);
+    body.innerHTML = `
+      ${det.shortInfo ? `<div class="det-box"><h4>ℹ️ Short Information ${det.totalPost ? `• Total: ${esc(det.totalPost)}` : ''}</h4><p>${esc(det.shortInfo)}</p></div>` : ''}
+      ${(datesHtml || feesHtml) ? `<div class="det-grid">${datesHtml}${feesHtml}</div>` : ''}
+      ${tablesHtml}
+      ${eligHtml}
+      ${docsHtml}
+      ${extraHtml}
+      ${actionsHtml}
+      ${renderWhatsAppBox(waText)}
+    `;
+    wireWhatsAppBox(body);
+  } catch {
+    const waText = buildWhatsAppPost(item, null);
+    body.innerHTML = `
+      <div class="det-box"><p>Live details page slow respond kar rahi hai — aap neeche <b>Open Page</b> ya ready WhatsApp post use kar sakte hain.</p></div>
+      ${renderWhatsAppBox(waText)}
+    `;
+    wireWhatsAppBox(body);
+  }
+}
+
+function triggerDesktopAlerts(newOnes) {
+  if (!newOnes.length) return;
+  showToast(`🔔 ${newOnes.length} naye updates aaye hain!`);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const first = newOnes[0];
+    const n = new Notification(`${state.config.cafeName || 'Sargam Digital Cafe'} — New Alert`, {
+      body: `${first.title}${newOnes.length > 1 ? ` (+${newOnes.length - 1} more)` : ''}`
+    });
+    n.onclick = () => window.focus();
+  }
+}
+
+function mergeStaticCustomItems(baseItems) {
+  const added = JSON.parse(localStorage.getItem(STATIC_KEYS.added) || '[]');
+  const deleted = new Set(JSON.parse(localStorage.getItem(STATIC_KEYS.deleted) || '[]'));
+  const pins = JSON.parse(localStorage.getItem(STATIC_KEYS.pins) || '{}');
+  return [...added, ...baseItems]
+    .filter(x => x && !deleted.has(x.id))
+    .map(x => Object.prototype.hasOwnProperty.call(pins, x.id) ? { ...x, pinned: !!pins[x.id] } : x);
+}
+
+async function loadFeeds(force = false) {
+  const icon = document.getElementById('refreshIcon');
+  icon.classList.add('spinning');
+  try {
+    const url = state.isStatic
+      ? `./data/feeds.json${force ? `?t=${Date.now()}` : ''}`
+      : `/api/feeds${force ? '?refresh=1' : ''}`;
+    const data = await fetchJson(url);
+    const incoming = data.items || [];
+
+    const brandNew = incoming.filter(item => !state.seenIds.has(item.id));
+    if (state.seenIds.size > 0 && brandNew.length > 0) {
+      state.unreadItems = [...brandNew, ...state.unreadItems].slice(0, 25);
+      triggerDesktopAlerts(brandNew);
+    } else if (state.seenIds.size === 0) {
+      incoming.forEach(i => state.seenIds.add(i.id));
+      localStorage.setItem('sdc_seen_ids', JSON.stringify([...state.seenIds].slice(-350)));
+    }
+
+    state.feeds = incoming;
+    state.expiredHidden = data.expiredHidden || 0;
+    document.getElementById('syncChip').textContent = state.isStatic
+      ? `Cloud 24x7 • ${data.fetchedAt || 'Synced'}`
+      : `Live • ${data.fetchedAt || 'Synced'}`;
+    document.getElementById('metaInfo').textContent = `Click any card for full details • ${state.expiredHidden} expired posts auto-hidden • Auto-sync every 2 hours`;
+    renderTicker();
+    renderNotifications();
+    renderCards();
+    if (force) showToast(state.isStatic ? 'Cloud feed reload ho gaya! (GitHub har 2 ghante auto-update karta hai)' : 'Sabhi forms, universities & schemes update ho gayi!');
+  } catch {
+    document.getElementById('syncChip').textContent = 'Offline Mode';
+  } finally {
+    icon.classList.remove('spinning');
+  }
+}
+
+async function loadAll() {
+  try {
+    const [cfg, cust] = await Promise.all([
+      fetchJson('./api/config'),
+      fetchJson('./api/custom')
+    ]);
+    state.isStatic = false;
+    applyConfig(cfg);
+    state.custom = cust.items || [];
+    renderCards();
+  } catch {
+    state.isStatic = true;
+    try {
+      const [cfgRes, custRes] = await Promise.all([
+        fetchJson('./data/config.json').catch(() => ({})),
+        fetchJson('./data/custom_items.json').catch(() => [])
+      ]);
+      const baseCfg = cfgRes || {};
+      const localCfg = JSON.parse(localStorage.getItem(STATIC_KEYS.cfg) || '{}');
+      const localLogo = localStorage.getItem(STATIC_KEYS.logo);
+      const mergedCfg = { ...baseCfg, ...localCfg };
+      if (localLogo) mergedCfg.logoDataUrl = localLogo;
+      applyConfig(mergedCfg);
+
+      state.baseCustom = Array.isArray(custRes) ? custRes : (custRes.items || []);
+      state.custom = mergeStaticCustomItems(state.baseCustom);
+      renderCards();
+    } catch (e) { console.error(e); }
+  }
+  await loadFeeds(false);
+}
+
+// Tabs & University sub-filter
+document.querySelectorAll('.tab[data-cat]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.category = btn.dataset.cat;
+    document.querySelectorAll('.tab[data-cat]').forEach(b => b.classList.toggle('active', b.dataset.cat === state.category));
+    renderCards();
+  });
+});
+
+document.querySelectorAll('.subpill[data-univ]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.univFilter = btn.dataset.univ;
+    document.querySelectorAll('.subpill[data-univ]').forEach(b => b.classList.toggle('active', b.dataset.univ === state.univFilter));
+    renderCards();
+  });
+});
+
+document.querySelectorAll('.subpill[data-upurp]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.univPurpose = btn.dataset.upurp;
+    document.querySelectorAll('.subpill[data-upurp]').forEach(b => b.classList.toggle('active', b.dataset.upurp === state.univPurpose));
+    renderCards();
+  });
+});
+
+// Search
+const searchInput = document.getElementById('searchInput');
+const btnClear = document.getElementById('btnClearSearch');
+searchInput.addEventListener('input', () => {
+  state.query = searchInput.value;
+  btnClear.classList.toggle('hidden', !state.query);
+  renderCards();
+});
+btnClear.addEventListener('click', () => {
+  searchInput.value = '';
+  state.query = '';
+  btnClear.classList.add('hidden');
+  renderCards();
+});
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    searchInput.focus();
+  }
+  if (e.key === 'Escape') ['modalDetails', 'modalAiPhoto', 'modalSettings', 'modalAddItem'].forEach(closeModal);
+});
+
+document.getElementById('btnRefresh').addEventListener('click', () => loadFeeds(true));
+
+const notifDd = document.getElementById('notifDropdown');
+document.getElementById('btnNotifBell').addEventListener('click', () => notifDd.classList.toggle('hidden'));
+document.getElementById('btnMarkRead').addEventListener('click', () => {
+  state.feeds.forEach(i => state.seenIds.add(i.id));
+  localStorage.setItem('sdc_seen_ids', JSON.stringify([...state.seenIds].slice(-350)));
+  state.unreadItems = [];
+  renderNotifications();
+});
+
+document.getElementById('btnDesktopNotify').addEventListener('click', async () => {
+  if (!('Notification' in window)) return showToast('Notifications not supported.');
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    document.getElementById('notifyBtnText').textContent = 'Alerts ON';
+    showToast('Desktop notifications enabled!');
+  } else {
+    showToast('Browser permission blocked.');
+  }
+});
+if ('Notification' in window && Notification.permission === 'granted') {
+  document.getElementById('notifyBtnText').textContent = 'Alerts ON';
+}
+
+function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
+document.querySelectorAll('.modal-backdrop').forEach(bd => bd.addEventListener('click', e => { if (e.target === bd) closeModal(bd.id); }));
+
+function openCafeSettings() {
+  document.getElementById('inputCafeName').value = state.config.cafeName || 'Sargam Digital Cafe';
+  document.getElementById('inputTagline').value = state.config.tagline || '';
+  document.getElementById('inputPhone').value = state.config.phone || '';
+  document.getElementById('inputAddress').value = state.config.address || '';
+  document.getElementById('inputTickerNote').value = state.config.tickerNote || '';
+  openModal('modalSettings');
+}
+document.getElementById('btnCafeSettings').addEventListener('click', openCafeSettings);
+document.getElementById('logoTrigger').addEventListener('click', openCafeSettings);
+
+document.getElementById('logoFileInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    if (state.isStatic) {
+      try {
+        localStorage.setItem(STATIC_KEYS.logo, reader.result);
+        state.config.logoDataUrl = reader.result;
+        applyConfig(state.config);
+        showToast('Logo is browser me save ho gaya!');
+      } catch { showToast('Image bahut badi hai, chhoti photo chunein.'); }
+      return;
+    }
+    try {
+      const res = await fetchJson('/api/logo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, dataUrl: reader.result })
+      });
+      if (res.ok) {
+        state.config.logoFile = res.logoUrl.split('/').pop().split('?')[0];
+        applyConfig(state.config);
+        showToast('Logo uploaded & saved!');
+      }
+    } catch { showToast('Logo upload failed!'); }
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('btnSaveSettings').addEventListener('click', async () => {
+  const nextCfg = {
+    cafeName: document.getElementById('inputCafeName').value,
+    tagline: document.getElementById('inputTagline').value,
+    phone: document.getElementById('inputPhone').value,
+    address: document.getElementById('inputAddress').value,
+    tickerNote: document.getElementById('inputTickerNote').value
+  };
+  if (state.isStatic) {
+    localStorage.setItem(STATIC_KEYS.cfg, JSON.stringify(nextCfg));
+    applyConfig({ ...state.config, ...nextCfg });
+    renderTicker();
+    closeModal('modalSettings');
+    showToast('Settings is browser me save ho gayi!');
+    return;
+  }
+  const res = await fetchJson('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(nextCfg)
+  });
+  if (res.ok) {
+    applyConfig(res.config);
+    renderTicker();
+    closeModal('modalSettings');
+    showToast('Settings saved!');
+  }
+});
+
+document.getElementById('btnAddItem').addEventListener('click', () => openModal('modalAddItem'));
+document.getElementById('btnSaveItem').addEventListener('click', async () => {
+  const payload = {
+    title: document.getElementById('itemTitle').value,
+    url: document.getElementById('itemUrl').value,
+    category: document.getElementById('itemCategory').value,
+    badge: document.getElementById('itemBadge').value,
+    summary: document.getElementById('itemSummary').value,
+    fee: document.getElementById('itemFee').value,
+    eligibility: document.getElementById('itemEligibility').value,
+    docs: document.getElementById('itemDocs').value,
+    pinned: document.getElementById('itemPinned').checked
+  };
+  if (!payload.title || !payload.url) return showToast('Title aur URL dono daalein.');
+  if (state.isStatic) {
+    const added = JSON.parse(localStorage.getItem(STATIC_KEYS.added) || '[]');
+    added.unshift({ id: `cust-${Date.now()}`, ...payload, source: 'Added by You' });
+    localStorage.setItem(STATIC_KEYS.added, JSON.stringify(added));
+    state.custom = mergeStaticCustomItems(state.baseCustom);
+    ['itemTitle','itemUrl','itemBadge','itemSummary','itemFee','itemEligibility','itemDocs'].forEach(id => document.getElementById(id).value = '');
+    closeModal('modalAddItem');
+    renderCards();
+    showToast('Link is browser me add ho gaya!');
+    return;
+  }
+  const res = await fetchJson('/api/custom', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    state.custom = res.items;
+    ['itemTitle','itemUrl','itemBadge','itemSummary','itemFee','itemEligibility','itemDocs'].forEach(id => document.getElementById(id).value = '');
+    closeModal('modalAddItem');
+    renderCards();
+    showToast('Added!');
+  }
+});
+
+function buildAiPassportPrompt() {
+  const bg = document.getElementById('aiBgSelect').value;
+  const dress = document.getElementById('aiDressSelect').value;
+  return `Transform this uploaded photo into a clean, high-resolution, print-ready official Indian Government Form / Passport-size photograph (3:4 / 3.5x4.5 cm portrait framing).
+
+STRICT RULES (DO NOT VIOLATE):
+1. ZERO FACE ALTERATION: Preserve the exact facial identity, exact eye shape, nose, lips, jawline, eyebrows, beard/hairline, natural skin tone, and any moles/marks 100% faithfully from the original image. No face swap, no plastic smoothing, no artificial beauty filter.
+2. POSE & FRAMING: Front-facing straight head and level shoulders, eyes looking directly at camera, centered passport crop showing full head, hair, and upper chest with proper margin above the hair.
+3. BACKGROUND: Replace background cleanly with a ${bg}, ensuring razor-sharp hair edges with no halo or color spill.
+4. ATTIRE: Dress the subject in ${dress}.
+5. STUDIO BRIGHTNESS & PRINT QUALITY: Apply balanced soft 3-point photography studio lighting, natural bright skin clarity (well-lit, clean contrast, zero harsh shadows on face or neck), DSLR 85mm crisp sharpness, suitable for direct high-DPI glossy photo paper printing and official Govt portals.`;
+}
+
+function openAiPhotoMakerModal() {
+  document.getElementById('aiPromptPreview').value = buildAiPassportPrompt();
+  openModal('modalAiPhoto');
+}
+
+['aiBgSelect', 'aiDressSelect'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', () => {
+    document.getElementById('aiPromptPreview').value = buildAiPassportPrompt();
+  });
+});
+
+document.getElementById('btnOnlyCopyAiPrompt').addEventListener('click', async () => {
+  const txt = document.getElementById('aiPromptPreview').value;
+  await copyText(txt);
+  showToast('✅ High-Quality Passport Prompt copied!');
+});
+
+document.getElementById('btnOpenChatGpt').addEventListener('click', async () => {
+  const txt = document.getElementById('aiPromptPreview').value;
+  await copyText(txt);
+  showToast('✅ Prompt copied! ChatGPT me photo upload karke Ctrl+V paste karein.');
+  window.open('https://chatgpt.com/', '_blank', 'noopener');
+});
+
+document.getElementById('btnOpenGemini').addEventListener('click', async () => {
+  const txt = document.getElementById('aiPromptPreview').value;
+  await copyText(txt);
+  showToast('✅ Prompt copied! Gemini me photo upload karke Ctrl+V paste karein.');
+  window.open('https://gemini.google.com/app', '_blank', 'noopener');
+});
+
+document.getElementById('cardsGrid').addEventListener('click', async e => {
+  const directEl = e.target.closest('[data-direct]');
+  if (directEl) {
+    if (directEl.getAttribute('href') === '#ai-photo-maker') {
+      e.preventDefault();
+      openAiPhotoMakerModal();
+    }
+    return;
+  }
+  const waBtn = e.target.closest('[data-wa]');
+  if (waBtn) {
+    e.stopPropagation();
+    const item = renderedList[Number(waBtn.dataset.wa)];
+    if (!item) return;
+    const origLabel = waBtn.textContent;
+    waBtn.textContent = '⏳...';
+    try {
+      const det = await getItemDetailsData(item);
+      const waText = buildWhatsAppPost(item, det);
+      const ok = await copyText(waText);
+      if (ok) showToast('✅ WhatsApp Post copy ho gaya! Group me paste karein.');
+      else openItemDetails(item);
+    } catch {
+      const waText = buildWhatsAppPost(item, null);
+      await copyText(waText);
+      showToast('✅ Basic WhatsApp Post copied!');
+    } finally {
+      waBtn.textContent = origLabel;
+    }
+    return;
+  }
+  const pinBtn = e.target.closest('[data-pin]');
+  const delBtn = e.target.closest('[data-del]');
+  if (pinBtn) {
+    e.stopPropagation();
+    const id = pinBtn.dataset.pin;
+    if (state.isStatic) {
+      const pins = JSON.parse(localStorage.getItem(STATIC_KEYS.pins) || '{}');
+      const cur = state.custom.find(x => x.id === id);
+      pins[id] = !(cur && cur.pinned);
+      localStorage.setItem(STATIC_KEYS.pins, JSON.stringify(pins));
+      state.custom = mergeStaticCustomItems(state.baseCustom);
+      renderCards();
+      return;
+    }
+    const res = await fetchJson('/api/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'togglePin', id })
+    });
+    if (res.ok) { state.custom = res.items; renderCards(); }
+    return;
+  }
+  if (delBtn) {
+    e.stopPropagation();
+    const id = delBtn.dataset.del;
+    if (state.isStatic) {
+      const added = JSON.parse(localStorage.getItem(STATIC_KEYS.added) || '[]');
+      const nextAdded = added.filter(x => x.id !== id);
+      if (nextAdded.length !== added.length) {
+        localStorage.setItem(STATIC_KEYS.added, JSON.stringify(nextAdded));
+      } else {
+        const deleted = new Set(JSON.parse(localStorage.getItem(STATIC_KEYS.deleted) || '[]'));
+        deleted.add(id);
+        localStorage.setItem(STATIC_KEYS.deleted, JSON.stringify([...deleted]));
+      }
+      state.custom = mergeStaticCustomItems(state.baseCustom);
+      renderCards();
+      showToast('Removed.');
+      return;
+    }
+    const res = await fetchJson(`/api/custom?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (res.ok) { state.custom = res.items; renderCards(); showToast('Removed.'); }
+    return;
+  }
+  const card = e.target.closest('.item-card[data-idx]');
+  if (card) {
+    const item = renderedList[Number(card.dataset.idx)];
+    if (item && item.url === '#ai-photo-maker') {
+      openAiPhotoMakerModal();
+      return;
+    }
+    if (item) openItemDetails(item);
+  }
+});
+
+updateClock();
+setInterval(updateClock, 1000);
+loadAll();
+setInterval(() => loadFeeds(false), 15 * 60 * 1000);

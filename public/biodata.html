@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Indian Marriage Biodata Maker — Sargam Digital Cafe</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #fef2f2; color: #1f2937; }
+  .topbar {
+    position: sticky; top: 0; z-index: 20; background: #7f1d1d; color: #fff;
+    padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .topbar h1 { font-size: 16px; }
+  .topbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.12); color: #fff;
+    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  .btn-green { background: #16a34a; border-color: #16a34a; }
+  .btn-gold { background: #d97706; border-color: #d97706; }
+  .btn-light { background: #fff; color: #1f2937; border: 1px solid #cbd5e1; }
+  .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+  .btn-del { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+
+  .tpl-strip {
+    background: #fff; border-bottom: 1px solid #fecaca; padding: 10px 18px;
+    display: flex; align-items: center; gap: 8px; overflow-x: auto;
+  }
+  .tpl-pill {
+    white-space: nowrap; padding: 6px 12px; border-radius: 999px; border: 1px solid #fca5a5;
+    background: #fff5f5; font-size: 12px; font-weight: 600; cursor: pointer; color: #991b1b;
+  }
+  .tpl-pill.active { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+
+  .workspace { display: grid; grid-template-columns: 440px 1fr; gap: 18px; padding: 16px 18px; align-items: start; }
+  @media (max-width: 1020px) { .workspace { grid-template-columns: 1fr; } }
+
+  .editor-panel {
+    background: #fff; border: 1px solid #fecaca; border-radius: 12px; padding: 14px;
+    display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 130px); overflow-y: auto;
+  }
+  .sec-card { border: 1px solid #fee2e2; border-radius: 10px; padding: 10px; background: #fffafa; }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .sec-head h3 { font-size: 13px; color: #7f1d1d; }
+  label { display: block; font-size: 11px; color: #64748b; font-weight: 600; margin-bottom: 3px; }
+  input, select {
+    width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px;
+    font-size: 12.5px; background: #fff; margin-bottom: 6px; font-family: inherit;
+  }
+  .dyn-row { display: grid; grid-template-columns: 1fr 1.25fr auto; gap: 6px; align-items: center; margin-bottom: 5px; }
+  .dyn-row input { margin-bottom: 0; }
+
+  .preview-wrap { display: flex; justify-content: center; }
+  .bio-page {
+    width: 210mm; min-height: 297mm; background: #fffcf5; padding: 11mm; position: relative;
+    box-shadow: 0 12px 35px rgba(127, 29, 29, 0.16);
+  }
+  .bio-frame {
+    min-height: 274mm; padding: 12mm 14mm; border: 4px double #b45309; position: relative; background: #fffdf8;
+  }
+  .corner { position: absolute; font-size: 20px; color: #b45309; line-height: 1; }
+  .c-tl { top: 6px; left: 8px; } .c-tr { top: 6px; right: 8px; }
+  .c-bl { bottom: 6px; left: 8px; } .c-br { bottom: 6px; right: 8px; }
+
+  .bio-auspicious { text-align: center; font-size: 13pt; font-weight: 700; color: #b91c1c; letter-spacing: 0.4px; }
+  .bio-main-title { text-align: center; font-size: 20pt; font-weight: 800; color: #78350f; margin: 4px 0 14px; letter-spacing: 1px; text-transform: uppercase; border-bottom: 2px solid #f59e0b; padding-bottom: 6px; }
+
+  .bio-top-grid { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+  .bio-sec { margin-top: 13px; }
+  .bio-sec-title {
+    font-size: 11.5pt; font-weight: 800; color: #991b1b; border-left: 4px solid #d97706;
+    padding-left: 8px; margin-bottom: 7px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .bio-table { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+  .bio-table td { padding: 3.5px 4px; vertical-align: top; }
+  .bio-table td.lbl { width: 38%; font-weight: 700; color: #374151; }
+  .bio-table td.sep { width: 14px; font-weight: 700; color: #9ca3af; }
+  .bio-photo { width: 130px; height: 162px; object-fit: cover; border: 3px solid #d97706; border-radius: 8px; padding: 2px; background: #fff; flex-shrink: 0; }
+
+  /* Theme Variants */
+  .theme-2 { background: #fff5f5; }
+  .theme-2 .bio-frame { border: 5px ridge #991b1b; background: #fff9f9; }
+  .theme-2 .bio-main-title { color: #991b1b; border-bottom-color: #991b1b; }
+  .theme-2 .corner { color: #991b1b; }
+
+  .theme-3 { background: #ecfdf5; }
+  .theme-3 .bio-frame { border: 4px double #047857; background: #f8fffc; }
+  .theme-3 .bio-auspicious, .theme-3 .bio-sec-title { color: #065f46; border-left-color: #10b981; }
+  .theme-3 .bio-main-title { color: #064e3b; border-bottom-color: #10b981; }
+  .theme-3 .corner, .theme-3 .bio-photo { color: #047857; border-color: #10b981; }
+
+  .theme-4 { background: #fff7ed; }
+  .theme-4 .bio-frame { border: 3px solid #ea580c; border-radius: 14px; background: #fff; }
+  .theme-4 .bio-auspicious, .theme-4 .bio-sec-title { color: #c2410c; border-left-color: #fb923c; }
+  .theme-4 .bio-main-title { color: #9a3412; border-bottom-color: #fdba74; }
+  .theme-4 .corner, .theme-4 .bio-photo { color: #ea580c; border-color: #fb923c; }
+
+  .theme-5 { background: #eff6ff; }
+  .theme-5 .bio-frame { border: 4px double #1d4ed8; background: #ffffff; }
+  .theme-5 .bio-auspicious, .theme-5 .bio-sec-title { color: #1e40af; border-left-color: #3b82f6; }
+  .theme-5 .bio-main-title { color: #1e3a8a; border-bottom-color: #60a5fa; }
+  .theme-5 .corner, .theme-5 .bio-photo { color: #1d4ed8; border-color: #3b82f6; }
+
+  .theme-6 { background: #ffffff; }
+  .theme-6 .bio-frame { border: 2px solid #334155; background: #ffffff; }
+  .theme-6 .bio-auspicious, .theme-6 .bio-sec-title { color: #0f172a; border-left-color: #475569; }
+  .theme-6 .bio-main-title { color: #0f172a; border-bottom-color: #94a3b8; }
+  .theme-6 .corner, .theme-6 .bio-photo { color: #334155; border-color: #475569; }
+
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { background: #fff; }
+    .topbar, .tpl-strip, .editor-panel { display: none !important; }
+    .workspace { display: block; padding: 0; }
+    .bio-page { box-shadow: none; width: 100%; min-height: auto; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>💍 Indian Marriage Biodata Maker (Add/Remove Fields • Free PDF)</h1>
+    <div class="topbar-actions">
+      <button class="btn" id="btnBlank">🧹 Blank</button>
+      <button class="btn" id="btnSample">✨ Sample</button>
+      <button class="btn btn-green" onclick="window.print()">🖨️ Print / Save A4 PDF</button>
+      <a class="btn btn-gold" href="./">← Back to Cafe Portal</a>
+    </div>
+  </div>
+
+  <div class="tpl-strip" id="themeStrip"></div>
+
+  <div class="workspace">
+    <aside class="editor-panel">
+      <div class="sec-card">
+        <div class="sec-head"><h3>Header &amp; Photo</h3></div>
+        <label>Auspicious Heading (Top Line)</label>
+        <select id="selAuspicious">
+          <option value="॥ श्री गणेशाय नमः ॥">॥ श्री गणेशाय नमः ॥ (Shree Ganeshaya Namah)</option>
+          <option value="ॐ नमः शिवाय">ॐ नमः शिवाय (Om Namah Shivaya)</option>
+          <option value="बिसमिल्लाह-इर-रहमान-इर-रहीम">Bismillah-ir-Rahman-ir-Rahim</option>
+          <option value="ੴ ਸਤਿ ਨਾਮੁ">ੴ Ek Onkar Satnam</option>
+          <option value="✝ With the Blessings of God">✝ With the Blessings of God</option>
+          <option value="">None (No Top Header)</option>
+        </select>
+        <label>Document Title</label><input id="fDocTitle" value="MARRIAGE BIODATA" />
+        <label>Customer Portrait Photo</label><input type="file" id="fPhoto" accept="image/*" />
+      </div>
+
+      <div id="sectionsEditor"></div>
+    </aside>
+
+    <main class="preview-wrap">
+      <div class="bio-page theme-1" id="bioPreview"></div>
+    </main>
+  </div>
+
+<script>
+const THEMES = [
+  { id: 1, name: '1. Royal Gold Mandap' },
+  { id: 2, name: '2. Shubh Maroon Border' },
+  { id: 3, name: '3. Bismillah Emerald' },
+  { id: 4, name: '4. Modern Floral Coral' },
+  { id: 5, name: '5. Royal Blue Frame' },
+  { id: 6, name: '6. Classic Minimal Frame' }
+];
+
+const SAMPLE = () => ({
+  theme: 1,
+  auspicious: '॥ श्री गणेशाय नमः ॥',
+  docTitle: 'MARRIAGE BIODATA',
+  photo: '',
+  sections: [
+    {
+      name: 'Personal Details',
+      fields: [
+        { k: 'Full Name', v: 'Aman Kumar Verma' },
+        { k: 'Date of Birth', v: '14 Oct 1998' },
+        { k: 'Birth Time & Place', v: '07:20 AM, Patna (Bihar)' },
+        { k: 'Height', v: '5 ft 9 in' },
+        { k: 'Complexion', v: 'Fair' },
+        { k: 'Caste / Gotra', v: 'Kayastha / Kashyap' },
+        { k: 'Rashi / Manglik', v: 'Mithun / Non-Manglik' },
+        { k: 'Diet & Habits', v: 'Vegetarian, Non-Smoker' }
+      ]
+    },
+    {
+      name: 'Education & Career',
+      fields: [
+        { k: 'Highest Qualification', v: 'B.Tech (Computer Science)' },
+        { k: 'Occupation / Post', v: 'Software Engineer (TCS, Noida)' },
+        { k: 'Annual Income', v: 'Rs. 9.5 Lakh / Year' }
+      ]
+    },
+    {
+      name: 'Family Details',
+      fields: [
+        { k: "Father's Name", v: 'Shri Vijay Shankar Verma (Govt. Teacher)' },
+        { k: "Mother's Name", v: 'Smt. Sunita Devi (Homemaker)' },
+        { k: 'Brothers', v: '1 Younger Brother (Unmarried - Studying)' },
+        { k: 'Sisters', v: '1 Elder Sister (Married)' },
+        { k: 'Maternal Uncle (Mama)', v: 'Shri Rakesh Sinha (Gaya)' },
+        { k: 'Native Place', v: 'Jehanabad, Bihar' }
+      ]
+    },
+    {
+      name: 'Contact Details',
+      fields: [
+        { k: 'Contact Number', v: '+91 98765 43210 / +91 91234 56789' },
+        { k: 'Residential Address', v: 'Boring Road, Patna, Bihar - 800001' }
+      ]
+    }
+  ]
+});
+
+let bio = SAMPLE();
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function renderThemes() {
+  document.getElementById('themeStrip').innerHTML = THEMES.map(t =>
+    `<button class="tpl-pill ${bio.theme === t.id ? 'active' : ''}" data-th="${t.id}">${esc(t.name)}</button>`
+  ).join('');
+}
+
+function renderEditors() {
+  document.getElementById('selAuspicious').value = bio.auspicious;
+  document.getElementById('fDocTitle').value = bio.docTitle;
+  document.getElementById('sectionsEditor').innerHTML = bio.sections.map((sec, si) => `
+    <div class="sec-card" style="margin-bottom:10px">
+      <div class="sec-head">
+        <h3>${esc(sec.name)}</h3>
+        <button class="btn btn-light btn-sm" data-addf="${si}">+ Add Field</button>
+      </div>
+      ${sec.fields.map((f, fi) => `
+        <div class="dyn-row">
+          <input value="${esc(f.k)}" data-si="${si}" data-fi="${fi}" data-part="k" placeholder="Field Name" />
+          <input value="${esc(f.v)}" data-si="${si}" data-fi="${fi}" data-part="v" placeholder="Details" />
+          <button class="btn btn-del btn-sm" data-delf="${si}:${fi}">✕</button>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+
+function renderPreview() {
+  const el = document.getElementById('bioPreview');
+  el.className = `bio-page theme-${bio.theme}`;
+  const photoTag = bio.photo ? `<img class="bio-photo" src="${bio.photo}" alt="Photo" />` : '';
+
+  const secHtml = bio.sections.map((sec, idx) => {
+    const rows = sec.fields.filter(f => f.k || f.v).map(f => `
+      <tr><td class="lbl">${esc(f.k)}</td><td class="sep">:</td><td>${esc(f.v)}</td></tr>
+    `).join('');
+    if (!rows) return '';
+    if (idx === 0 && photoTag) {
+      return `
+        <div class="bio-sec" style="margin-top:0">
+          <div class="bio-top-grid">
+            <div style="flex:1">
+              <div class="bio-sec-title">${esc(sec.name)}</div>
+              <table class="bio-table">${rows}</table>
+            </div>
+            ${photoTag}
+          </div>
+        </div>`;
+    }
+    return `<div class="bio-sec"><div class="bio-sec-title">${esc(sec.name)}</div><table class="bio-table">${rows}</table></div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="bio-frame">
+      <span class="corner c-tl">❖</span><span class="corner c-tr">❖</span>
+      <span class="corner c-bl">❖</span><span class="corner c-br">❖</span>
+      ${bio.auspicious ? `<div class="bio-auspicious">${esc(bio.auspicious)}</div>` : ''}
+      <div class="bio-main-title">${esc(bio.docTitle || 'MARRIAGE BIODATA')}</div>
+      ${secHtml}
+    </div>`;
+}
+
+document.getElementById('themeStrip').addEventListener('click', e => {
+  const b = e.target.closest('[data-th]');
+  if (b) { bio.theme = Number(b.dataset.th); renderThemes(); renderPreview(); }
+});
+document.getElementById('selAuspicious').addEventListener('change', e => { bio.auspicious = e.target.value; renderPreview(); });
+document.getElementById('fDocTitle').addEventListener('input', e => { bio.docTitle = e.target.value; renderPreview(); });
+document.getElementById('fPhoto').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { bio.photo = r.result; renderPreview(); }; r.readAsDataURL(f);
+});
+
+document.getElementById('sectionsEditor').addEventListener('input', e => {
+  const si = e.target.dataset.si, fi = e.target.dataset.fi, part = e.target.dataset.part;
+  if (si !== undefined) { bio.sections[si].fields[fi][part] = e.target.value; renderPreview(); }
+});
+document.getElementById('sectionsEditor').addEventListener('click', e => {
+  if (e.target.dataset.addf !== undefined) {
+    bio.sections[Number(e.target.dataset.addf)].fields.push({ k: 'New Field', v: '' });
+    renderEditors(); renderPreview();
+  }
+  if (e.target.dataset.delf !== undefined) {
+    const [si, fi] = e.target.dataset.delf.split(':').map(Number);
+    bio.sections[si].fields.splice(fi, 1);
+    renderEditors(); renderPreview();
+  }
+});
+
+document.getElementById('btnSample').addEventListener('click', () => { bio = SAMPLE(); renderThemes(); renderEditors(); renderPreview(); });
+document.getElementById('btnBlank').addEventListener('click', () => {
+  bio = SAMPLE();
+  bio.photo = '';
+  bio.sections.forEach(s => s.fields.forEach(f => f.v = ''));
+  renderEditors(); renderPreview();
+});
+
+renderThemes();
+renderEditors();
+renderPreview();
+</script>
+</body>
+</html>

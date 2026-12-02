@@ -1,0 +1,9 @@
+# Keep local runtime caches & >25MB ONNX models out of GitHub repo
+# (Large ONNX models auto-load from HuggingFace CDN when hosted on GitHub Pages)
+data/feeds_cache.json
+public/lib/models/fastvit_sa24_h_e_bifpn_256_fp32.onnx
+public/lib/models/deeplabv3_mbv3_docseg.onnx
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
