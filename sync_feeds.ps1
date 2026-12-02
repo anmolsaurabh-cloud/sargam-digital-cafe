@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'SilentlyContinue'
-# Background 2-hour auto-sync script for Sargam Digital Cafe
+# Background 1-hour auto-sync script for Sargam Digital Cafe
 # Ensures server is running and refreshes all feeds, universities, and expired filter
 $task = Get-ScheduledTask -TaskName "SargamDigitalCafe_Server" -ErrorAction SilentlyContinue
 $running = $false

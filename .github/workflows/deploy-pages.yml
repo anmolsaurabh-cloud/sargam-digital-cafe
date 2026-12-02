@@ -4,8 +4,8 @@ on:
   push:
     branches: ["main", "master"]
   schedule:
-    # Runs automatically every 2 hours (24x7)
-    - cron: "0 */2 * * *"
+    # Runs automatically every 1 hour (24x7)
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run 2-hour Bihar & Govt Portal Scraper
+      - name: Run 1-hour Bihar & Govt Portal Scraper
         run: python scripts/update_feeds.py
 
       - name: Setup Pages

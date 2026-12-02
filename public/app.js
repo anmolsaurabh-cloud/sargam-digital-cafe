@@ -598,13 +598,13 @@ async function loadFeeds(force = false) {
     state.feeds = incoming;
     state.expiredHidden = data.expiredHidden || 0;
     document.getElementById('syncChip').textContent = state.isStatic
-      ? `Cloud 24x7 • ${data.fetchedAt || 'Synced'}`
-      : `Live • ${data.fetchedAt || 'Synced'}`;
-    document.getElementById('metaInfo').textContent = `Click any card for full details • ${state.expiredHidden} expired posts auto-hidden • Auto-sync every 2 hours`;
+      ? `Cloud 24x7 (1h Sync) • ${data.fetchedAt || 'Synced'}`
+      : `Live (1h Sync) • ${data.fetchedAt || 'Synced'}`;
+    document.getElementById('metaInfo').textContent = `Click any card for full details • ${state.expiredHidden} expired posts auto-hidden • Auto-sync every 1 hour`;
     renderTicker();
     renderNotifications();
     renderCards();
-    if (force) showToast(state.isStatic ? 'Cloud feed reload ho gaya! (GitHub har 2 ghante auto-update karta hai)' : 'Sabhi forms, universities & schemes update ho gayi!');
+    if (force) showToast(state.isStatic ? 'Cloud feed reload ho gaya! (GitHub har 1 ghante auto-update karta hai)' : 'Sabhi forms, universities & schemes update ho gayi!');
   } catch {
     document.getElementById('syncChip').textContent = 'Offline Mode';
   } finally {

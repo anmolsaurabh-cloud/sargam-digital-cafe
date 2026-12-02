@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sargam Digital Cafe — 2-Hour Feed & Details Scraper (Pure Python Stdlib).
+"""Sargam Digital Cafe — 1-Hour Feed & Details Scraper (Pure Python Stdlib).
 Generates static public/data/{feeds.json, details_cache.json, custom_items.json, config.json}
 for 24x7 serverless hosting on GitHub Pages / Cloudflare Pages / Netlify.
 """
@@ -25,8 +25,10 @@ PUB_DATA_DIR = PUB_DIR / "data"
 PUB_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/json,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-IN,en-US;q=0.9,en;q=0.8",
+    "Upgrade-Insecure-Requests": "1",
 }
 
 SSL_CTX = ssl.create_default_context()
