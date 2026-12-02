@@ -46,3 +46,17 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Trigger Cloudflare Pages / Netlify Hourly Rebuild (Optional Secrets)
+        env:
+          CF_DEPLOY_HOOK: ${{ secrets.CF_DEPLOY_HOOK }}
+          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        run: |
+          if [ -n "$CF_DEPLOY_HOOK" ]; then
+            curl -fsSL -X POST "$CF_DEPLOY_HOOK" >/dev/null
+            echo "Triggered Cloudflare Pages rebuild"
+          fi
+          if [ -n "$NETLIFY_BUILD_HOOK" ]; then
+            curl -fsSL -X POST -d "{}" "$NETLIFY_BUILD_HOOK" >/dev/null
+            echo "Triggered Netlify rebuild"
+          fi
