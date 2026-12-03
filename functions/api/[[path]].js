@@ -520,6 +520,7 @@ export async function onRequest(context) {
         docs: body.docs ? String(body.docs).trim() : '',
         pinned: Boolean(body.pinned),
         adminOnly: Boolean(body.adminOnly),
+        sortTs: Date.now(),
         source: 'Sargam Cafe',
       };
       items = [newItem, ...items];

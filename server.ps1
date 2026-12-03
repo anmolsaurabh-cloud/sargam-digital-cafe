@@ -154,7 +154,54 @@ function Extract-UnivMeta([string]$text, [string]$hint = "") {
   }
 }
 
-function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate, $isNew, $univ = "", $summary = "", $uHint = "") {
+function Get-PubTimestamp([string]$pubStr, [int]$rankIdx = 0, [double]$stepHours = 4.0) {
+  $now = [DateTimeOffset]::UtcNow
+  $clean = if ($pubStr) { ($pubStr -replace '\s+', ' ').Trim() } else { "" }
+  if ($clean -and $clean -notmatch '(?i)^Active\s*Portal$') {
+    $hasTime = ($clean -match '\d{1,2}:\d{2}')
+    try {
+      $formats = [string[]]@(
+        "dd MMM yyyy, hh:mm tt",
+        "dd MMM yyyy, HH:mm",
+        "dd MMM yyyy",
+        "d MMM yyyy",
+        "dd-MMM-yy",
+        "d-MMM-yy",
+        "dd-MMM-yyyy",
+        "d-MMM-yyyy",
+        "dd-MM-yyyy",
+        "d-MM-yyyy",
+        "dd/MM/yyyy",
+        "d/MM/yyyy",
+        "yyyy-MM-dd"
+      )
+      $parsed = [DateTimeOffset]::MinValue
+      $ok = [DateTimeOffset]::TryParseExact($clean, $formats, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeLocal, [ref]$parsed)
+      if (-not $ok) {
+        $ok = [DateTimeOffset]::TryParse($clean, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeLocal, [ref]$parsed)
+      }
+      if ($ok) {
+        if (-not $hasTime) {
+          # Date-only notice: preserve same-day listing order by subtracting a small per-row offset from 18:00
+          $parsed = (New-Object DateTimeOffset($parsed.Year, $parsed.Month, $parsed.Day, 18, 0, 0, $parsed.Offset)).AddMinutes(-([Math]::Min($rankIdx, 60) * 5))
+        }
+        $ms = $parsed.ToUnixTimeMilliseconds()
+        # Guard against far-future typos
+        $maxMs = $now.AddHours(24).ToUnixTimeMilliseconds()
+        if ($ms -gt $maxMs) { $ms = $maxMs }
+        return [long]$ms
+      }
+    } catch {}
+  }
+  if ($clean -match '(?i)^Active\s*Portal$') {
+    return [long]0
+  }
+  # Undated listing item: decay by listing rank so older rows naturally sink below recent dated posts
+  $stepMs = [long]([Math]::Max(1, $rankIdx) * $stepHours * 3600.0 * 1000.0)
+  return [long]($now.ToUnixTimeMilliseconds() - $stepMs)
+}
+
+function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate, $isNew, $univ = "", $summary = "", $uHint = "", [int]$rankIdx = 0, [double]$stepHours = 4.0) {
   $today = (Get-Date).Date
   $strictMode = ($cat -in @('admit_cards','results','universities'))
   $dt = Parse-LastDate "$title $lastDateStr" $strictMode
@@ -174,6 +221,9 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
   }
 
   $uMeta = if ($cat -eq "universities") { Extract-UnivMeta "$title" $uHint } else { $null }
+  $sortTs = Get-PubTimestamp $pubDate $rankIdx $stepHours
+  $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  $computedNew = ($sortTs -gt 0 -and ($nowMs - $sortTs) -le (3 * 24 * 3600 * 1000) -and ($isNew -or $pubDate))
 
   return [PSCustomObject]@{
     id          = $id
@@ -188,7 +238,8 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
     closingSoon = $closingSoon
     isExpired   = $isExpired
     pubDate     = $pubDate
-    isNew       = $isNew
+    sortTs      = $sortTs
+    isNew       = [bool]$computedNew
     uPurpose    = if ($uMeta) { $uMeta.purpose } else { "" }
     uCourse     = if ($uMeta) { $uMeta.course } else { "" }
     uSem        = if ($uMeta) { $uMeta.sem } else { "" }
@@ -218,7 +269,9 @@ function Parse-SarkariPage($url, $defaultCategory, [int]$limit = 45) {
 
     $extra = Clean-Text $m.Groups[3].Value
     $cat = Classify-Title $rawTitle $defaultCategory
-    $it = Make-FeedItem ("sr-" + [Math]::Abs($link.GetHashCode())) $rawTitle $cat $link "SarkariResult" $extra (Get-Date).ToString("dd MMM yyyy") ($items.Count -lt 6)
+    $idx = $items.Count
+    $pub = if ($idx -lt 6) { (Get-Date).ToString("dd MMM yyyy") } else { "" }
+    $it = Make-FeedItem ("sr-" + [Math]::Abs($link.GetHashCode())) $rawTitle $cat $link "SarkariResult" $extra $pub ($idx -lt 6) "" "" "" $idx 4.0
     $items.Add($it)
     if ($items.Count -ge $limit) { break }
   }
@@ -248,7 +301,9 @@ function Parse-FastJobSearchers([int]$limit = 34) {
 
       $extra = Clean-Text $m.Groups[3].Value
       $cat = Classify-Title $rawTitle "forms"
-      $it = Make-FeedItem ("fjs-" + [Math]::Abs($link.GetHashCode())) $rawTitle $cat $link $src.tag $extra (Get-Date).ToString("dd MMM yyyy") ($items.Count -lt 8)
+      $idx = $items.Count
+      $pub = if ($idx -lt 8) { (Get-Date).ToString("dd MMM yyyy") } else { "" }
+      $it = Make-FeedItem ("fjs-" + [Math]::Abs($link.GetHashCode())) $rawTitle $cat $link $src.tag $extra $pub ($idx -lt 8) "" "" "" $idx 4.0
       $items.Add($it)
       if ($items.Count -ge $limit) { return $items }
     }
@@ -272,8 +327,8 @@ function Parse-BiharHelp([int]$limit = 16) {
       $desc = Clean-Text "$($p.excerpt.rendered)"
       if ($desc.Length -gt 190) { $desc = $desc.Substring(0, 187) + "..." }
       $pub = ""
-      try { $pub = ([DateTime]::Parse("$($p.date)")).ToString("dd MMM yyyy") } catch {}
-      $it = Make-FeedItem ("bh-$($p.id)") $title $cat $link "BiharHelp" "" $pub ($items.Count -lt 6) "" $desc
+      try { $pub = ([DateTime]::Parse("$($p.date)")).ToString("dd MMM yyyy, hh:mm tt") } catch {}
+      $it = Make-FeedItem ("bh-$($p.id)") $title $cat $link "BiharHelp" "" $pub ($items.Count -lt 6) "" $desc "" $items.Count 3.0
       $items.Add($it)
     }
   } catch {}
@@ -300,7 +355,7 @@ function Parse-FreeJobAlert([int]$limit = 20) {
       if ($desc -match '(Last\s*Date\s*:?\s*[0-9]{1,2}[/\-\s][0-9A-Za-z]{2,9}[/\-\s]20[0-9]{2})') {
         $ldMatch = $Matches[1]
       }
-      $obj = Make-FeedItem ("fja-" + [Math]::Abs($link.GetHashCode())) $title $cat $link "FreeJobAlert" $ldMatch $pub ($idx -lt 5) "" $desc
+      $obj = Make-FeedItem ("fja-" + [Math]::Abs($link.GetHashCode())) $title $cat $link "FreeJobAlert" $ldMatch $pub ($idx -lt 5) "" $desc "" $idx 3.0
       $items.Add($obj)
       $idx++
       if ($items.Count -ge $limit) { break }
@@ -321,8 +376,8 @@ function Parse-IndGovtJobs([int]$limit = 12) {
       if (-not $title -or -not $altLink) { continue }
       $cat = Classify-Title $title "forms"
       $pub = ""
-      try { $pub = ([DateTime]::Parse("$($entry.published.'$t')")).ToString("dd MMM yyyy") } catch {}
-      $obj = Make-FeedItem ("igj-" + [Math]::Abs($altLink.GetHashCode())) $title $cat $altLink "IndGovtJobs" "" $pub ($items.Count -lt 3)
+      try { $pub = ([DateTime]::Parse("$($entry.published.'$t')")).ToString("dd MMM yyyy, hh:mm tt") } catch {}
+      $obj = Make-FeedItem ("igj-" + [Math]::Abs($altLink.GetHashCode())) $title $cat $altLink "IndGovtJobs" "" $pub ($items.Count -lt 3) "" "" "" $items.Count 4.0
       $items.Add($obj)
     }
   } catch {}
@@ -350,7 +405,7 @@ function Parse-BiharUniversities() {
           $title = "Magadh Univ ($($ep.tag)): $cleanT"
           $dtStr = if ($n.date) { "$($n.date)" } else { "" }
           $summary = "Magadh University Bodh Gaya ($($ep.tag)) official PDF/Notice ($dtStr)."
-          $items.Add((Make-FeedItem ("mu-$($n.id)-$($ep.tag)") $title "universities" $link "Magadh University" "" $dtStr ($n.status -eq 'new') "Magadh University" $summary $ep.tag))
+          $items.Add((Make-FeedItem ("mu-$($n.id)-$($ep.tag)") $title "universities" $link "Magadh University" "" $dtStr ($n.status -eq 'new') "Magadh University" $summary $ep.tag $i 6.0))
         }
       } catch {}
     }
@@ -386,7 +441,7 @@ function Parse-BiharUniversities() {
       if ($href -notmatch '^http') { $href = "https://ppup.ac.in/" + $href.TrimStart('/') }
       $seenPb[$href] = $true
       $title = "PPU Notice: $txt"
-      $items.Add((Make-FeedItem ("ppub-" + [Math]::Abs($href.GetHashCode())) $title "universities" $href "Patliputra University" "" $dt ($seenPb.Count -le 5) "Patliputra University" "Patliputra University Patna official notice ($dt)."))
+      $items.Add((Make-FeedItem ("ppub-" + [Math]::Abs($href.GetHashCode())) $title "universities" $href "Patliputra University" "" $dt ($seenPb.Count -le 5) "Patliputra University" "Patliputra University Patna official notice ($dt)." "" $seenPb.Count 6.0))
       if ($seenPb.Count -ge 10) { break }
     }
   }
@@ -425,7 +480,7 @@ function Parse-BiharUniversities() {
         if ($seenPu.ContainsKey($href)) { continue }
         $seenPu[$href] = $true
         $title = "Patna Univ: $txt"
-        $items.Add((Make-FeedItem ("pup-" + [Math]::Abs($href.GetHashCode())) $title "universities" $href "Patna University" "" (Get-Date).ToString("dd MMM yyyy") ($cnt -lt 3) "Patna University" "Patna University (PU) official circular / notification PDF."))
+        $items.Add((Make-FeedItem ("pup-" + [Math]::Abs($href.GetHashCode())) $title "universities" $href "Patna University" "" "" ($cnt -lt 2) "Patna University" "Patna University (PU) official circular / notification PDF." "" ($cnt + 1) 48.0))
         $cnt++
         if ($cnt -ge 6) { break }
       }
@@ -715,7 +770,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
     if ($ageMins -lt 90) {
       $cached = Read-JsonFile $CachePath $null
-      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 5) {
+      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 6) {
         return $cached
       }
     }
@@ -746,18 +801,21 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     }
   }
 
-  if ($active.Count -eq 0 -and (Test-Path $CachePath)) {
+  # Strict latest-first ordering across every source & category
+  $sortedActive = @($active | Sort-Object -Property @{ Expression = { if ($null -ne $_.sortTs) { [long]$_.sortTs } else { [long]0 } }; Descending = $true })
+
+  if ($sortedActive.Count -eq 0 -and (Test-Path $CachePath)) {
     $fallback = Read-JsonFile $CachePath $null
     if ($fallback) { return $fallback }
   }
 
   $payload = [PSCustomObject]@{
-    schemaVer     = 5
+    schemaVer     = 6
     fetchedAt     = (Get-Date).ToString("dd MMM yyyy, hh:mm:ss tt")
     fetchedIso    = (Get-Date).ToString("o")
-    count         = $active.Count
+    count         = $sortedActive.Count
     expiredHidden = $expiredHidden
-    items         = $active
+    items         = $sortedActive
   }
   Write-JsonFile $CachePath $payload
   return $payload
@@ -1199,6 +1257,8 @@ try {
               pinned      = [bool]$body.pinned
               adminOnly   = [bool]$body.adminOnly
               source      = "Sargam Cafe"
+              sortTs      = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+              pubDate     = (Get-Date).ToString("dd MMM yyyy, hh:mm tt")
             }
             $items.Insert(0, $newItem)
             Write-JsonFile $CustomPath $items

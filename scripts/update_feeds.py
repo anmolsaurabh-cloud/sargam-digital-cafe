@@ -187,7 +187,42 @@ def stable_hash(s: str) -> str:
     return str(abs(zlib.crc32(s.encode("utf-8"))))
 
 
-def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is_new, univ="", summary="", u_hint=""):
+def parse_pub_ts(pub_str: str, rank_idx: int = 0, undated_step_hours: float = 4.0) -> int:
+    now_ms = int(NOW_IST.timestamp() * 1000)
+    s = re.sub(r"\s+", " ", (pub_str or "").replace("Post Date / Update", "").replace("::", "").replace("|", " ")).strip()
+    if s and not re.match(r"^(?:Active\s*Portal|Portal|Recent)$", s, re.I):
+        # ISO timestamp e.g. 2026-12-03T11:03:00
+        m_iso = re.match(r"^(20\d{2}-\d{2}-\d{2})(?:T(\d{2}:\d{2}(?::\d{2})?))?", s)
+        if m_iso:
+            try:
+                if m_iso.group(2):
+                    t_part = m_iso.group(2) if len(m_iso.group(2)) == 8 else m_iso.group(2) + ":00"
+                    dt = datetime.datetime.fromisoformat(f"{m_iso.group(1)}T{t_part}").replace(tzinfo=IST)
+                else:
+                    dt = datetime.datetime.strptime(m_iso.group(1), "%Y-%m-%d").replace(hour=12, tzinfo=IST)
+                return min(now_ms, int(dt.timestamp() * 1000) - rank_idx * 60000)
+            except Exception:
+                pass
+        # Common Indian / RSS date-times
+        s_clean = re.sub(r"^[A-Za-z]{3},\s*", "", s)
+        for fmt in (
+            "%d %B %Y %I:%M %p", "%d %b %Y %I:%M %p",
+            "%d %B %Y, %I:%M %p", "%d %b %Y, %I:%M %p",
+            "%d %b %Y %H:%M", "%d %b %Y", "%d %B %Y",
+            "%d-%b-%y", "%d-%b-%Y", "%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d",
+        ):
+            try:
+                dt = datetime.datetime.strptime(s_clean, fmt)
+                if "%I" not in fmt and "%H" not in fmt:
+                    dt = dt.replace(hour=12)
+                dt = dt.replace(tzinfo=IST)
+                return min(now_ms, int(dt.timestamp() * 1000) - rank_idx * 60000)
+            except Exception:
+                pass
+    return now_ms - int(rank_idx * undated_step_hours * 3600 * 1000)
+
+
+def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is_new, univ="", summary="", u_hint="", rank_idx: int = 0, undated_step_hours: float = 4.0):
     strict_mode = cat in ("admit_cards", "results", "universities")
     dt = parse_last_date(f"{title} {last_date_str}", strict_mode)
     days_left = None
@@ -203,6 +238,9 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
         elif days_left <= 5:
             closing_soon = True
 
+    sort_ts = parse_pub_ts(pub_date, rank_idx, undated_step_hours)
+    now_ms = int(NOW_IST.timestamp() * 1000)
+    computed_new = bool(is_new) and ((now_ms - sort_ts) <= 3 * 86400 * 1000)
     um = extract_univ_meta(title, u_hint) if cat == "universities" else None
     return {
         "id": item_id,
@@ -217,7 +255,8 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
         "closingSoon": closing_soon,
         "isExpired": is_expired,
         "pubDate": pub_date,
-        "isNew": bool(is_new),
+        "sortTs": sort_ts,
+        "isNew": computed_new,
         "uPurpose": um["purpose"] if um else "",
         "uCourse": um["course"] if um else "",
         "uSem": um["sem"] if um else "",
@@ -245,7 +284,8 @@ def parse_sarkari_page(url: str, default_cat: str, limit: int = 45) -> list[dict
         seen.add(link)
         extra = clean_text(extra_raw)
         cat = classify_title(raw_title, default_cat)
-        items.append(make_feed_item("sr-" + stable_hash(link), raw_title, cat, link, "SarkariResult", extra, TODAY.strftime("%d %b %Y"), len(items) < 6))
+        idx = len(items)
+        items.append(make_feed_item("sr-" + stable_hash(link), raw_title, cat, link, "SarkariResult", extra, "" if idx >= 6 else TODAY.strftime("%d %b %Y"), idx < 6, rank_idx=idx, undated_step_hours=4.0))
         if len(items) >= limit:
             break
     return items
@@ -273,7 +313,8 @@ def parse_fastjobsearchers(limit: int = 34) -> list[dict]:
                 continue
             seen.add(link)
             cat = classify_title(raw_title, "forms")
-            items.append(make_feed_item("fjs-" + stable_hash(link), raw_title, cat, link, tag, clean_text(extra_raw), TODAY.strftime("%d %b %Y"), len(items) < 8))
+            idx = len(items)
+            items.append(make_feed_item("fjs-" + stable_hash(link), raw_title, cat, link, tag, clean_text(extra_raw), "" if idx >= 6 else TODAY.strftime("%d %b %Y"), idx < 6, rank_idx=idx, undated_step_hours=4.0))
             if len(items) >= limit:
                 return items
     return items
@@ -295,11 +336,15 @@ def parse_biharhelp(limit: int = 16) -> list[dict]:
             if len(desc) > 190:
                 desc = desc[:187] + "..."
             pub = ""
+            raw_iso = p.get("date") or ""
             try:
-                pub = datetime.datetime.fromisoformat(p["date"][:19]).strftime("%d %b %Y")
+                pub = datetime.datetime.fromisoformat(raw_iso[:19]).strftime("%d %b %Y, %I:%M %p")
             except Exception:
                 pass
-            items.append(make_feed_item(f"bh-{p.get('id')}", title, classify_title(title, "forms"), link, "BiharHelp", "", pub, len(items) < 6, "", desc))
+            it_obj = make_feed_item(f"bh-{p.get('id')}", title, classify_title(title, "forms"), link, "BiharHelp", "", pub, len(items) < 6, "", desc)
+            if raw_iso:
+                it_obj["sortTs"] = parse_pub_ts(raw_iso)
+            items.append(it_obj)
     except Exception:
         pass
     return items
@@ -319,8 +364,20 @@ def parse_freejobalert(limit: int = 20) -> list[dict]:
                 continue
             desc = clean_text(it.findtext("description", ""))
             ld_m = re.search(r"(Last\s*Date\s*:?\s*[0-9]{1,2}[/\-\s][0-9A-Za-z]{2,9}[/\-\s]20[0-9]{2})", desc, re.I)
-            pub = clean_text(it.findtext("pubDate", ""))[:16]
-            items.append(make_feed_item("fja-" + stable_hash(link), title, classify_title(title, "forms"), link, "FreeJobAlert", ld_m.group(1) if ld_m else "", pub, idx < 5, "", desc))
+            raw_pub = clean_text(it.findtext("pubDate", ""))
+            pub = raw_pub[:16]
+            ts_fja = 0
+            try:
+                dt_fja = datetime.datetime.strptime(re.sub(r"\s+\+\d{4}$", "", raw_pub.replace(" GMT", "")), "%a, %d %b %Y %H:%M:%S")
+                dt_ist = (dt_fja + datetime.timedelta(hours=5, minutes=30)).replace(tzinfo=IST)
+                pub = dt_ist.strftime("%d %b %Y, %I:%M %p")
+                ts_fja = int(dt_ist.timestamp() * 1000)
+            except Exception:
+                pass
+            obj = make_feed_item("fja-" + stable_hash(link), title, classify_title(title, "forms"), link, "FreeJobAlert", ld_m.group(1) if ld_m else "", pub, idx < 5, "", desc)
+            if ts_fja:
+                obj["sortTs"] = ts_fja
+            items.append(obj)
             if len(items) >= limit:
                 break
     except Exception:
@@ -340,8 +397,16 @@ def parse_indgovtjobs(limit: int = 12) -> list[dict]:
             alt = next((lk["href"] for lk in entry.get("link", []) if lk.get("rel") == "alternate"), "")
             if not title or not alt:
                 continue
-            pub = (entry.get("published", {}).get("$t") or "")[:10]
-            items.append(make_feed_item("igj-" + stable_hash(alt), title, classify_title(title, "forms"), alt, "IndGovtJobs", "", pub, len(items) < 3))
+            raw_pub = entry.get("published", {}).get("$t") or ""
+            pub = raw_pub[:10]
+            try:
+                pub = datetime.datetime.fromisoformat(raw_pub[:19]).strftime("%d %b %Y, %I:%M %p")
+            except Exception:
+                pass
+            obj = make_feed_item("igj-" + stable_hash(alt), title, classify_title(title, "forms"), alt, "IndGovtJobs", "", pub, len(items) < 3)
+            if raw_pub:
+                obj["sortTs"] = parse_pub_ts(raw_pub)
+            items.append(obj)
     except Exception:
         pass
     return items
@@ -705,9 +770,18 @@ def main():
 
     (PUB_DATA_DIR / "details_cache.json").write_text(json.dumps(details_map, ensure_ascii=False), encoding="utf-8")
 
-    # Attach compact qualification summary directly to feed items for home card display
+    # Attach compact qualification summary & exact Post Date from details_cache, then sort Latest-First!
     for it in active:
         det = details_map.get(it["url"])
+        if det and det.get("dates"):
+            for d_ln in det["dates"]:
+                if re.search(r"Post\s*Date|Update", d_ln, re.I):
+                    ts_det = parse_pub_ts(d_ln)
+                    if ts_det > 0:
+                        it["sortTs"] = ts_det
+                        it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
+                        it["isNew"] = (int(NOW_IST.timestamp() * 1000) - ts_det) <= 3 * 86400 * 1000
+                    break
         qual = ""
         if det and det.get("eligibility"):
             qual = det["eligibility"][0]
@@ -722,6 +796,8 @@ def main():
             qual = re.sub(r"^[^:]{2,35}:\s*", "", qual).strip()
             it["qualification"] = (qual[:68] + "...") if len(qual) > 70 else qual
 
+    active.sort(key=lambda x: x.get("sortTs", 0), reverse=True)
+    feeds_payload["schemaVer"] = 6
     feeds_payload["items"] = active
     (PUB_DATA_DIR / "feeds.json").write_text(json.dumps(feeds_payload, ensure_ascii=False), encoding="utf-8")
 

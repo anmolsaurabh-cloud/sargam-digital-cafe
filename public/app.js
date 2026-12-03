@@ -133,15 +133,41 @@ function isItemHiddenForVisitor(it, hidden) {
   return false;
 }
 
+function getItemSortTs(it) {
+  if (typeof it.sortTs === 'number' && it.sortTs > 0) return it.sortTs;
+  if (it.createdAt) {
+    const t = Date.parse(it.createdAt);
+    if (!Number.isNaN(t)) return t;
+  }
+  const pd = String(it.pubDate || '').trim();
+  if (pd && !/^(Active\s*Portal|Portal|Recent)$/i.test(pd)) {
+    const cleaned = pd.replace(/^(\d{2})-(\d{2})-(20\d{2})$/, '$3-$2-$1').replace(/(\d{2})-([A-Za-z]{3})-(\d{2})$/, '$1 $2 20$3');
+    const t = Date.parse(cleaned);
+    if (!Number.isNaN(t)) return t;
+  }
+  return 0;
+}
+
 function getAllItems() {
   const hidden = getHiddenSet();
   const customAll = state.custom.map(x => ({ ...x, isCustom: true }));
   const liveAll = state.feeds.map(x => ({ ...x, isCustom: false }));
   const custom = state.isAdmin ? customAll : customAll.filter(x => !isItemHiddenForVisitor(x, hidden));
   const live = state.isAdmin ? liveAll : liveAll.filter(x => !isItemHiddenForVisitor(x, hidden));
-  const pinnedCustom = custom.filter(x => x.pinned);
-  const otherCustom = custom.filter(x => !x.pinned);
-  return [...pinnedCustom, ...live, ...otherCustom];
+
+  const datedCustom = custom.filter(x => getItemSortTs(x) > 0);
+  const staticCustom = custom.filter(x => getItemSortTs(x) === 0);
+  const pinnedStatic = staticCustom.filter(x => x.pinned);
+  const otherStatic = staticCustom.filter(x => !x.pinned);
+
+  const livePlusDated = [...datedCustom, ...live].sort((a, b) => getItemSortTs(b) - getItemSortTs(a));
+
+  const staticTopTabs = new Set(['pinned', 'jaruri_services', 'resume_tools', 'bg_remover', 'offline_forms']);
+  if (staticTopTabs.has(state.category)) {
+    return [...pinnedStatic, ...livePlusDated, ...otherStatic];
+  }
+  // Strict Latest-First priority: newest live/dated posts at very top, oldest -> static portals at bottom
+  return [...livePlusDated, ...pinnedStatic, ...otherStatic];
 }
 
 function animateStatNum(id, target) {
@@ -508,6 +534,13 @@ function renderCards() {
 
   if (state.category === 'closing_soon') {
     renderedList.sort((a, b) => (a.daysLeft ?? 99) - (b.daysLeft ?? 99));
+  } else if (!['pinned', 'jaruri_services', 'resume_tools', 'bg_remover', 'offline_forms'].includes(state.category)) {
+    renderedList.sort((a, b) => {
+      const tb = getItemSortTs(b);
+      const ta = getItemSortTs(a);
+      if (tb !== ta) return tb - ta;
+      return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+    });
   }
 
   const grid = document.getElementById('cardsGrid');
@@ -544,7 +577,7 @@ function renderCards() {
 
       <div class="card-footer">
         <div>
-          ${it.lastDate ? `<span class="last-date">Last Date: ${esc(it.lastDate)}</span>` : `<span>${esc(it.badge || it.pubDate || 'Click for details')}</span>`}
+          ${it.lastDate ? `<span class="last-date">Last Date: ${esc(it.lastDate)}</span>${it.pubDate ? ` <span style="opacity:.75;font-size:11px">• ${esc(it.pubDate)}</span>` : ''}` : `<span>${esc(it.badge || (it.pubDate ? `🕒 ${it.pubDate}` : 'Click for details'))}</span>`}
         </div>
         <div class="card-btns">
           ${it.isCustom && state.isAdmin ? `
