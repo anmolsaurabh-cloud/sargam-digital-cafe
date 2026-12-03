@@ -102,9 +102,40 @@ function applyConfig(cfg) {
   }
 }
 
+const SECTION_TOGGLES = [
+  { id: 'closing_soon', label: '⏰ Closing in 5 Days' },
+  { id: 'jaruri_services', label: '⚡ Jaruri Services' },
+  { id: 'universities', label: '🏫 Bihar Universities' },
+  { id: 'forms', label: '📋 Forms & Jobs' },
+  { id: 'admission', label: '🎓 Admission' },
+  { id: 'admit_cards', label: '🎫 Admit Cards' },
+  { id: 'scholarships', label: '🎓 Scholarships' },
+  { id: 'offline_forms', label: '📝 Offline Forms' },
+  { id: 'schemes', label: '🏛️ Govt Schemes' },
+  { id: 'results', label: '📊 Results' },
+  { id: 'resume_tools', label: '📄 Resume, Biodata & AI Photo' },
+  { id: 'bg_remover', label: '✂️ HD BG Remover' },
+  { id: 'pinned', label: '★ Pinned Tab' },
+  { id: 'doc_scanner', label: '📑 Doc & ID Scanner' }
+];
+
+function getHiddenSet() {
+  return new Set(Array.isArray(state.config.hiddenSections) ? state.config.hiddenSections : []);
+}
+
+function isItemHiddenForVisitor(it, hidden) {
+  if (it.adminOnly) return true;
+  if (hidden.has(it.category)) return true;
+  if (hidden.has('doc_scanner') && it.url === './doc-scanner.html') return true;
+  return false;
+}
+
 function getAllItems() {
-  const custom = state.custom.map(x => ({ ...x, isCustom: true }));
-  const live = state.feeds.map(x => ({ ...x, isCustom: false }));
+  const hidden = getHiddenSet();
+  const customAll = state.custom.map(x => ({ ...x, isCustom: true }));
+  const liveAll = state.feeds.map(x => ({ ...x, isCustom: false }));
+  const custom = state.isAdmin ? customAll : customAll.filter(x => !isItemHiddenForVisitor(x, hidden));
+  const live = state.isAdmin ? liveAll : liveAll.filter(x => !isItemHiddenForVisitor(x, hidden));
   const pinnedCustom = custom.filter(x => x.pinned);
   const otherCustom = custom.filter(x => !x.pinned);
   return [...pinnedCustom, ...live, ...otherCustom];
@@ -128,8 +159,10 @@ function updateCounts(all) {
 }
 
 function renderTicker() {
-  const urgent = state.feeds.filter(x => x.closingSoon).slice(0, 5);
-  const recent = state.feeds.slice(0, 10);
+  const hidden = getHiddenSet();
+  const visibleFeeds = state.isAdmin ? state.feeds : state.feeds.filter(x => !isItemHiddenForVisitor(x, hidden));
+  const urgent = visibleFeeds.filter(x => x.closingSoon).slice(0, 5);
+  const recent = visibleFeeds.slice(0, 10);
   const top = [...urgent, ...recent].slice(0, 14);
   const note = state.config.tickerNote ? `<span>📢 ${esc(state.config.tickerNote)}</span>` : '';
   const links = top.map(it => `<a href="${esc(it.url)}" target="_blank" rel="noopener">${it.closingSoon ? '⏰' : '•'} ${esc(it.title)}</a>`).join(' ');
@@ -137,12 +170,15 @@ function renderTicker() {
 }
 
 function renderNotifications() {
+  const hidden = getHiddenSet();
   const badge = document.getElementById('notifCount');
   const list = document.getElementById('notifList');
-  const items = state.unreadItems.length ? state.unreadItems : state.feeds.slice(0, 12);
+  const rawUnread = state.isAdmin ? state.unreadItems : state.unreadItems.filter(x => !isItemHiddenForVisitor(x, hidden));
+  const rawFeeds = state.isAdmin ? state.feeds : state.feeds.filter(x => !isItemHiddenForVisitor(x, hidden));
+  const items = rawUnread.length ? rawUnread : rawFeeds.slice(0, 12);
 
-  if (state.unreadItems.length > 0) {
-    badge.textContent = state.unreadItems.length;
+  if (rawUnread.length > 0) {
+    badge.textContent = rawUnread.length;
     badge.classList.remove('hidden');
   } else {
     badge.classList.add('hidden');
@@ -413,6 +449,7 @@ function renderCards() {
         </div>
         <div class="card-btns">
           ${it.isCustom && state.isAdmin ? `
+            <button class="mini-btn ${it.adminOnly ? 'admin-only-on' : ''}" data-admonly="${esc(it.id)}" title="${it.adminOnly ? 'Sirf Admin me hai (Click to show Normal users)' : 'Normal + Admin dono me hai (Click for Admin Only)'}">${it.adminOnly ? '🔒' : '👁️'}</button>
             <button class="mini-btn ${it.pinned ? 'pinned' : ''}" data-pin="${esc(it.id)}" title="Pin / Unpin">★</button>
             <button class="mini-btn del" data-del="${esc(it.id)}" title="Delete">🗑</button>
           ` : ''}
@@ -567,12 +604,32 @@ function triggerDesktopAlerts(newOnes) {
 
 function syncAdminUI() {
   const isAdm = Boolean(state.isAdmin);
+  const hidden = getHiddenSet();
   document.getElementById('btnAddItem').classList.toggle('hidden', !isAdm);
   document.getElementById('btnCafeSettings').classList.toggle('hidden', !isAdm);
   document.getElementById('btnAdminLogout').classList.toggle('hidden', !isAdm);
   document.getElementById('logoEditPill').classList.toggle('hidden', !isAdm);
   document.getElementById('logoTrigger').classList.toggle('is-admin', isAdm);
   document.getElementById('logoTrigger').title = isAdm ? 'Click to upload Cafe Logo' : (state.config.cafeName || 'Sargam Digital Cafe');
+
+  const docBtn = document.getElementById('docScannerLink');
+  if (docBtn) {
+    docBtn.classList.toggle('hidden', !isAdm && hidden.has('doc_scanner'));
+    docBtn.classList.toggle('tab-admin-hidden', isAdm && hidden.has('doc_scanner'));
+  }
+
+  document.querySelectorAll('.tab[data-cat]').forEach(btn => {
+    const cat = btn.dataset.cat;
+    if (cat === 'all') return;
+    const isHidden = hidden.has(cat);
+    btn.classList.toggle('hidden', !isAdm && isHidden);
+    btn.classList.toggle('tab-admin-hidden', isAdm && isHidden);
+  });
+
+  if (!isAdm && state.category !== 'all' && hidden.has(state.category)) {
+    state.category = 'all';
+    document.querySelectorAll('.tab[data-cat]').forEach(b => b.classList.toggle('active', b.dataset.cat === 'all'));
+  }
 
   const authBtn = document.getElementById('btnAdminAuth');
   if (isAdm) {
@@ -584,6 +641,14 @@ function syncAdminUI() {
     authBtn.classList.remove('btn-admin-on');
     authBtn.title = 'Admin Login';
   }
+}
+
+async function refreshCustomItems() {
+  if (!state.hasApi) return;
+  try {
+    const cust = await fetchJson('./api/custom');
+    state.custom = cust.items || [];
+  } catch {}
 }
 
 async function loadFeeds(force = false) {
@@ -774,7 +839,10 @@ document.getElementById('btnAdminLogout').addEventListener('click', async () => 
   } catch {}
   state.isAdmin = false;
   state.adminUser = '';
+  await refreshCustomItems();
   syncAdminUI();
+  renderTicker();
+  renderNotifications();
   renderCards();
   closeModal('modalSettings');
   closeModal('modalAddItem');
@@ -798,7 +866,10 @@ document.getElementById('formAdminLogin').addEventListener('submit', async e => 
       state.isAdmin = true;
       state.authInitialized = true;
       state.adminUser = res.userId || userId;
+      await refreshCustomItems();
       syncAdminUI();
+      renderTicker();
+      renderNotifications();
       renderCards();
       closeModal('modalAdminLogin');
       showToast(`🔓 Welcome ${state.adminUser}! Admin controls unlock ho gaye.`);
@@ -809,6 +880,22 @@ document.getElementById('formAdminLogin').addEventListener('submit', async e => 
   }
 });
 
+function renderSectionToggleGrid() {
+  const hidden = getHiddenSet();
+  const grid = document.getElementById('secToggleGrid');
+  if (!grid) return;
+  grid.innerHTML = SECTION_TOGGLES.map(s => `
+    <label class="sec-toggle-item">
+      <input type="checkbox" data-sec-toggle="${esc(s.id)}" ${hidden.has(s.id) ? '' : 'checked'} />
+      <span>${esc(s.label)}</span>
+    </label>
+  `).join('');
+}
+
+document.getElementById('btnAllSectionsOn').addEventListener('click', () => {
+  document.querySelectorAll('#secToggleGrid input[data-sec-toggle]').forEach(cb => { cb.checked = true; });
+});
+
 function openCafeSettings() {
   if (!state.isAdmin) return openAdminModal();
   document.getElementById('inputCafeName').value = state.config.cafeName || 'Sargam Digital Cafe';
@@ -816,6 +903,7 @@ function openCafeSettings() {
   document.getElementById('inputPhone').value = state.config.phone || '';
   document.getElementById('inputAddress').value = state.config.address || '';
   document.getElementById('inputTickerNote').value = state.config.tickerNote || '';
+  renderSectionToggleGrid();
   document.getElementById('newAdminUserId').value = state.adminUser || '';
   document.getElementById('curAdminPass').value = '';
   document.getElementById('newAdminPass').value = '';
@@ -857,12 +945,17 @@ document.getElementById('logoFileInput').addEventListener('change', e => {
 
 document.getElementById('btnSaveSettings').addEventListener('click', async () => {
   if (!state.isAdmin) return openAdminModal();
+  const hiddenSections = [];
+  document.querySelectorAll('#secToggleGrid input[data-sec-toggle]').forEach(cb => {
+    if (!cb.checked) hiddenSections.push(cb.dataset.secToggle);
+  });
   const nextCfg = {
     cafeName: document.getElementById('inputCafeName').value,
     tagline: document.getElementById('inputTagline').value,
     phone: document.getElementById('inputPhone').value,
     address: document.getElementById('inputAddress').value,
-    tickerNote: document.getElementById('inputTickerNote').value
+    tickerNote: document.getElementById('inputTickerNote').value,
+    hiddenSections
   };
   try {
     const res = await fetchJson('./api/config', {
@@ -872,9 +965,12 @@ document.getElementById('btnSaveSettings').addEventListener('click', async () =>
     });
     if (res.ok) {
       applyConfig(res.config);
+      syncAdminUI();
       renderTicker();
+      renderNotifications();
+      renderCards();
       closeModal('modalSettings');
-      showToast('Settings saved globally!');
+      showToast('Settings & Section Visibility saved globally!');
     }
   } catch (err) {
     showToast(err.message || 'Settings save failed!');
@@ -920,7 +1016,8 @@ document.getElementById('btnSaveItem').addEventListener('click', async () => {
     fee: document.getElementById('itemFee').value,
     eligibility: document.getElementById('itemEligibility').value,
     docs: document.getElementById('itemDocs').value,
-    pinned: document.getElementById('itemPinned').checked
+    pinned: document.getElementById('itemPinned').checked,
+    adminOnly: document.getElementById('itemAdminOnly').checked
   };
   if (!payload.title || !payload.url) return showToast('Title aur URL dono daalein.');
   try {
@@ -932,6 +1029,7 @@ document.getElementById('btnSaveItem').addEventListener('click', async () => {
     if (res.ok) {
       state.custom = res.items;
       ['itemTitle','itemUrl','itemBadge','itemSummary','itemFee','itemEligibility','itemDocs'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('itemAdminOnly').checked = false;
       closeModal('modalAddItem');
       renderCards();
       showToast('Link saved globally!');
@@ -1017,8 +1115,28 @@ document.getElementById('cardsGrid').addEventListener('click', async e => {
     }
     return;
   }
+  const admOnlyBtn = e.target.closest('[data-admonly]');
   const pinBtn = e.target.closest('[data-pin]');
   const delBtn = e.target.closest('[data-del]');
+  if (admOnlyBtn) {
+    e.stopPropagation();
+    if (!state.isAdmin) return openAdminModal();
+    const id = admOnlyBtn.dataset.admonly;
+    try {
+      const res = await fetchJson('./api/custom', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'toggleAdminOnly', id })
+      });
+      if (res.ok) {
+        state.custom = res.items;
+        renderCards();
+        const toggled = res.items.find(x => x.id === id);
+        showToast(toggled && toggled.adminOnly ? '🔒 Link sirf Admin Panel me rakha gaya!' : '👁️ Link ab Normal users ko bhi dikhega!');
+      }
+    } catch (err) { showToast(err.message || 'Update failed!'); }
+    return;
+  }
   if (pinBtn) {
     e.stopPropagation();
     if (!state.isAdmin) return openAdminModal();

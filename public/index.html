@@ -49,7 +49,7 @@
         </div>
       </div>
 
-      <a class="btn btn-outline" href="./doc-scanner.html" target="_blank" rel="noopener">📑 Doc &amp; ID Scanner</a>
+      <a class="btn btn-outline" id="docScannerLink" href="./doc-scanner.html" target="_blank" rel="noopener">📑 Doc &amp; ID Scanner</a>
       <button class="btn btn-outline hidden" id="btnAddItem">+ Add Link</button>
       <button class="btn btn-primary hidden" id="btnCafeSettings">⚙️ Admin Panel</button>
       <button class="btn btn-outline" id="btnAdminAuth" title="Admin Login">🔒 Admin</button>
@@ -240,6 +240,16 @@
           <input type="text" id="inputTickerNote" />
         </div>
         <div class="admin-cred-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <h4>👁️ Normal Panel Sections (Uncheck = Sirf Admin Panel me dikhega)</h4>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="mini-btn" id="btnAllSectionsOn">Show All</button>
+            </div>
+          </div>
+          <div class="sec-toggle-grid" id="secToggleGrid"></div>
+          <p class="hint">Jo section uncheck kareinge wo Normal users ko nahi dikhega, sirf Admin login par dikhega.</p>
+        </div>
+        <div class="admin-cred-box">
           <h4>🔐 Change Admin User ID &amp; Password</h4>
           <div class="form-group">
             <label for="curAdminPass">Current Password</label>
@@ -359,6 +369,10 @@
         <label class="checkbox-row">
           <input type="checkbox" id="itemPinned" checked />
           <span>Pin to top (★ Pinned)</span>
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="itemAdminOnly" />
+          <span>🔒 Sirf Admin Panel me dikhayein (Normal users se chhupayein)</span>
         </label>
       </div>
       <div class="modal-footer">

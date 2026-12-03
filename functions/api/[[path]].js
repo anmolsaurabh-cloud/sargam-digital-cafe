@@ -293,11 +293,17 @@ export async function onRequest(context) {
     }
 
     if (path === '/api/custom' && method === 'GET') {
+      const sess = await verifySession(request, env, adminRec);
       let items = null;
       if (hasKv) items = await env.SDC_DATA.get('custom_items', 'json');
       if (!Array.isArray(items)) {
         const raw = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
         items = Array.isArray(raw) ? raw : (raw.items || []);
+      }
+      if (!sess) {
+        const cfg = (hasKv ? await env.SDC_DATA.get('config', 'json') : null) || await readStaticJson(env, url.origin, '/data/config.json', {});
+        const hs = new Set(Array.isArray(cfg.hiddenSections) ? cfg.hiddenSections : []);
+        items = items.filter(it => !it.adminOnly && !hs.has(it.category) && !(hs.has('doc_scanner') && it.url === './doc-scanner.html'));
       }
       return json({ items });
     }
@@ -317,6 +323,9 @@ export async function onRequest(context) {
         phone: body.phone !== undefined ? String(body.phone).trim() : (base.phone || ''),
         address: body.address !== undefined ? String(body.address).trim() : (base.address || ''),
         tickerNote: body.tickerNote !== undefined ? String(body.tickerNote).trim() : (base.tickerNote || ''),
+        hiddenSections: Array.isArray(body.hiddenSections)
+          ? body.hiddenSections.map(s => String(s).trim()).filter(Boolean)
+          : (Array.isArray(base.hiddenSections) ? base.hiddenSections : []),
       };
       await env.SDC_DATA.put('config', JSON.stringify(cfg));
       const logoMeta = await env.SDC_DATA.get('logo_meta', 'json');
@@ -362,6 +371,11 @@ export async function onRequest(context) {
         await env.SDC_DATA.put('custom_items', JSON.stringify(items));
         return json({ ok: true, items });
       }
+      if (body.action === 'toggleAdminOnly' && body.id) {
+        items = items.map(it => (it.id === body.id ? { ...it, adminOnly: !it.adminOnly } : it));
+        await env.SDC_DATA.put('custom_items', JSON.stringify(items));
+        return json({ ok: true, items });
+      }
 
       const title = String(body.title || '').trim();
       let itemUrl = String(body.url || '').trim();
@@ -383,6 +397,7 @@ export async function onRequest(context) {
         seats: body.seats ? String(body.seats).trim() : '',
         docs: body.docs ? String(body.docs).trim() : '',
         pinned: Boolean(body.pinned),
+        adminOnly: Boolean(body.adminOnly),
         source: 'Sargam Cafe',
       };
       items = [newItem, ...items];

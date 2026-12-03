@@ -993,12 +993,16 @@ try {
         $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
         if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
         $body = (Read-Body $req) | ConvertFrom-Json
-        $cfg = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe"; tagline = ""; phone = ""; address = ""; tickerNote = ""; logoFile = "" }
-        if ($null -ne $body.cafeName)   { $cfg.cafeName = "$($body.cafeName)".Trim() }
-        if ($null -ne $body.tagline)    { $cfg.tagline = "$($body.tagline)".Trim() }
-        if ($null -ne $body.phone)      { $cfg.phone = "$($body.phone)".Trim() }
-        if ($null -ne $body.address)    { $cfg | Add-Member -NotePropertyName address -NotePropertyValue "$($body.address)".Trim() -Force }
-        if ($null -ne $body.tickerNote) { $cfg.tickerNote = "$($body.tickerNote)".Trim() }
+        $cfg = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe"; tagline = ""; phone = ""; address = ""; tickerNote = ""; logoFile = ""; hiddenSections = @() }
+        if ($null -ne $body.cafeName)       { $cfg.cafeName = "$($body.cafeName)".Trim() }
+        if ($null -ne $body.tagline)        { $cfg.tagline = "$($body.tagline)".Trim() }
+        if ($null -ne $body.phone)          { $cfg.phone = "$($body.phone)".Trim() }
+        if ($null -ne $body.address)        { $cfg | Add-Member -NotePropertyName address -NotePropertyValue "$($body.address)".Trim() -Force }
+        if ($null -ne $body.tickerNote)     { $cfg.tickerNote = "$($body.tickerNote)".Trim() }
+        if ($null -ne $body.hiddenSections) {
+          $hs = @($body.hiddenSections | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+          $cfg | Add-Member -NotePropertyName hiddenSections -NotePropertyValue $hs -Force
+        }
         Write-JsonFile $ConfigPath $cfg
         Send-Json $ctx @{ ok = $true; config = $cfg }
         }
@@ -1030,7 +1034,16 @@ try {
         }
       }
       elseif ($path -eq "/api/custom" -and $method -eq "GET") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
         $items = @(Read-JsonFile $CustomPath @())
+        if (-not $sess) {
+          $cfg = Read-JsonFile $ConfigPath @{}
+          $hs = @()
+          if ($cfg -and $cfg.hiddenSections) { $hs = @($cfg.hiddenSections) }
+          $items = @($items | Where-Object {
+            (-not [bool]$_.adminOnly) -and ($hs -notcontains $_.category) -and (-not ($hs -contains 'doc_scanner' -and $_.url -eq './doc-scanner.html'))
+          })
+        }
         Send-Json $ctx @{ items = $items }
       }
       elseif ($path -eq "/api/custom" -and $method -eq "POST") {
@@ -1043,6 +1056,15 @@ try {
         if ($body.action -eq "togglePin" -and $body.id) {
           foreach ($it in $items) {
             if ($it.id -eq $body.id) { $it.pinned = -not [bool]$it.pinned }
+          }
+          Write-JsonFile $CustomPath $items
+          Send-Json $ctx @{ ok = $true; items = $items }
+        } elseif ($body.action -eq "toggleAdminOnly" -and $body.id) {
+          foreach ($it in $items) {
+            if ($it.id -eq $body.id) {
+              $nextVal = -not [bool]$it.adminOnly
+              $it | Add-Member -NotePropertyName adminOnly -NotePropertyValue $nextVal -Force
+            }
           }
           Write-JsonFile $CustomPath $items
           Send-Json $ctx @{ ok = $true; items = $items }
@@ -1070,6 +1092,7 @@ try {
               seats       = if ($body.seats) { "$($body.seats)".Trim() } else { "" }
               docs        = if ($body.docs) { "$($body.docs)".Trim() } else { "" }
               pinned      = [bool]$body.pinned
+              adminOnly   = [bool]$body.adminOnly
               source      = "Sargam Cafe"
             }
             $items.Insert(0, $newItem)
