@@ -1,0 +1,413 @@
+const COOKIE_NAME = 'sdc_admin';
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...extraHeaders,
+    },
+  });
+}
+
+function timingSafeEqual(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  return diff === 0;
+}
+
+function toHex(buf) {
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function toB64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromB64Url(str) {
+  const pad = '='.repeat((4 - (str.length % 4)) % 4);
+  const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return toHex(buf);
+}
+
+async function hashPassword(password, salt) {
+  let cur = `${salt}:${password}`;
+  for (let i = 0; i < 2000; i++) {
+    cur = await sha256Hex(cur);
+  }
+  return cur;
+}
+
+async function hmacSign(payloadStr, secret) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadStr));
+  return toB64Url(new Uint8Array(sig));
+}
+
+function parseCookies(req) {
+  const hdr = req.headers.get('Cookie') || '';
+  const map = {};
+  for (const part of hdr.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) map[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+  }
+  return map;
+}
+
+async function getAdminRecord(env) {
+  if (env.SDC_DATA) {
+    const kvCreds = await env.SDC_DATA.get('admin_creds', 'json');
+    if (kvCreds && kvCreds.userId && kvCreds.hash && kvCreds.salt) {
+      return { source: 'kv', ...kvCreds };
+    }
+  }
+  if (env.ADMIN_USER && env.ADMIN_PASS) {
+    return { source: 'env', userId: String(env.ADMIN_USER), plainPass: String(env.ADMIN_PASS) };
+  }
+  return null;
+}
+
+async function getSigningSecret(env, adminRec) {
+  if (env.SESSION_SECRET) return String(env.SESSION_SECRET);
+  if (env.SDC_DATA) {
+    let sec = await env.SDC_DATA.get('session_secret');
+    if (sec) return sec;
+    if (adminRec) {
+      const rnd = new Uint8Array(32);
+      crypto.getRandomValues(rnd);
+      sec = toHex(rnd);
+      await env.SDC_DATA.put('session_secret', sec);
+      return sec;
+    }
+  }
+  if (adminRec && adminRec.plainPass) {
+    return sha256Hex(`sdc-cf-sess:${adminRec.userId}:${adminRec.plainPass}`);
+  }
+  return '';
+}
+
+async function verifySession(req, env, adminRec) {
+  if (!adminRec) return null;
+  const secret = await getSigningSecret(env, adminRec);
+  if (!secret) return null;
+  const cookies = parseCookies(req);
+  const raw = cookies[COOKIE_NAME] || '';
+  const dot = raw.indexOf('.');
+  if (dot <= 0) return null;
+  const payloadB64 = raw.slice(0, dot);
+  const sigB64 = raw.slice(dot + 1);
+  try {
+    const expectedSig = await hmacSign(payloadB64, secret);
+    if (!timingSafeEqual(sigB64, expectedSig)) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromB64Url(payloadB64)));
+    if (!payload || !payload.exp || Date.now() > payload.exp) return null;
+    if (!timingSafeEqual(payload.u, adminRec.userId)) return null;
+    return { authenticated: true, userId: adminRec.userId };
+  } catch {
+    return null;
+  }
+}
+
+async function makeSessionCookie(req, env, adminRec, userId, maxAge = 604800) {
+  const secret = await getSigningSecret(env, adminRec);
+  const payloadObj = { u: userId, exp: Date.now() + maxAge * 1000 };
+  const payloadB64 = toB64Url(new TextEncoder().encode(JSON.stringify(payloadObj)));
+  const sigB64 = await hmacSign(payloadB64, secret);
+  const isHttps = new URL(req.url).protocol === 'https:';
+  return `${COOKIE_NAME}=${payloadB64}.${sigB64}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps ? '; Secure' : ''}`;
+}
+
+function clearSessionCookie(req) {
+  const isHttps = new URL(req.url).protocol === 'https:';
+  return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`;
+}
+
+async function checkPassword(adminRec, password) {
+  if (!adminRec) return false;
+  if (adminRec.source === 'kv') {
+    const h = await hashPassword(password, adminRec.salt);
+    return timingSafeEqual(h, adminRec.hash);
+  }
+  return timingSafeEqual(password, adminRec.plainPass);
+}
+
+async function readStaticJson(env, origin, assetPath, fallback) {
+  try {
+    const res = await env.ASSETS.fetch(new URL(assetPath, origin));
+    if (res.ok) return await res.json();
+  } catch {}
+  return fallback;
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const path = url.pathname.toLowerCase();
+  const method = request.method.toUpperCase();
+
+  try {
+    const adminRec = await getAdminRecord(env);
+    const hasKv = Boolean(env.SDC_DATA);
+
+    if (path === '/api/health') {
+      return json({ ok: true, mode: 'cloudflare', version: 5, hasStore: hasKv, time: new Date().toISOString() });
+    }
+
+    if (path === '/api/auth/status' && method === 'GET') {
+      const sess = await verifySession(request, env, adminRec);
+      return json({
+        ok: true,
+        mode: 'cloudflare',
+        hasStore: hasKv,
+        initialized: Boolean(adminRec),
+        authenticated: Boolean(sess),
+        userId: sess ? sess.userId : '',
+      });
+    }
+
+    if (path === '/api/auth/setup' && method === 'POST') {
+      return json({
+        ok: false,
+        error: 'Cloudflare site par Admin ID & Password Cloudflare Pages -> Settings -> Environment variables (ADMIN_USER, ADMIN_PASS) me set hote hain.',
+      }, 403);
+    }
+
+    if (path === '/api/auth/login' && method === 'POST') {
+      if (!adminRec) {
+        return json({
+          ok: false,
+          error: 'Cloudflare Environment Variables (ADMIN_USER / ADMIN_PASS) abhi set nahi kiye gaye hain.',
+        }, 403);
+      }
+      const body = await request.json().catch(() => ({}));
+      const userId = String(body.userId || '').trim();
+      const password = String(body.password || '');
+      const validUser = timingSafeEqual(userId, adminRec.userId);
+      const validPass = await checkPassword(adminRec, password);
+      if (!validUser || !validPass) {
+        return json({ ok: false, error: 'Galat User ID ya Password.' }, 401);
+      }
+      const cookie = await makeSessionCookie(request, env, adminRec, adminRec.userId);
+      return json({ ok: true, authenticated: true, userId: adminRec.userId }, 200, { 'Set-Cookie': cookie });
+    }
+
+    if (path === '/api/auth/logout' && method === 'POST') {
+      return json({ ok: true, authenticated: false }, 200, { 'Set-Cookie': clearSessionCookie(request) });
+    }
+
+    if (path === '/api/auth/change-password' && method === 'POST') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      if (!hasKv) {
+        return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) connected nahi hai — password Cloudflare Environment Variables se badlein.' }, 503);
+      }
+      const body = await request.json().catch(() => ({}));
+      const curPass = String(body.currentPassword || '');
+      const newUserId = String(body.newUserId || adminRec.userId).trim();
+      const newPass = String(body.newPassword || '');
+      if (!(await checkPassword(adminRec, curPass))) {
+        return json({ ok: false, error: 'Purana password galat hai.' }, 401);
+      }
+      if (newUserId.length < 3 || newPass.length < 6) {
+        return json({ ok: false, error: 'User ID kam se kam 3 aur Password 6 characters ka rakhein.' }, 400);
+      }
+      const saltArr = new Uint8Array(16);
+      crypto.getRandomValues(saltArr);
+      const salt = toHex(saltArr);
+      const hash = await hashPassword(newPass, salt);
+      const nextRec = { source: 'kv', userId: newUserId, salt, hash, updatedAt: new Date().toISOString() };
+      await env.SDC_DATA.put('admin_creds', JSON.stringify({ userId: newUserId, salt, hash, updatedAt: nextRec.updatedAt }));
+      const cookie = await makeSessionCookie(request, env, nextRec, newUserId);
+      return json({ ok: true, userId: newUserId }, 200, { 'Set-Cookie': cookie });
+    }
+
+    if (path === '/api/feeds' && method === 'GET') {
+      const feeds = await readStaticJson(env, url.origin, '/data/feeds.json', { items: [], count: 0, expiredHidden: 0 });
+      return json(feeds);
+    }
+
+    if (path === '/api/details' && method === 'GET') {
+      const targetUrl = url.searchParams.get('url') || '';
+      if (!targetUrl) return json({ ok: false, error: 'Missing url' }, 400);
+      const map = await readStaticJson(env, url.origin, '/data/details_cache.json', {});
+      if (map[targetUrl]) return json(map[targetUrl]);
+      return json({
+        ok: true,
+        url: targetUrl,
+        shortInfo: 'Direct official portal link available below.',
+        dates: [],
+        fees: [],
+        ageLimit: [],
+        eligibility: [],
+        vacancyTables: [],
+        documents: [],
+        highlights: [],
+        actions: [{ label: 'Open Official Page', url: targetUrl }],
+        applyUrl: targetUrl,
+      });
+    }
+
+    if (path === '/api/config' && method === 'GET') {
+      let cfg = null;
+      if (hasKv) cfg = await env.SDC_DATA.get('config', 'json');
+      if (!cfg) cfg = await readStaticJson(env, url.origin, '/data/config.json', { cafeName: 'Sargam Digital Cafe', tagline: '', phone: '', address: '', tickerNote: '', logoFile: 'logo.jpg' });
+      const logoMeta = hasKv ? await env.SDC_DATA.get('logo_meta', 'json') : null;
+      if (logoMeta && logoMeta.v) cfg = { ...cfg, logoUrl: `./api/logo?v=${logoMeta.v}` };
+      return json(cfg);
+    }
+
+    if (path === '/api/logo' && method === 'GET') {
+      if (hasKv) {
+        const meta = await env.SDC_DATA.get('logo_meta', 'json');
+        const bytes = await env.SDC_DATA.get('logo_bytes', 'arrayBuffer');
+        if (meta && bytes) {
+          return new Response(bytes, {
+            status: 200,
+            headers: {
+              'Content-Type': meta.contentType || 'image/jpeg',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+      }
+      return env.ASSETS.fetch(new URL('/logo/logo.jpg', url.origin));
+    }
+
+    if (path === '/api/custom' && method === 'GET') {
+      let items = null;
+      if (hasKv) items = await env.SDC_DATA.get('custom_items', 'json');
+      if (!Array.isArray(items)) {
+        const raw = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
+        items = Array.isArray(raw) ? raw : (raw.items || []);
+      }
+      return json({ items });
+    }
+
+    // All write routes below require authenticated Admin session
+    if (path === '/api/config' && method === 'POST') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      if (!hasKv) return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) bind nahi hai — Cloudflare Pages Settings me KV add karein.' }, 503);
+
+      const body = await request.json().catch(() => ({}));
+      const base = (await env.SDC_DATA.get('config', 'json')) || await readStaticJson(env, url.origin, '/data/config.json', {});
+      const cfg = {
+        ...base,
+        cafeName: body.cafeName !== undefined ? String(body.cafeName).trim() : (base.cafeName || 'Sargam Digital Cafe'),
+        tagline: body.tagline !== undefined ? String(body.tagline).trim() : (base.tagline || ''),
+        phone: body.phone !== undefined ? String(body.phone).trim() : (base.phone || ''),
+        address: body.address !== undefined ? String(body.address).trim() : (base.address || ''),
+        tickerNote: body.tickerNote !== undefined ? String(body.tickerNote).trim() : (base.tickerNote || ''),
+      };
+      await env.SDC_DATA.put('config', JSON.stringify(cfg));
+      const logoMeta = await env.SDC_DATA.get('logo_meta', 'json');
+      if (logoMeta && logoMeta.v) cfg.logoUrl = `./api/logo?v=${logoMeta.v}`;
+      return json({ ok: true, config: cfg });
+    }
+
+    if (path === '/api/logo' && method === 'POST') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      if (!hasKv) return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) bind nahi hai — Cloudflare Pages Settings me KV add karein.' }, 503);
+
+      const body = await request.json().catch(() => ({}));
+      const m = String(body.dataUrl || '').match(/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,(.+)$/);
+      if (!m) return json({ ok: false, error: 'Invalid image format. Use PNG, JPG, WEBP, or SVG.' }, 400);
+
+      const mime = `image/${m[1] === 'jpg' ? 'jpeg' : m[1]}`;
+      const bin = atob(m[2]);
+      if (bin.length > 4 * 1024 * 1024) return json({ ok: false, error: 'Logo size 4 MB se kam rakhein.' }, 400);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+      const v = Date.now();
+      await env.SDC_DATA.put('logo_bytes', bytes.buffer);
+      await env.SDC_DATA.put('logo_meta', JSON.stringify({ contentType: mime, v }));
+      return json({ ok: true, logoUrl: `./api/logo?v=${v}` });
+    }
+
+    if (path === '/api/custom' && method === 'POST') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      if (!hasKv) return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) bind nahi hai — Cloudflare Pages Settings me KV add karein.' }, 503);
+
+      const body = await request.json().catch(() => ({}));
+      let items = await env.SDC_DATA.get('custom_items', 'json');
+      if (!Array.isArray(items)) {
+        const raw = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
+        items = Array.isArray(raw) ? raw : (raw.items || []);
+      }
+
+      if (body.action === 'togglePin' && body.id) {
+        items = items.map(it => (it.id === body.id ? { ...it, pinned: !it.pinned } : it));
+        await env.SDC_DATA.put('custom_items', JSON.stringify(items));
+        return json({ ok: true, items });
+      }
+
+      const title = String(body.title || '').trim();
+      let itemUrl = String(body.url || '').trim();
+      if (!title || !itemUrl) return json({ ok: false, error: 'Title and URL are required.' }, 400);
+      if (!/^(https?:\/\/|\.\/)/i.test(itemUrl)) itemUrl = `https://${itemUrl}`;
+
+      const newItem = {
+        id: `cust-${crypto.randomUUID().slice(0, 8)}`,
+        title,
+        category: body.category ? String(body.category) : 'forms',
+        url: itemUrl,
+        badge: body.badge ? String(body.badge).trim() : 'Cafe Link',
+        lastDate: '',
+        daysLeft: null,
+        closingSoon: false,
+        summary: body.summary ? String(body.summary).trim() : '',
+        fee: body.fee ? String(body.fee).trim() : '',
+        eligibility: body.eligibility ? String(body.eligibility).trim() : '',
+        seats: body.seats ? String(body.seats).trim() : '',
+        docs: body.docs ? String(body.docs).trim() : '',
+        pinned: Boolean(body.pinned),
+        source: 'Sargam Cafe',
+      };
+      items = [newItem, ...items];
+      await env.SDC_DATA.put('custom_items', JSON.stringify(items));
+      return json({ ok: true, item: newItem, items });
+    }
+
+    if (path === '/api/custom' && method === 'DELETE') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      if (!hasKv) return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) bind nahi hai — Cloudflare Pages Settings me KV add karein.' }, 503);
+
+      const delId = url.searchParams.get('id') || '';
+      let items = await env.SDC_DATA.get('custom_items', 'json');
+      if (!Array.isArray(items)) {
+        const raw = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
+        items = Array.isArray(raw) ? raw : (raw.items || []);
+      }
+      items = items.filter(it => it.id !== delId);
+      await env.SDC_DATA.put('custom_items', JSON.stringify(items));
+      return json({ ok: true, items });
+    }
+
+    return json({ ok: false, error: 'Not found' }, 404);
+  } catch (err) {
+    return json({ ok: false, error: err && err.message ? err.message : 'Server error' }, 500);
+  }
+}

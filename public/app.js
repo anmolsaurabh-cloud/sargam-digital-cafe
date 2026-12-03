@@ -1,16 +1,13 @@
-const STATIC_KEYS = {
-  cfg: 'sdc_static_config_v1',
-  logo: 'sdc_static_logo_v1',
-  added: 'sdc_static_added_v1',
-  deleted: 'sdc_static_deleted_v1',
-  pins: 'sdc_static_pins_v1'
-};
-
 const state = {
   isStatic: false,
+  hasApi: false,
+  serverMode: 'static',
+  hasStore: false,
+  isAdmin: false,
+  adminUser: '',
+  authInitialized: true,
   feeds: [],
   custom: [],
-  baseCustom: [],
   config: {},
   category: 'all',
   univFilter: 'all',
@@ -56,10 +53,11 @@ function updateClock() {
   });
 }
 
-async function fetchJson(url, opts) {
-  const res = await fetch(url, opts);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+async function fetchJson(url, opts = {}) {
+  const res = await fetch(url, { credentials: 'same-origin', ...opts });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
 }
 
 function applyTheme(theme) {
@@ -85,9 +83,9 @@ function applyConfig(cfg) {
   const modalImg = document.getElementById('modalLogoImg');
   const modalPh = document.getElementById('modalLogoPlaceholder');
 
-  const logoSrc = cfg.logoDataUrl
-    ? cfg.logoDataUrl
-    : (cfg.logoFile ? `${state.isStatic ? './logo' : '/logo'}/${cfg.logoFile}?t=${Date.now()}` : '');
+  const logoSrc = cfg.logoUrl
+    ? `${cfg.logoUrl}`
+    : (cfg.logoFile ? `${state.serverMode === 'local' ? '/logo' : './logo'}/${cfg.logoFile}?t=${Date.now()}` : '');
 
   if (logoSrc) {
     logoImg.src = logoSrc;
@@ -382,7 +380,7 @@ function renderCards() {
 
   const grid = document.getElementById('cardsGrid');
   if (renderedList.length === 0) {
-    grid.innerHTML = `<div class="empty-state">Is section me abhi koi matching item nahi hai. Search clear karein ya "+ Add Link" se add karein.</div>`;
+    grid.innerHTML = `<div class="empty-state">Is section me abhi koi matching item nahi hai. Search clear karein${state.isAdmin ? ' ya "+ Add Link" se add karein' : ''}.</div>`;
     return;
   }
 
@@ -414,7 +412,7 @@ function renderCards() {
           ${it.lastDate ? `<span class="last-date">Last Date: ${esc(it.lastDate)}</span>` : `<span>${esc(it.badge || it.pubDate || 'Click for details')}</span>`}
         </div>
         <div class="card-btns">
-          ${it.isCustom ? `
+          ${it.isCustom && state.isAdmin ? `
             <button class="mini-btn ${it.pinned ? 'pinned' : ''}" data-pin="${esc(it.id)}" title="Pin / Unpin">★</button>
             <button class="mini-btn del" data-del="${esc(it.id)}" title="Delete">🗑</button>
           ` : ''}
@@ -567,22 +565,34 @@ function triggerDesktopAlerts(newOnes) {
   }
 }
 
-function mergeStaticCustomItems(baseItems) {
-  const added = JSON.parse(localStorage.getItem(STATIC_KEYS.added) || '[]');
-  const deleted = new Set(JSON.parse(localStorage.getItem(STATIC_KEYS.deleted) || '[]'));
-  const pins = JSON.parse(localStorage.getItem(STATIC_KEYS.pins) || '{}');
-  return [...added, ...baseItems]
-    .filter(x => x && !deleted.has(x.id))
-    .map(x => Object.prototype.hasOwnProperty.call(pins, x.id) ? { ...x, pinned: !!pins[x.id] } : x);
+function syncAdminUI() {
+  const isAdm = Boolean(state.isAdmin);
+  document.getElementById('btnAddItem').classList.toggle('hidden', !isAdm);
+  document.getElementById('btnCafeSettings').classList.toggle('hidden', !isAdm);
+  document.getElementById('btnAdminLogout').classList.toggle('hidden', !isAdm);
+  document.getElementById('logoEditPill').classList.toggle('hidden', !isAdm);
+  document.getElementById('logoTrigger').classList.toggle('is-admin', isAdm);
+  document.getElementById('logoTrigger').title = isAdm ? 'Click to upload Cafe Logo' : (state.config.cafeName || 'Sargam Digital Cafe');
+
+  const authBtn = document.getElementById('btnAdminAuth');
+  if (isAdm) {
+    authBtn.textContent = `🔓 ${state.adminUser || 'Admin'}`;
+    authBtn.classList.add('btn-admin-on');
+    authBtn.title = 'Open Admin Panel';
+  } else {
+    authBtn.textContent = '🔒 Admin';
+    authBtn.classList.remove('btn-admin-on');
+    authBtn.title = 'Admin Login';
+  }
 }
 
 async function loadFeeds(force = false) {
   const icon = document.getElementById('refreshIcon');
   icon.classList.add('spinning');
   try {
-    const url = state.isStatic
-      ? `./data/feeds.json${force ? `?t=${Date.now()}` : ''}`
-      : `/api/feeds${force ? '?refresh=1' : ''}`;
+    const url = state.serverMode === 'local'
+      ? `/api/feeds${force ? '?refresh=1' : ''}`
+      : `./data/feeds.json${force ? `?t=${Date.now()}` : ''}`;
     const data = await fetchJson(url);
     const incoming = data.items || [];
 
@@ -597,14 +607,14 @@ async function loadFeeds(force = false) {
 
     state.feeds = incoming;
     state.expiredHidden = data.expiredHidden || 0;
-    document.getElementById('syncChip').textContent = state.isStatic
-      ? `Cloud 24x7 (1h Sync) • ${data.fetchedAt || 'Synced'}`
-      : `Live (1h Sync) • ${data.fetchedAt || 'Synced'}`;
+    document.getElementById('syncChip').textContent = state.serverMode === 'local'
+      ? `Live (1h Sync) • ${data.fetchedAt || 'Synced'}`
+      : `Cloud 24x7 (1h Sync) • ${data.fetchedAt || 'Synced'}`;
     document.getElementById('metaInfo').textContent = `Click any card for full details • ${state.expiredHidden} expired posts auto-hidden • Auto-sync every 1 hour`;
     renderTicker();
     renderNotifications();
     renderCards();
-    if (force) showToast(state.isStatic ? 'Cloud feed reload ho gaya! (GitHub har 1 ghante auto-update karta hai)' : 'Sabhi forms, universities & schemes update ho gayi!');
+    if (force) showToast(state.serverMode === 'local' ? 'Sabhi forms, universities & schemes update ho gayi!' : 'Cloud feed reload ho gaya! (Har 1 ghante auto-update hota hai)');
   } catch {
     document.getElementById('syncChip').textContent = 'Offline Mode';
   } finally {
@@ -614,30 +624,37 @@ async function loadFeeds(force = false) {
 
 async function loadAll() {
   try {
+    const auth = await fetchJson('./api/auth/status');
+    state.hasApi = true;
+    state.serverMode = auth.mode || 'local';
+    state.isStatic = state.serverMode !== 'local';
+    state.hasStore = Boolean(auth.hasStore);
+    state.authInitialized = Boolean(auth.initialized);
+    state.isAdmin = Boolean(auth.authenticated);
+    state.adminUser = auth.userId || '';
+
     const [cfg, cust] = await Promise.all([
       fetchJson('./api/config'),
       fetchJson('./api/custom')
     ]);
-    state.isStatic = false;
     applyConfig(cfg);
     state.custom = cust.items || [];
+    syncAdminUI();
     renderCards();
   } catch {
+    state.hasApi = false;
+    state.serverMode = 'static';
     state.isStatic = true;
+    state.isAdmin = false;
+    state.adminUser = '';
     try {
       const [cfgRes, custRes] = await Promise.all([
         fetchJson('./data/config.json').catch(() => ({})),
         fetchJson('./data/custom_items.json').catch(() => [])
       ]);
-      const baseCfg = cfgRes || {};
-      const localCfg = JSON.parse(localStorage.getItem(STATIC_KEYS.cfg) || '{}');
-      const localLogo = localStorage.getItem(STATIC_KEYS.logo);
-      const mergedCfg = { ...baseCfg, ...localCfg };
-      if (localLogo) mergedCfg.logoDataUrl = localLogo;
-      applyConfig(mergedCfg);
-
-      state.baseCustom = Array.isArray(custRes) ? custRes : (custRes.items || []);
-      state.custom = mergeStaticCustomItems(state.baseCustom);
+      applyConfig(cfgRes || {});
+      state.custom = Array.isArray(custRes) ? custRes : (custRes.items || []);
+      syncAdminUI();
       renderCards();
     } catch (e) { console.error(e); }
   }
@@ -688,7 +705,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     searchInput.focus();
   }
-  if (e.key === 'Escape') ['modalDetails', 'modalAiPhoto', 'modalSettings', 'modalAddItem'].forEach(closeModal);
+  if (e.key === 'Escape') ['modalDetails', 'modalAiPhoto', 'modalSettings', 'modalAddItem', 'modalAdminLogin'].forEach(closeModal);
 });
 
 document.getElementById('btnRefresh').addEventListener('click', () => loadFeeds(true));
@@ -721,48 +738,125 @@ function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
 document.querySelectorAll('.modal-backdrop').forEach(bd => bd.addEventListener('click', e => { if (e.target === bd) closeModal(bd.id); }));
 
+function openAdminModal() {
+  if (!state.hasApi) {
+    showToast('Static hosting par backend API nahi hai — https://sargamcafe.pages.dev/ ya localhost use karein.');
+    return;
+  }
+  const errEl = document.getElementById('adminLoginError');
+  errEl.classList.add('hidden');
+  errEl.textContent = '';
+
+  const isSetup = (state.serverMode === 'local' && !state.authInitialized);
+  document.getElementById('adminModalTitle').textContent = isSetup ? '🔐 First-Time Admin Setup' : '🔒 Admin Login';
+  document.getElementById('adminModalSub').textContent = isSetup
+    ? 'Apna pehla Admin User ID aur Password banayein (sirf aap hi edit kar payenge).'
+    : 'Logo, Cafe Name aur Links sirf Admin change kar sakta hai.';
+  document.getElementById('btnAdminSubmit').textContent = isSetup ? 'Save & Unlock Admin' : 'Unlock Admin Panel';
+  document.getElementById('adminPasswordInput').value = '';
+  openModal('modalAdminLogin');
+  setTimeout(() => document.getElementById('adminUserIdInput').focus(), 50);
+}
+
+document.getElementById('btnToggleAdminPass').addEventListener('click', () => {
+  const inp = document.getElementById('adminPasswordInput');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+});
+
+document.getElementById('btnAdminAuth').addEventListener('click', () => {
+  if (state.isAdmin) openCafeSettings();
+  else openAdminModal();
+});
+
+document.getElementById('btnAdminLogout').addEventListener('click', async () => {
+  try {
+    await fetchJson('./api/auth/logout', { method: 'POST' });
+  } catch {}
+  state.isAdmin = false;
+  state.adminUser = '';
+  syncAdminUI();
+  renderCards();
+  closeModal('modalSettings');
+  closeModal('modalAddItem');
+  showToast('🔒 Admin logged out — Customer Mode active!');
+});
+
+document.getElementById('formAdminLogin').addEventListener('submit', async e => {
+  e.preventDefault();
+  const errEl = document.getElementById('adminLoginError');
+  errEl.classList.add('hidden');
+  const userId = document.getElementById('adminUserIdInput').value.trim();
+  const password = document.getElementById('adminPasswordInput').value;
+  const endpoint = (state.serverMode === 'local' && !state.authInitialized) ? './api/auth/setup' : './api/auth/login';
+  try {
+    const res = await fetchJson(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, password })
+    });
+    if (res.ok) {
+      state.isAdmin = true;
+      state.authInitialized = true;
+      state.adminUser = res.userId || userId;
+      syncAdminUI();
+      renderCards();
+      closeModal('modalAdminLogin');
+      showToast(`🔓 Welcome ${state.adminUser}! Admin controls unlock ho gaye.`);
+    }
+  } catch (err) {
+    errEl.textContent = err.message || 'Login failed.';
+    errEl.classList.remove('hidden');
+  }
+});
+
 function openCafeSettings() {
+  if (!state.isAdmin) return openAdminModal();
   document.getElementById('inputCafeName').value = state.config.cafeName || 'Sargam Digital Cafe';
   document.getElementById('inputTagline').value = state.config.tagline || '';
   document.getElementById('inputPhone').value = state.config.phone || '';
   document.getElementById('inputAddress').value = state.config.address || '';
   document.getElementById('inputTickerNote').value = state.config.tickerNote || '';
+  document.getElementById('newAdminUserId').value = state.adminUser || '';
+  document.getElementById('curAdminPass').value = '';
+  document.getElementById('newAdminPass').value = '';
   openModal('modalSettings');
 }
 document.getElementById('btnCafeSettings').addEventListener('click', openCafeSettings);
-document.getElementById('logoTrigger').addEventListener('click', openCafeSettings);
+document.getElementById('logoTrigger').addEventListener('click', () => {
+  if (state.isAdmin) openCafeSettings();
+});
 
 document.getElementById('logoFileInput').addEventListener('change', e => {
+  if (!state.isAdmin) return openAdminModal();
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = async () => {
-    if (state.isStatic) {
-      try {
-        localStorage.setItem(STATIC_KEYS.logo, reader.result);
-        state.config.logoDataUrl = reader.result;
-        applyConfig(state.config);
-        showToast('Logo is browser me save ho gaya!');
-      } catch { showToast('Image bahut badi hai, chhoti photo chunein.'); }
-      return;
-    }
     try {
-      const res = await fetchJson('/api/logo', {
+      const res = await fetchJson('./api/logo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ filename: file.name, dataUrl: reader.result })
       });
       if (res.ok) {
-        state.config.logoFile = res.logoUrl.split('/').pop().split('?')[0];
+        if (state.serverMode === 'local') {
+          state.config.logoFile = res.logoUrl.split('/').pop().split('?')[0];
+          delete state.config.logoUrl;
+        } else {
+          state.config.logoUrl = res.logoUrl;
+        }
         applyConfig(state.config);
-        showToast('Logo uploaded & saved!');
+        showToast('Logo uploaded & saved globally!');
       }
-    } catch { showToast('Logo upload failed!'); }
+    } catch (err) {
+      showToast(err.message || 'Logo upload failed!');
+    }
   };
   reader.readAsDataURL(file);
 });
 
 document.getElementById('btnSaveSettings').addEventListener('click', async () => {
+  if (!state.isAdmin) return openAdminModal();
   const nextCfg = {
     cafeName: document.getElementById('inputCafeName').value,
     tagline: document.getElementById('inputTagline').value,
@@ -770,29 +864,53 @@ document.getElementById('btnSaveSettings').addEventListener('click', async () =>
     address: document.getElementById('inputAddress').value,
     tickerNote: document.getElementById('inputTickerNote').value
   };
-  if (state.isStatic) {
-    localStorage.setItem(STATIC_KEYS.cfg, JSON.stringify(nextCfg));
-    applyConfig({ ...state.config, ...nextCfg });
-    renderTicker();
-    closeModal('modalSettings');
-    showToast('Settings is browser me save ho gayi!');
-    return;
-  }
-  const res = await fetchJson('/api/config', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(nextCfg)
-  });
-  if (res.ok) {
-    applyConfig(res.config);
-    renderTicker();
-    closeModal('modalSettings');
-    showToast('Settings saved!');
+  try {
+    const res = await fetchJson('./api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(nextCfg)
+    });
+    if (res.ok) {
+      applyConfig(res.config);
+      renderTicker();
+      closeModal('modalSettings');
+      showToast('Settings saved globally!');
+    }
+  } catch (err) {
+    showToast(err.message || 'Settings save failed!');
   }
 });
 
-document.getElementById('btnAddItem').addEventListener('click', () => openModal('modalAddItem'));
+document.getElementById('btnChangePassword').addEventListener('click', async () => {
+  if (!state.isAdmin) return openAdminModal();
+  const currentPassword = document.getElementById('curAdminPass').value;
+  const newUserId = document.getElementById('newAdminUserId').value.trim();
+  const newPassword = document.getElementById('newAdminPass').value;
+  if (!currentPassword || !newPassword) return showToast('Purana aur Naya password dono daalein.');
+  try {
+    const res = await fetchJson('./api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newUserId, newPassword })
+    });
+    if (res.ok) {
+      state.adminUser = res.userId || newUserId;
+      syncAdminUI();
+      document.getElementById('curAdminPass').value = '';
+      document.getElementById('newAdminPass').value = '';
+      showToast('✅ Admin User ID / Password update ho gaya!');
+    }
+  } catch (err) {
+    showToast(err.message || 'Password update failed!');
+  }
+});
+
+document.getElementById('btnAddItem').addEventListener('click', () => {
+  if (!state.isAdmin) return openAdminModal();
+  openModal('modalAddItem');
+});
 document.getElementById('btnSaveItem').addEventListener('click', async () => {
+  if (!state.isAdmin) return openAdminModal();
   const payload = {
     title: document.getElementById('itemTitle').value,
     url: document.getElementById('itemUrl').value,
@@ -805,28 +923,21 @@ document.getElementById('btnSaveItem').addEventListener('click', async () => {
     pinned: document.getElementById('itemPinned').checked
   };
   if (!payload.title || !payload.url) return showToast('Title aur URL dono daalein.');
-  if (state.isStatic) {
-    const added = JSON.parse(localStorage.getItem(STATIC_KEYS.added) || '[]');
-    added.unshift({ id: `cust-${Date.now()}`, ...payload, source: 'Added by You' });
-    localStorage.setItem(STATIC_KEYS.added, JSON.stringify(added));
-    state.custom = mergeStaticCustomItems(state.baseCustom);
-    ['itemTitle','itemUrl','itemBadge','itemSummary','itemFee','itemEligibility','itemDocs'].forEach(id => document.getElementById(id).value = '');
-    closeModal('modalAddItem');
-    renderCards();
-    showToast('Link is browser me add ho gaya!');
-    return;
-  }
-  const res = await fetchJson('/api/custom', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  if (res.ok) {
-    state.custom = res.items;
-    ['itemTitle','itemUrl','itemBadge','itemSummary','itemFee','itemEligibility','itemDocs'].forEach(id => document.getElementById(id).value = '');
-    closeModal('modalAddItem');
-    renderCards();
-    showToast('Added!');
+  try {
+    const res = await fetchJson('./api/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      state.custom = res.items;
+      ['itemTitle','itemUrl','itemBadge','itemSummary','itemFee','itemEligibility','itemDocs'].forEach(id => document.getElementById(id).value = '');
+      closeModal('modalAddItem');
+      renderCards();
+      showToast('Link saved globally!');
+    }
+  } catch (err) {
+    showToast(err.message || 'Save failed!');
   }
 });
 
@@ -910,44 +1021,26 @@ document.getElementById('cardsGrid').addEventListener('click', async e => {
   const delBtn = e.target.closest('[data-del]');
   if (pinBtn) {
     e.stopPropagation();
+    if (!state.isAdmin) return openAdminModal();
     const id = pinBtn.dataset.pin;
-    if (state.isStatic) {
-      const pins = JSON.parse(localStorage.getItem(STATIC_KEYS.pins) || '{}');
-      const cur = state.custom.find(x => x.id === id);
-      pins[id] = !(cur && cur.pinned);
-      localStorage.setItem(STATIC_KEYS.pins, JSON.stringify(pins));
-      state.custom = mergeStaticCustomItems(state.baseCustom);
-      renderCards();
-      return;
-    }
-    const res = await fetchJson('/api/custom', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'togglePin', id })
-    });
-    if (res.ok) { state.custom = res.items; renderCards(); }
+    try {
+      const res = await fetchJson('./api/custom', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'togglePin', id })
+      });
+      if (res.ok) { state.custom = res.items; renderCards(); }
+    } catch (err) { showToast(err.message || 'Pin failed!'); }
     return;
   }
   if (delBtn) {
     e.stopPropagation();
+    if (!state.isAdmin) return openAdminModal();
     const id = delBtn.dataset.del;
-    if (state.isStatic) {
-      const added = JSON.parse(localStorage.getItem(STATIC_KEYS.added) || '[]');
-      const nextAdded = added.filter(x => x.id !== id);
-      if (nextAdded.length !== added.length) {
-        localStorage.setItem(STATIC_KEYS.added, JSON.stringify(nextAdded));
-      } else {
-        const deleted = new Set(JSON.parse(localStorage.getItem(STATIC_KEYS.deleted) || '[]'));
-        deleted.add(id);
-        localStorage.setItem(STATIC_KEYS.deleted, JSON.stringify([...deleted]));
-      }
-      state.custom = mergeStaticCustomItems(state.baseCustom);
-      renderCards();
-      showToast('Removed.');
-      return;
-    }
-    const res = await fetchJson(`/api/custom?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-    if (res.ok) { state.custom = res.items; renderCards(); showToast('Removed.'); }
+    try {
+      const res = await fetchJson(`./api/custom?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (res.ok) { state.custom = res.items; renderCards(); showToast('Removed.'); }
+    } catch (err) { showToast(err.message || 'Delete failed!'); }
     return;
   }
   const card = e.target.closest('.item-card[data-idx]');

@@ -16,10 +16,10 @@
 
   <header class="top-header">
     <div class="brand-wrap">
-      <div class="logo-box" id="logoTrigger" title="Click to upload Cafe Logo">
+      <div class="logo-box" id="logoTrigger" title="Sargam Digital Cafe">
         <img id="cafeLogoImg" alt="Sargam Digital Cafe Logo" class="hidden" />
         <div id="cafeLogoFallback" class="logo-fallback">SD</div>
-        <span class="logo-edit-pill">Edit</span>
+        <span class="logo-edit-pill hidden" id="logoEditPill">Edit</span>
       </div>
       <div class="brand-text">
         <div class="title-row">
@@ -50,8 +50,10 @@
       </div>
 
       <a class="btn btn-outline" href="./doc-scanner.html" target="_blank" rel="noopener">📑 Doc &amp; ID Scanner</a>
-      <button class="btn btn-outline" id="btnAddItem">+ Add Link</button>
-      <button class="btn btn-primary" id="btnCafeSettings">Logo &amp; Settings</button>
+      <button class="btn btn-outline hidden" id="btnAddItem">+ Add Link</button>
+      <button class="btn btn-primary hidden" id="btnCafeSettings">⚙️ Admin Panel</button>
+      <button class="btn btn-outline" id="btnAdminAuth" title="Admin Login">🔒 Admin</button>
+      <button class="btn hidden" id="btnAdminLogout" title="Logout Admin">🚪 Logout</button>
       <button class="btn btn-success" id="btnRefresh"><span id="refreshIcon">↻</span> Refresh</button>
     </div>
   </header>
@@ -237,11 +239,64 @@
           <label for="inputTickerNote">Scrolling Notice</label>
           <input type="text" id="inputTickerNote" />
         </div>
+        <div class="admin-cred-box">
+          <h4>🔐 Change Admin User ID &amp; Password</h4>
+          <div class="form-group">
+            <label for="curAdminPass">Current Password</label>
+            <input type="password" id="curAdminPass" placeholder="Purana password daalein" autocomplete="current-password" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="newAdminUserId">New User ID</label>
+              <input type="text" id="newAdminUserId" placeholder="e.g. sargam_admin" autocomplete="username" />
+            </div>
+            <div class="form-group">
+              <label for="newAdminPass">New Password (min 6 chars)</label>
+              <input type="password" id="newAdminPass" placeholder="Naya strong password" autocomplete="new-password" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button type="button" class="btn btn-outline" id="btnChangePassword">🔑 Update Login Details</button>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn" data-close="modalSettings">Cancel</button>
         <button class="btn btn-primary" id="btnSaveSettings">Save</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Admin Login / First-Time Setup Modal -->
+  <div class="modal-backdrop hidden" id="modalAdminLogin">
+    <div class="modal" style="max-width:440px">
+      <div class="modal-header">
+        <div>
+          <h2 id="adminModalTitle">🔒 Admin Login</h2>
+          <p class="hint" id="adminModalSub" style="margin-top:4px">Logo, Cafe Name aur Links sirf Admin change kar sakta hai.</p>
+        </div>
+        <button class="close-btn" data-close="modalAdminLogin">✕</button>
+      </div>
+      <form id="formAdminLogin">
+        <div class="modal-body">
+          <div class="auth-err hidden" id="adminLoginError"></div>
+          <div class="form-group">
+            <label for="adminUserIdInput">Admin User ID</label>
+            <input type="text" id="adminUserIdInput" required minlength="3" placeholder="Admin User ID daalein" autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <label for="adminPasswordInput">Password</label>
+            <div class="pass-wrap">
+              <input type="password" id="adminPasswordInput" required minlength="6" placeholder="Password daalein" autocomplete="current-password" />
+              <button type="button" class="btn" id="btnToggleAdminPass" title="Show/Hide Password">👁️</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" data-close="modalAdminLogin">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btnAdminSubmit">Unlock Admin Panel</button>
+        </div>
+      </form>
     </div>
   </div>
 

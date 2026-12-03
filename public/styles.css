@@ -124,9 +124,10 @@ body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  cursor: pointer;
+  cursor: default;
   flex-shrink: 0;
 }
+.logo-box.is-admin { cursor: pointer; }
 .logo-box img { width: 100%; height: 100%; object-fit: cover; }
 .logo-fallback { color: #fff; font-weight: 800; font-size: 20px; }
 .logo-edit-pill {
@@ -141,7 +142,7 @@ body {
   opacity: 0;
   transition: opacity 0.15s;
 }
-.logo-box:hover .logo-edit-pill { opacity: 1; }
+.logo-box.is-admin:hover .logo-edit-pill { opacity: 1; }
 
 .title-row { display: flex; align-items: center; gap: 10px; }
 .brand-text h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
@@ -578,4 +579,30 @@ body.dark .wa-head h4 { color: #4ade80; }
 .empty-state {
   grid-column: 1 / -1; text-align: center; padding: 48px 20px;
   color: var(--text-muted); background: var(--surface); border-radius: var(--radius); border: 1px dashed var(--border);
+}
+
+.pass-wrap { display: flex; gap: 8px; align-items: center; }
+.pass-wrap input { flex: 1; }
+.auth-err {
+  background: rgba(220, 38, 38, 0.1);
+  color: #dc2626;
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.admin-cred-box {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-cred-box h4 { font-size: 13px; color: var(--text); }
+.btn-admin-on {
+  background: var(--green-soft);
+  color: var(--green);
+  border-color: rgba(22, 163, 74, 0.35);
 }

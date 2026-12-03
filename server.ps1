@@ -9,6 +9,7 @@ $DataDir = Join-Path $RootDir "data"
 $ConfigPath = Join-Path $DataDir "config.json"
 $CustomPath = Join-Path $DataDir "custom_items.json"
 $CachePath = Join-Path $DataDir "feeds_cache.json"
+$AdminPath = Join-Path $DataDir "admin.json"
 
 if (-not (Test-Path $DataDir)) { New-Item -Path $DataDir -ItemType Directory -Force | Out-Null }
 
@@ -748,11 +749,12 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   return $payload
 }
 
-function Send-Response($ctx, [int]$statusCode, [string]$contentType, [byte[]]$bytes, [string]$cacheControl = "no-store") {
+function Send-Response($ctx, [int]$statusCode, [string]$contentType, [byte[]]$bytes, [string]$cacheControl = "no-store", [string]$setCookie = "") {
   $resp = $ctx.Response
   $resp.StatusCode = $statusCode
   $resp.ContentType = $contentType
   $resp.Headers.Add("Cache-Control", $cacheControl)
+  if ($setCookie) { $resp.Headers.Add("Set-Cookie", $setCookie) }
   $resp.ContentLength64 = $bytes.Length
   if ($ctx.Request.HttpMethod -ne "HEAD" -and $bytes.Length -gt 0) {
     $resp.OutputStream.Write($bytes, 0, $bytes.Length)
@@ -760,10 +762,85 @@ function Send-Response($ctx, [int]$statusCode, [string]$contentType, [byte[]]$by
   $resp.OutputStream.Close()
 }
 
-function Send-Json($ctx, $obj, [int]$status = 200) {
+function Send-Json($ctx, $obj, [int]$status = 200, [string]$setCookie = "") {
   $json = $obj | ConvertTo-Json -Depth 12
   $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
-  Send-Response $ctx $status "application/json; charset=utf-8" $bytes
+  Send-Response $ctx $status "application/json; charset=utf-8" $bytes "no-store" $setCookie
+}
+
+function Get-RandomHex([int]$byteCount = 16) {
+  $bytes = New-Object byte[] $byteCount
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $rng.GetBytes($bytes)
+  $rng.Dispose()
+  return ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
+function Test-TimingSafeEqual([string]$a, [string]$b) {
+  if ($null -eq $a -or $null -eq $b -or $a.Length -ne $b.Length) { return $false }
+  $diff = 0
+  for ($i = 0; $i -lt $a.Length; $i++) { $diff = $diff -bor ([int][char]$a[$i] -bxor [int][char]$b[$i]) }
+  return ($diff -eq 0)
+}
+
+function Get-PasswordHash([string]$password, [string]$salt) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $cur = "$salt`:$password"
+  for ($i = 0; $i -lt 2000; $i++) {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($cur)
+    $hashBytes = $sha.ComputeHash($bytes)
+    $cur = ([BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
+  }
+  $sha.Dispose()
+  return $cur
+}
+
+function ConvertTo-Base64Url([byte[]]$bytes) {
+  return [Convert]::ToBase64String($bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=')
+}
+
+function ConvertFrom-Base64Url([string]$s) {
+  $pad = '=' * ((4 - ($s.Length % 4)) % 4)
+  return [Convert]::FromBase64String($s.Replace('-', '+').Replace('_', '/') + $pad)
+}
+
+function Get-HmacSig([string]$data, [string]$secret) {
+  $hmac = New-Object System.Security.Cryptography.HMACSHA256 (,[System.Text.Encoding]::UTF8.GetBytes($secret))
+  $sigBytes = $hmac.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($data))
+  $hmac.Dispose()
+  return (ConvertTo-Base64Url $sigBytes)
+}
+
+function New-AdminCookie($adminObj, [int]$maxAge = 604800) {
+  $exp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + ([int64]$maxAge * 1000)
+  $payloadJson = @{ u = "$($adminObj.userId)"; exp = $exp } | ConvertTo-Json -Compress
+  $payloadB64 = ConvertTo-Base64Url ([System.Text.Encoding]::UTF8.GetBytes($payloadJson))
+  $sig = Get-HmacSig $payloadB64 "$($adminObj.sessionSecret)"
+  return "sdc_admin=$payloadB64.$sig; Path=/; HttpOnly; SameSite=Lax; Max-Age=$maxAge"
+}
+
+function Get-AdminSession($req, $adminObj) {
+  if (-not $adminObj -or -not $adminObj.sessionSecret) { return $null }
+  $cookieHdr = $req.Headers["Cookie"]
+  if (-not $cookieHdr) { return $null }
+  $token = ""
+  foreach ($part in ($cookieHdr -split ';')) {
+    $kv = $part.Trim() -split '=', 2
+    if ($kv.Count -eq 2 -and $kv[0] -eq 'sdc_admin') { $token = $kv[1]; break }
+  }
+  $dot = $token.IndexOf('.')
+  if ($dot -le 0) { return $null }
+  $payloadB64 = $token.Substring(0, $dot)
+  $sigB64 = $token.Substring($dot + 1)
+  try {
+    $expected = Get-HmacSig $payloadB64 "$($adminObj.sessionSecret)"
+    if (-not (Test-TimingSafeEqual $sigB64 $expected)) { return $null }
+    $payload = ([System.Text.Encoding]::UTF8.GetString((ConvertFrom-Base64Url $payloadB64))) | ConvertFrom-Json
+    $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    if (-not $payload -or $nowMs -gt [int64]$payload.exp) { return $null }
+    if (-not (Test-TimingSafeEqual "$($payload.u)" "$($adminObj.userId)")) { return $null }
+    return @{ authenticated = $true; userId = "$($adminObj.userId)" }
+  } catch { return $null }
 }
 
 function Read-Body($req) {
@@ -807,7 +884,96 @@ try {
 
     try {
       if ($path -eq "/api/health") {
-        Send-Json $ctx @{ ok = $true; version = 4; time = (Get-Date).ToString("o") }
+        Send-Json $ctx @{ ok = $true; mode = "local"; version = 5; hasStore = $true; time = (Get-Date).ToString("o") }
+      }
+      elseif ($path -eq "/api/auth/status" -and $method -eq "GET") {
+        $adminObj = Read-JsonFile $AdminPath $null
+        $sess = Get-AdminSession $req $adminObj
+        Send-Json $ctx @{
+          ok            = $true
+          mode          = "local"
+          hasStore      = $true
+          initialized   = [bool]$adminObj
+          authenticated = [bool]$sess
+          userId        = if ($sess) { $sess.userId } else { "" }
+        }
+      }
+      elseif ($path -eq "/api/auth/setup" -and $method -eq "POST") {
+        $existing = Read-JsonFile $AdminPath $null
+        if ($existing) {
+          Send-Json $ctx @{ ok = $false; error = "Admin pehle se setup hai. Login karein." } 403
+        } else {
+          $body = (Read-Body $req) | ConvertFrom-Json
+          $uid = "$($body.userId)".Trim()
+          $pwd = "$($body.password)"
+          if ($uid.Length -lt 3 -or $pwd.Length -lt 6) {
+            Send-Json $ctx @{ ok = $false; error = "User ID kam se kam 3 aur Password 6 characters ka rakhein." } 400
+          } else {
+            $salt = Get-RandomHex 16
+            $sec = Get-RandomHex 32
+            $adminObj = [PSCustomObject]@{
+              userId        = $uid
+              salt          = $salt
+              hash          = (Get-PasswordHash $pwd $salt)
+              sessionSecret = $sec
+              createdAt     = (Get-Date).ToString("o")
+            }
+            Write-JsonFile $AdminPath $adminObj
+            $cookie = New-AdminCookie $adminObj
+            Send-Json $ctx @{ ok = $true; authenticated = $true; userId = $uid } 200 $cookie
+          }
+        }
+      }
+      elseif ($path -eq "/api/auth/login" -and $method -eq "POST") {
+        $adminObj = Read-JsonFile $AdminPath $null
+        if (-not $adminObj) {
+          Send-Json $ctx @{ ok = $false; error = "Pehle Admin User ID aur Password setup karein." } 400
+        } else {
+          $body = (Read-Body $req) | ConvertFrom-Json
+          $uid = "$($body.userId)".Trim()
+          $pwd = "$($body.password)"
+          $hash = Get-PasswordHash $pwd "$($adminObj.salt)"
+          if ((Test-TimingSafeEqual $uid "$($adminObj.userId)") -and (Test-TimingSafeEqual $hash "$($adminObj.hash)")) {
+            $cookie = New-AdminCookie $adminObj
+            Send-Json $ctx @{ ok = $true; authenticated = $true; userId = "$($adminObj.userId)" } 200 $cookie
+          } else {
+            Send-Json $ctx @{ ok = $false; error = "Galat User ID ya Password." } 401
+          }
+        }
+      }
+      elseif ($path -eq "/api/auth/logout" -and $method -eq "POST") {
+        Send-Json $ctx @{ ok = $true; authenticated = $false } 200 "sdc_admin=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+      }
+      elseif ($path -eq "/api/auth/change-password" -and $method -eq "POST") {
+        $adminObj = Read-JsonFile $AdminPath $null
+        $sess = Get-AdminSession $req $adminObj
+        if (-not $sess) {
+          Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401
+        } else {
+          $body = (Read-Body $req) | ConvertFrom-Json
+          $curPwd = "$($body.currentPassword)"
+          $newUid = if ($body.newUserId) { "$($body.newUserId)".Trim() } else { "$($adminObj.userId)" }
+          $newPwd = "$($body.newPassword)"
+          $curHash = Get-PasswordHash $curPwd "$($adminObj.salt)"
+          if (-not (Test-TimingSafeEqual $curHash "$($adminObj.hash)")) {
+            Send-Json $ctx @{ ok = $false; error = "Purana password galat hai." } 401
+          } elseif ($newUid.Length -lt 3 -or $newPwd.Length -lt 6) {
+            Send-Json $ctx @{ ok = $false; error = "User ID kam se kam 3 aur Password 6 characters ka rakhein." } 400
+          } else {
+            $salt = Get-RandomHex 16
+            $sec = Get-RandomHex 32
+            $nextObj = [PSCustomObject]@{
+              userId        = $newUid
+              salt          = $salt
+              hash          = (Get-PasswordHash $newPwd $salt)
+              sessionSecret = $sec
+              updatedAt     = (Get-Date).ToString("o")
+            }
+            Write-JsonFile $AdminPath $nextObj
+            $cookie = New-AdminCookie $nextObj
+            Send-Json $ctx @{ ok = $true; userId = $newUid } 200 $cookie
+          }
+        }
       }
       elseif ($path -eq "/api/feeds" -and $method -eq "GET") {
         $force = ($req.QueryString["refresh"] -eq "1")
@@ -824,6 +990,8 @@ try {
         Send-Json $ctx $cfg
       }
       elseif ($path -eq "/api/config" -and $method -eq "POST") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
         $body = (Read-Body $req) | ConvertFrom-Json
         $cfg = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe"; tagline = ""; phone = ""; address = ""; tickerNote = ""; logoFile = "" }
         if ($null -ne $body.cafeName)   { $cfg.cafeName = "$($body.cafeName)".Trim() }
@@ -833,8 +1001,11 @@ try {
         if ($null -ne $body.tickerNote) { $cfg.tickerNote = "$($body.tickerNote)".Trim() }
         Write-JsonFile $ConfigPath $cfg
         Send-Json $ctx @{ ok = $true; config = $cfg }
+        }
       }
       elseif ($path -eq "/api/logo" -and $method -eq "POST") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
         $body = (Read-Body $req) | ConvertFrom-Json
         $dataUrl = "$($body.dataUrl)"
         if ($dataUrl -match '^data:image/(png|jpeg|jpg|webp|svg\+xml);base64,(.+)$') {
@@ -856,12 +1027,15 @@ try {
         } else {
           Send-Json $ctx @{ ok = $false; error = "Invalid image format. Use PNG, JPG, WEBP, or SVG." } 400
         }
+        }
       }
       elseif ($path -eq "/api/custom" -and $method -eq "GET") {
         $items = @(Read-JsonFile $CustomPath @())
         Send-Json $ctx @{ items = $items }
       }
       elseif ($path -eq "/api/custom" -and $method -eq "POST") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
         $body = (Read-Body $req) | ConvertFrom-Json
         $items = [System.Collections.Generic.List[object]]::new()
         foreach ($x in @(Read-JsonFile $CustomPath @())) { $items.Add($x) }
@@ -903,12 +1077,16 @@ try {
             Send-Json $ctx @{ ok = $true; item = $newItem; items = $items }
           }
         }
+        }
       }
       elseif ($path -eq "/api/custom" -and $method -eq "DELETE") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
         $delId = $req.QueryString["id"]
         $items = @((Read-JsonFile $CustomPath @()) | Where-Object { $_.id -ne $delId })
         Write-JsonFile $CustomPath $items
         Send-Json $ctx @{ ok = $true; items = $items }
+        }
       }
       elseif ($path -like "/logo/*") {
         $fname = Split-Path -Leaf $path
