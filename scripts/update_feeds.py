@@ -190,7 +190,9 @@ def stable_hash(s: str) -> str:
 def parse_pub_ts(pub_str: str, rank_idx: int = 0, undated_step_hours: float = 4.0) -> int:
     now_ms = int(NOW_IST.timestamp() * 1000)
     s = re.sub(r"\s+", " ", (pub_str or "").replace("Post Date / Update", "").replace("::", "").replace("|", " ")).strip()
-    if s and not re.match(r"^(?:Active\s*Portal|Portal|Recent)$", s, re.I):
+    if re.match(r"^(?:Active\s*Portal|Portal|Recent)$", s, re.I):
+        return 0
+    if s:
         # ISO timestamp e.g. 2026-12-03T11:03:00
         m_iso = re.match(r"^(20\d{2}-\d{2}-\d{2})(?:T(\d{2}:\d{2}(?::\d{2})?))?", s)
         if m_iso:
@@ -199,8 +201,8 @@ def parse_pub_ts(pub_str: str, rank_idx: int = 0, undated_step_hours: float = 4.
                     t_part = m_iso.group(2) if len(m_iso.group(2)) == 8 else m_iso.group(2) + ":00"
                     dt = datetime.datetime.fromisoformat(f"{m_iso.group(1)}T{t_part}").replace(tzinfo=IST)
                 else:
-                    dt = datetime.datetime.strptime(m_iso.group(1), "%Y-%m-%d").replace(hour=12, tzinfo=IST)
-                return min(now_ms, int(dt.timestamp() * 1000) - rank_idx * 60000)
+                    dt = datetime.datetime.strptime(m_iso.group(1), "%Y-%m-%d").replace(hour=18, tzinfo=IST) - datetime.timedelta(minutes=min(rank_idx, 60) * 5)
+                return min(now_ms + 86400000, int(dt.timestamp() * 1000))
             except Exception:
                 pass
         # Common Indian / RSS date-times
@@ -214,12 +216,12 @@ def parse_pub_ts(pub_str: str, rank_idx: int = 0, undated_step_hours: float = 4.
             try:
                 dt = datetime.datetime.strptime(s_clean, fmt)
                 if "%I" not in fmt and "%H" not in fmt:
-                    dt = dt.replace(hour=12)
+                    dt = dt.replace(hour=18) - datetime.timedelta(minutes=min(rank_idx, 60) * 5)
                 dt = dt.replace(tzinfo=IST)
-                return min(now_ms, int(dt.timestamp() * 1000) - rank_idx * 60000)
+                return min(now_ms + 86400000, int(dt.timestamp() * 1000))
             except Exception:
                 pass
-    return now_ms - int(rank_idx * undated_step_hours * 3600 * 1000)
+    return now_ms - int(max(1, rank_idx) * undated_step_hours * 3600 * 1000)
 
 
 def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is_new, univ="", summary="", u_hint="", rank_idx: int = 0, undated_step_hours: float = 4.0):
@@ -240,7 +242,7 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
 
     sort_ts = parse_pub_ts(pub_date, rank_idx, undated_step_hours)
     now_ms = int(NOW_IST.timestamp() * 1000)
-    computed_new = bool(is_new) and ((now_ms - sort_ts) <= 3 * 86400 * 1000)
+    computed_new = bool(is_new) and (sort_ts > 0) and ((now_ms - sort_ts) <= 3 * 86400 * 1000)
     um = extract_univ_meta(title, u_hint) if cat == "universities" else None
     return {
         "id": item_id,
@@ -427,13 +429,13 @@ def parse_bihar_universities() -> list[dict]:
                 arr = json.loads(raw)
                 if not isinstance(arr, list):
                     arr = [arr]
-                for n in arr[:5]:
+                for idx_mu, n in enumerate(arr[:5]):
                     link = n.get("pdf") or (n.get("url") if str(n.get("url", "")).startswith("http") else "https://magadhuniversity.ac.in/")
                     clean_t = clean_text(str(n.get("title", "")))
                     title = f"Magadh Univ ({tag}): {clean_t}"
                     dt_str = str(n.get("date") or "")
                     summary = f"Magadh University Bodh Gaya ({tag}) official PDF/Notice ({dt_str})."
-                    items.append(make_feed_item(f"mu-{n.get('id')}-{tag}", title, "universities", link, "Magadh University", "", dt_str, n.get("status") == "new", "Magadh University", summary, tag))
+                    items.append(make_feed_item(f"mu-{n.get('id')}-{tag}", title, "universities", link, "Magadh University", "", dt_str, n.get("status") == "new", "Magadh University", summary, tag, idx_mu, 6.0))
             except Exception:
                 pass
 
@@ -464,7 +466,7 @@ def parse_bihar_universities() -> list[dict]:
             if not href.startswith("http"):
                 href = "https://ppup.ac.in/" + href.lstrip("/")
             seen_pb.add(href)
-            items.append(make_feed_item("ppub-" + stable_hash(href), f"PPU Notice: {txt}", "universities", href, "Patliputra University", "", dt.strip(), len(seen_pb) <= 5, "Patliputra University", f"Patliputra University Patna official notice ({dt.strip()})."))
+            items.append(make_feed_item("ppub-" + stable_hash(href), f"PPU Notice: {txt}", "universities", href, "Patliputra University", "", dt.strip(), len(seen_pb) <= 5, "Patliputra University", f"Patliputra University Patna official notice ({dt.strip()}).", "", len(seen_pb), 6.0))
             if len(seen_pb) >= 10:
                 break
 
@@ -498,7 +500,7 @@ def parse_bihar_universities() -> list[dict]:
                 if href in seen_pu:
                     continue
                 seen_pu.add(href)
-                items.append(make_feed_item("pup-" + stable_hash(href), f"Patna Univ: {txt}", "universities", href, "Patna University", "", TODAY.strftime("%d %b %Y"), len(seen_pu) <= 3, "Patna University", "Patna University (PU) official circular / notification PDF."))
+                items.append(make_feed_item("pup-" + stable_hash(href), f"Patna Univ: {txt}", "universities", href, "Patna University", "", "", len(seen_pu) <= 2, "Patna University", "Patna University (PU) official circular / notification PDF.", "", len(seen_pu), 48.0))
                 if len(seen_pu) >= 6:
                     break
             if seen_pu:
