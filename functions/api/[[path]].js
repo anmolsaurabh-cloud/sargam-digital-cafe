@@ -158,6 +158,60 @@ async function readStaticJson(env, origin, assetPath, fallback) {
   return fallback;
 }
 
+async function sendResetEmail(env, toEmail, resetUrl) {
+  const subject = 'Sargam Digital Cafe — Admin Password Reset Link';
+  const text = `Sargam Digital Cafe Admin Password Reset\n\nApna naya Admin User ID aur Password set karne ke liye neeche diye link par click karein (15 minutes tak valid):\n\n${resetUrl}\n\nAgar aapne yeh request nahi ki hai, toh is email ko ignore karein.`;
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:12px">
+    <h2 style="margin:0 0 12px;color:#1e293b">🔐 Admin Password Reset</h2>
+    <p style="color:#475569;line-height:1.5">Sargam Digital Cafe Admin Panel ka naya User ID aur Password set karne ke liye neeche button par click karein (yeh link <b>15 minutes</b> me expire ho jayega):</p>
+    <p style="margin:22px 0"><a href="${resetUrl}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:700">🔑 Reset Admin Password</a></p>
+    <p style="font-size:12px;color:#64748b;word-break:break-all">Direct link: ${resetUrl}</p>
+    <p style="font-size:12px;color:#94a3b8;margin-top:16px">Agar aapne yeh request nahi ki hai, toh is email ko ignore karein.</p>
+  </div>`;
+
+  if (env.RESET_MAILER_URL) {
+    const resp = await fetch(String(env.RESET_MAILER_URL), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: env.RESET_MAILER_SECRET ? String(env.RESET_MAILER_SECRET) : '',
+        to: toEmail,
+        subject,
+        text,
+        html,
+      }),
+    });
+    if (!resp.ok) throw new Error(`Mailer webhook HTTP ${resp.status}`);
+    const bodyTxt = await resp.text();
+    if (bodyTxt && /error|denied|403/i.test(bodyTxt)) throw new Error(`Mailer rejected: ${bodyTxt.slice(0, 120)}`);
+    return;
+  }
+
+  if (env.RESEND_API_KEY) {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${String(env.RESEND_API_KEY)}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.MAIL_FROM ? String(env.MAIL_FROM) : 'Sargam Digital Cafe <onboarding@resend.dev>',
+        to: [toEmail],
+        subject,
+        html,
+        text,
+      }),
+    });
+    if (!resp.ok) {
+      const errTxt = await resp.text().catch(() => '');
+      throw new Error(`Resend HTTP ${resp.status}: ${errTxt.slice(0, 120)}`);
+    }
+    return;
+  }
+
+  throw new Error('Email mailer configured nahi hai');
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -212,6 +266,74 @@ export async function onRequest(context) {
 
     if (path === '/api/auth/logout' && method === 'POST') {
       return json({ ok: true, authenticated: false }, 200, { 'Set-Cookie': clearSessionCookie(request) });
+    }
+
+    if (path === '/api/auth/request-reset' && method === 'POST') {
+      if (!hasKv) {
+        return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) connected nahi hai.' }, 503);
+      }
+      const kvCreds = await env.SDC_DATA.get('admin_creds', 'json');
+      const targetEmail = String((kvCreds && kvCreds.email) || env.ADMIN_EMAIL || '').trim();
+      const hasMailer = Boolean(env.RESET_MAILER_URL || env.RESEND_API_KEY);
+      if (!targetEmail || !hasMailer) {
+        return json({
+          ok: false,
+          error: 'Email reset abhi configured nahi hai (Cloudflare me ADMIN_EMAIL aur RESET_MAILER_URL ya RESEND_API_KEY set karein).',
+        }, 503);
+      }
+      const body = await request.json().catch(() => ({}));
+      const inputEmail = String(body.email || '').trim().toLowerCase();
+      if (!inputEmail || !inputEmail.includes('@')) {
+        return json({ ok: false, error: 'Sahi registered email daalein.' }, 400);
+      }
+      if (timingSafeEqual(inputEmail, targetEmail.toLowerCase())) {
+        const rnd = new Uint8Array(32);
+        crypto.getRandomValues(rnd);
+        const rawToken = toHex(rnd);
+        const tokenHash = await sha256Hex(rawToken);
+        await env.SDC_DATA.put(
+          'reset_token',
+          JSON.stringify({ hash: tokenHash, exp: Date.now() + 15 * 60 * 1000 }),
+          { expirationTtl: 900 }
+        );
+        const resetUrl = `${url.origin}/?reset_token=${encodeURIComponent(rawToken)}`;
+        await sendResetEmail(env, targetEmail, resetUrl);
+      }
+      return json({
+        ok: true,
+        message: 'Agar yeh email registered Admin Email se match karta hai, toh reset link bhej diya gaya hai (Inbox / Spam check karein).',
+      });
+    }
+
+    if (path === '/api/auth/reset-password' && method === 'POST') {
+      if (!hasKv) {
+        return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) connected nahi hai.' }, 503);
+      }
+      const body = await request.json().catch(() => ({}));
+      const rawToken = String(body.token || '').trim();
+      const newUserId = String(body.newUserId || '').trim();
+      const newPass = String(body.newPassword || '');
+      if (rawToken.length < 32) return json({ ok: false, error: 'Invalid reset token.' }, 400);
+      if (newUserId.length < 3 || newPass.length < 6) {
+        return json({ ok: false, error: 'User ID kam se kam 3 aur Password 6 characters ka rakhein.' }, 400);
+      }
+      const saved = await env.SDC_DATA.get('reset_token', 'json');
+      const tokenHash = await sha256Hex(rawToken);
+      if (!saved || !saved.hash || Date.now() > Number(saved.exp || 0) || !timingSafeEqual(tokenHash, saved.hash)) {
+        return json({ ok: false, error: 'Reset link galat ya expire ho chuka hai. Dobara request karein.' }, 400);
+      }
+      await env.SDC_DATA.delete('reset_token');
+
+      const saltArr = new Uint8Array(16);
+      crypto.getRandomValues(saltArr);
+      const salt = toHex(saltArr);
+      const hash = await hashPassword(newPass, salt);
+      const existingKv = await env.SDC_DATA.get('admin_creds', 'json');
+      const email = String((existingKv && existingKv.email) || env.ADMIN_EMAIL || '').trim();
+      const nextRec = { source: 'kv', userId: newUserId, salt, hash, email, updatedAt: new Date().toISOString() };
+      await env.SDC_DATA.put('admin_creds', JSON.stringify({ userId: newUserId, salt, hash, email, updatedAt: nextRec.updatedAt }));
+      const cookie = await makeSessionCookie(request, env, nextRec, newUserId);
+      return json({ ok: true, authenticated: true, userId: newUserId }, 200, { 'Set-Cookie': cookie });
     }
 
     if (path === '/api/auth/change-password' && method === 'POST') {

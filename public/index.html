@@ -301,10 +301,66 @@
               <button type="button" class="btn" id="btnToggleAdminPass" title="Show/Hide Password">👁️</button>
             </div>
           </div>
+          <div class="form-group hidden" id="adminSetupEmailGroup">
+            <label for="adminSetupEmail">Recovery Email (Optional — Forgot Password ke liye)</label>
+            <input type="email" id="adminSetupEmail" placeholder="e.g. sargamdigitalcafe@gmail.com" autocomplete="email" />
+          </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button type="button" class="link-btn" id="btnShowForgotPane">🔑 User ID / Password Bhul Gaye? (Email Reset)</button>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn" data-close="modalAdminLogin">Cancel</button>
           <button type="submit" class="btn btn-primary" id="btnAdminSubmit">Unlock Admin Panel</button>
+        </div>
+      </form>
+      <form id="formForgotReset" class="hidden">
+        <div class="modal-body">
+          <div class="auth-err hidden" id="forgotError"></div>
+          <div class="det-box hidden" id="forgotSuccess" style="background:var(--green-soft);border-color:rgba(22,163,74,0.35)"></div>
+          <div class="form-group">
+            <label for="resetEmailInput">Registered Admin Gmail</label>
+            <input type="email" id="resetEmailInput" required placeholder="e.g. sargamdigitalcafe@gmail.com" autocomplete="email" />
+          </div>
+          <p class="hint">Is email par ek 15-minute valid Reset Link bheja jayega. Link par click karke naya User ID aur Password set kar sakte hain.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="btnBackToLogin">← Back to Login</button>
+          <button type="submit" class="btn btn-primary" id="btnSendResetLink">📨 Send Reset Link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Set New Password From Email Reset Token Modal -->
+  <div class="modal-backdrop hidden" id="modalResetPassword">
+    <div class="modal" style="max-width:440px">
+      <div class="modal-header">
+        <div>
+          <h2>🔑 Set New Admin ID &amp; Password</h2>
+          <p class="hint" style="margin-top:4px">Email link verify ho gaya — apna naya login set karein.</p>
+        </div>
+        <button class="close-btn" data-close="modalResetPassword">✕</button>
+      </div>
+      <form id="formCompleteReset">
+        <div class="modal-body">
+          <div class="auth-err hidden" id="completeResetErr"></div>
+          <div class="form-group">
+            <label for="resetNewUserId">New Admin User ID</label>
+            <input type="text" id="resetNewUserId" required minlength="3" placeholder="e.g. sargam_admin" autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <label for="resetNewPass">New Password (min 6 chars)</label>
+            <input type="password" id="resetNewPass" required minlength="6" placeholder="Naya strong password" autocomplete="new-password" />
+          </div>
+          <div class="form-group">
+            <label for="resetConfirmPass">Confirm Password</label>
+            <input type="password" id="resetConfirmPass" required minlength="6" placeholder="Password dobara likhein" autocomplete="new-password" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" data-close="modalResetPassword">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btnCompleteReset">✅ Save &amp; Login</button>
         </div>
       </form>
     </div>

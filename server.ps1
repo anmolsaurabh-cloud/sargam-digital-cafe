@@ -869,6 +869,30 @@ function Get-MimeType($filePath) {
   }
 }
 
+function Send-LocalResetEmail($adminObj, [string]$toEmail, [string]$resetUrl) {
+  $subject = "Sargam Digital Cafe — Admin Password Reset Link"
+  $bodyTxt = "Sargam Digital Cafe Admin Password Reset`n`nApna naya Admin User ID aur Password set karne ke liye is link ko kholein (15 minutes tak valid):`n$resetUrl`n`nAgar aapne yeh request nahi ki toh ignore karein."
+  if ($adminObj.mailerUrl) {
+    $payload = @{ secret = "$($adminObj.mailerSecret)"; to = $toEmail; subject = $subject; text = $bodyTxt; html = "<p><a href='$resetUrl'>Reset Admin Password</a></p>" } | ConvertTo-Json
+    $null = Invoke-RestMethod -Uri "$($adminObj.mailerUrl)" -Method Post -ContentType "application/json" -Body $payload -TimeoutSec 15
+    return
+  }
+  if ($adminObj.smtpUser -and $adminObj.smtpPass) {
+    $msg = New-Object System.Net.Mail.MailMessage
+    $msg.From = "$($adminObj.smtpUser)"
+    $msg.To.Add($toEmail)
+    $msg.Subject = $subject
+    $msg.Body = $bodyTxt
+    $smtp = New-Object System.Net.Mail.SmtpClient("smtp.gmail.com", 587)
+    $smtp.EnableSsl = $true
+    $smtp.Credentials = New-Object System.Net.NetworkCredential("$($adminObj.smtpUser)", "$($adminObj.smtpPass)")
+    $smtp.Send($msg)
+    $msg.Dispose(); $smtp.Dispose()
+    return
+  }
+  throw "Local recovery email / mailer abhi setup nahi hai. Admin Panel me email settings save karein."
+}
+
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Prefixes.Add("http://127.0.0.1:$Port/")
@@ -913,6 +937,7 @@ try {
             $sec = Get-RandomHex 32
             $adminObj = [PSCustomObject]@{
               userId        = $uid
+              adminEmail    = if ($body.adminEmail) { "$($body.adminEmail)".Trim() } else { "" }
               salt          = $salt
               hash          = (Get-PasswordHash $pwd $salt)
               sessionSecret = $sec
@@ -943,6 +968,72 @@ try {
       }
       elseif ($path -eq "/api/auth/logout" -and $method -eq "POST") {
         Send-Json $ctx @{ ok = $true; authenticated = $false } 200 "sdc_admin=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+      }
+      elseif ($path -eq "/api/auth/request-reset" -and $method -eq "POST") {
+        $adminObj = Read-JsonFile $AdminPath $null
+        if (-not $adminObj -or -not $adminObj.adminEmail -or (-not $adminObj.mailerUrl -and -not ($adminObj.smtpUser -and $adminObj.smtpPass))) {
+          Send-Json $ctx @{ ok = $false; error = "Local recovery email/mailer set nahi hai (ya data\\admin.json delete karke reset kar sakte hain)." } 503
+        } else {
+          $body = (Read-Body $req) | ConvertFrom-Json
+          $inpEmail = "$($body.email)".Trim().ToLowerInvariant()
+          if (-not $inpEmail -or $inpEmail -notmatch '@') {
+            Send-Json $ctx @{ ok = $false; error = "Sahi registered email daalein." } 400
+          } else {
+            if (Test-TimingSafeEqual $inpEmail "$($adminObj.adminEmail)".Trim().ToLowerInvariant()) {
+              $rawTok = Get-RandomHex 32
+              $tokHash = Get-PasswordHash $rawTok "reset-v1"
+              $adminObj | Add-Member -NotePropertyName resetHash -NotePropertyValue $tokHash -Force
+              $adminObj | Add-Member -NotePropertyName resetExp -NotePropertyValue ([DateTimeOffset]::UtcNow.AddMinutes(15).ToUnixTimeMilliseconds()) -Force
+              Write-JsonFile $AdminPath $adminObj
+              $resetUrl = "http://localhost:$Port/?reset_token=$rawTok"
+              Send-LocalResetEmail $adminObj "$($adminObj.adminEmail)" $resetUrl
+            }
+            Send-Json $ctx @{ ok = $true; message = "Agar yeh email registered Admin Email se match karta hai, toh reset link bhej diya gaya hai." }
+          }
+        }
+      }
+      elseif ($path -eq "/api/auth/reset-password" -and $method -eq "POST") {
+        $adminObj = Read-JsonFile $AdminPath $null
+        $body = (Read-Body $req) | ConvertFrom-Json
+        $rawTok = "$($body.token)".Trim()
+        $newUid = "$($body.newUserId)".Trim()
+        $newPwd = "$($body.newPassword)"
+        if ($rawTok.Length -lt 32) {
+          Send-Json $ctx @{ ok = $false; error = "Invalid reset token." } 400
+        } elseif ($newUid.Length -lt 3 -or $newPwd.Length -lt 6) {
+          Send-Json $ctx @{ ok = $false; error = "User ID kam se kam 3 aur Password 6 characters ka rakhein." } 400
+        } else {
+          $tokHash = Get-PasswordHash $rawTok "reset-v1"
+          $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+          if (-not $adminObj -or -not $adminObj.resetHash -or $nowMs -gt [int64]$adminObj.resetExp -or -not (Test-TimingSafeEqual $tokHash "$($adminObj.resetHash)")) {
+            Send-Json $ctx @{ ok = $false; error = "Reset link galat ya expire ho chuka hai." } 400
+          } else {
+            $salt = Get-RandomHex 16
+            $sec = Get-RandomHex 32
+            $adminObj.userId = $newUid
+            $adminObj.salt = $salt
+            $adminObj.hash = (Get-PasswordHash $newPwd $salt)
+            $adminObj.sessionSecret = $sec
+            $adminObj | Add-Member -NotePropertyName resetHash -NotePropertyValue "" -Force
+            $adminObj | Add-Member -NotePropertyName resetExp -NotePropertyValue 0 -Force
+            Write-JsonFile $AdminPath $adminObj
+            $cookie = New-AdminCookie $adminObj
+            Send-Json $ctx @{ ok = $true; authenticated = $true; userId = $newUid } 200 $cookie
+          }
+        }
+      }
+      elseif ($path -eq "/api/auth/recovery-config" -and $method -eq "POST") {
+        $adminObj = Read-JsonFile $AdminPath $null
+        $sess = Get-AdminSession $req $adminObj
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
+          $body = (Read-Body $req) | ConvertFrom-Json
+          if ($null -ne $body.adminEmail) { $adminObj | Add-Member -NotePropertyName adminEmail -NotePropertyValue "$($body.adminEmail)".Trim() -Force }
+          if ($null -ne $body.mailerUrl)  { $adminObj | Add-Member -NotePropertyName mailerUrl -NotePropertyValue "$($body.mailerUrl)".Trim() -Force }
+          if ($null -ne $body.smtpUser)   { $adminObj | Add-Member -NotePropertyName smtpUser -NotePropertyValue "$($body.smtpUser)".Trim() -Force }
+          if ($body.smtpPass)             { $adminObj | Add-Member -NotePropertyName smtpPass -NotePropertyValue "$($body.smtpPass)".Trim() -Force }
+          Write-JsonFile $AdminPath $adminObj
+          Send-Json $ctx @{ ok = $true }
+        }
       }
       elseif ($path -eq "/api/auth/change-password" -and $method -eq "POST") {
         $adminObj = Read-JsonFile $AdminPath $null

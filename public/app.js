@@ -770,7 +770,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     searchInput.focus();
   }
-  if (e.key === 'Escape') ['modalDetails', 'modalAiPhoto', 'modalSettings', 'modalAddItem', 'modalAdminLogin'].forEach(closeModal);
+  if (e.key === 'Escape') ['modalDetails', 'modalAiPhoto', 'modalSettings', 'modalAddItem', 'modalAdminLogin', 'modalResetPassword'].forEach(closeModal);
 });
 
 document.getElementById('btnRefresh').addEventListener('click', () => loadFeeds(true));
@@ -803,6 +803,31 @@ function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
 document.querySelectorAll('.modal-backdrop').forEach(bd => bd.addEventListener('click', e => { if (e.target === bd) closeModal(bd.id); }));
 
+function showAdminAuthPane(mode = 'login') {
+  const loginForm = document.getElementById('formAdminLogin');
+  const forgotForm = document.getElementById('formForgotReset');
+  const isForgot = mode === 'forgot';
+  loginForm.classList.toggle('hidden', isForgot);
+  forgotForm.classList.toggle('hidden', !isForgot);
+
+  if (isForgot) {
+    document.getElementById('adminModalTitle').textContent = '📧 Reset Password via Email';
+    document.getElementById('adminModalSub').textContent = 'Registered Admin email par 15-min valid Reset Link bhejein.';
+    document.getElementById('forgotError').classList.add('hidden');
+    document.getElementById('forgotSuccess').classList.add('hidden');
+    setTimeout(() => document.getElementById('resetEmailInput').focus(), 50);
+  } else {
+    const isSetup = (state.serverMode === 'local' && !state.authInitialized);
+    document.getElementById('adminModalTitle').textContent = isSetup ? '🔐 First-Time Admin Setup' : '🔒 Admin Login';
+    document.getElementById('adminModalSub').textContent = isSetup
+      ? 'Apna pehla Admin User ID aur Password banayein (sirf aap hi edit kar payenge).'
+      : 'Logo, Cafe Name aur Links sirf Admin change kar sakta hai.';
+    document.getElementById('adminSetupEmailGroup').classList.toggle('hidden', !isSetup);
+    document.getElementById('btnShowForgotPane').classList.toggle('hidden', isSetup);
+    document.getElementById('btnAdminSubmit').textContent = isSetup ? 'Save & Unlock Admin' : 'Unlock Admin Panel';
+  }
+}
+
 function openAdminModal() {
   if (!state.hasApi) {
     showToast('Static hosting par backend API nahi hai — https://sargamcafe.pages.dev/ ya localhost use karein.');
@@ -811,17 +836,94 @@ function openAdminModal() {
   const errEl = document.getElementById('adminLoginError');
   errEl.classList.add('hidden');
   errEl.textContent = '';
-
-  const isSetup = (state.serverMode === 'local' && !state.authInitialized);
-  document.getElementById('adminModalTitle').textContent = isSetup ? '🔐 First-Time Admin Setup' : '🔒 Admin Login';
-  document.getElementById('adminModalSub').textContent = isSetup
-    ? 'Apna pehla Admin User ID aur Password banayein (sirf aap hi edit kar payenge).'
-    : 'Logo, Cafe Name aur Links sirf Admin change kar sakta hai.';
-  document.getElementById('btnAdminSubmit').textContent = isSetup ? 'Save & Unlock Admin' : 'Unlock Admin Panel';
   document.getElementById('adminPasswordInput').value = '';
+  showAdminAuthPane('login');
   openModal('modalAdminLogin');
   setTimeout(() => document.getElementById('adminUserIdInput').focus(), 50);
 }
+
+document.getElementById('btnShowForgotPane').addEventListener('click', () => showAdminAuthPane('forgot'));
+document.getElementById('btnBackToLogin').addEventListener('click', () => showAdminAuthPane('login'));
+
+document.getElementById('formForgotReset').addEventListener('submit', async e => {
+  e.preventDefault();
+  const errEl = document.getElementById('forgotError');
+  const okEl = document.getElementById('forgotSuccess');
+  const btn = document.getElementById('btnSendResetLink');
+  errEl.classList.add('hidden');
+  okEl.classList.add('hidden');
+  const email = document.getElementById('resetEmailInput').value.trim();
+  const origTxt = btn.textContent;
+  btn.textContent = '⏳ Sending...';
+  btn.disabled = true;
+  try {
+    const res = await fetchJson('./api/auth/request-reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    okEl.textContent = `✅ ${res.message || 'Reset link email par bhej diya gaya hai!'}`;
+    okEl.classList.remove('hidden');
+  } catch (err) {
+    errEl.textContent = err.message || 'Email send failed.';
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.textContent = origTxt;
+    btn.disabled = false;
+  }
+});
+
+let pendingResetToken = '';
+function checkUrlResetToken() {
+  const params = new URLSearchParams(window.location.search);
+  const tok = params.get('reset_token');
+  if (!tok) return;
+  pendingResetToken = tok;
+  params.delete('reset_token');
+  const cleanUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '') + window.location.hash;
+  window.history.replaceState({}, '', cleanUrl);
+  document.getElementById('completeResetErr').classList.add('hidden');
+  document.getElementById('resetNewPass').value = '';
+  document.getElementById('resetConfirmPass').value = '';
+  openModal('modalResetPassword');
+}
+
+document.getElementById('formCompleteReset').addEventListener('submit', async e => {
+  e.preventDefault();
+  const errEl = document.getElementById('completeResetErr');
+  errEl.classList.add('hidden');
+  const newUserId = document.getElementById('resetNewUserId').value.trim();
+  const newPassword = document.getElementById('resetNewPass').value;
+  const confirmPassword = document.getElementById('resetConfirmPass').value;
+  if (newPassword !== confirmPassword) {
+    errEl.textContent = 'Dono password same nahi hain.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  try {
+    const res = await fetchJson('./api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: pendingResetToken, newUserId, newPassword })
+    });
+    if (res.ok) {
+      pendingResetToken = '';
+      state.isAdmin = true;
+      state.authInitialized = true;
+      state.adminUser = res.userId || newUserId;
+      await refreshCustomItems();
+      syncAdminUI();
+      renderTicker();
+      renderNotifications();
+      renderCards();
+      closeModal('modalResetPassword');
+      showToast('✅ Naya User ID & Password save ho gaya — Admin unlocked!');
+    }
+  } catch (err) {
+    errEl.textContent = err.message || 'Reset failed.';
+    errEl.classList.remove('hidden');
+  }
+});
 
 document.getElementById('btnToggleAdminPass').addEventListener('click', () => {
   const inp = document.getElementById('adminPasswordInput');
@@ -855,12 +957,16 @@ document.getElementById('formAdminLogin').addEventListener('submit', async e => 
   errEl.classList.add('hidden');
   const userId = document.getElementById('adminUserIdInput').value.trim();
   const password = document.getElementById('adminPasswordInput').value;
-  const endpoint = (state.serverMode === 'local' && !state.authInitialized) ? './api/auth/setup' : './api/auth/login';
+  const isSetup = (state.serverMode === 'local' && !state.authInitialized);
+  const endpoint = isSetup ? './api/auth/setup' : './api/auth/login';
+  const payload = isSetup
+    ? { userId, password, adminEmail: document.getElementById('adminSetupEmail').value.trim() }
+    : { userId, password };
   try {
     const res = await fetchJson(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, password })
+      body: JSON.stringify(payload)
     });
     if (res.ok) {
       state.isAdmin = true;
@@ -1174,5 +1280,5 @@ document.getElementById('cardsGrid').addEventListener('click', async e => {
 
 updateClock();
 setInterval(updateClock, 1000);
-loadAll();
+loadAll().then(() => checkUrlResetToken());
 setInterval(() => loadFeeds(false), 15 * 60 * 1000);
