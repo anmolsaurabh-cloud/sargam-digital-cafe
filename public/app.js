@@ -12,6 +12,7 @@ const state = {
   category: 'all',
   univFilter: 'all',
   univPurpose: 'all',
+  biharFilter: 'all',
   query: '',
   expiredHidden: 0,
   seenIds: new Set(JSON.parse(localStorage.getItem('sdc_seen_ids') || '[]')),
@@ -19,6 +20,7 @@ const state = {
 };
 
 const CAT_LABELS = {
+  bihar_special: 'Special Bihar',
   jaruri_services: 'Jaruri Service',
   universities: 'Bihar University',
   forms: 'Form / Vacancy',
@@ -104,6 +106,7 @@ function applyConfig(cfg) {
 
 const SECTION_TOGGLES = [
   { id: 'closing_soon', label: '⏰ Closing in 5 Days' },
+  { id: 'bihar_special', label: '🗺️ Special Bihar' },
   { id: 'jaruri_services', label: '⚡ Jaruri Services' },
   { id: 'universities', label: '🏫 Bihar Universities' },
   { id: 'forms', label: '📋 Forms & Jobs' },
@@ -157,14 +160,35 @@ function animateStatNum(id, target) {
   requestAnimationFrame(step);
 }
 
+function isBiharItem(it) {
+  if (!it) return false;
+  if (it.category === 'bihar_special') return true;
+  if (it.category === 'universities') return false;
+  const src = String(it.source || '');
+  if (/FastJob\s*Bihar|BiharHelp|Bihar/i.test(src)) return true;
+  const hay = `${it.title || ''} ${it.url || ''} ${it.summary || ''}`;
+  return /\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\brtps\b|\bepds\b|\bsmartpds\b|\bbhumi\b|\budyami\b|\belabharthi\b|\bnbpdcl\b|\bsbpdcl\b|\bpatna\b|\bdlrs\b|\b7nishchay\b/i.test(hay);
+}
+
+function getBiharSubType(it) {
+  if (it.biharType) return it.biharType;
+  if (it.category === 'scholarships' || /medhasoft|pms|protsahan|kanya\s*utthan|scholarship/i.test(it.title || '')) return 'scholarships';
+  if (it.category === 'schemes' || /udyami|7nishchay|nishchay|yojana|pension|labharthi|agriculture|kisan/i.test(it.title || '')) return 'schemes';
+  if (it.category === 'jaruri_services' || it.category === 'offline_forms' || /rtps|epds|ration|bhumi|bijli|nbpdcl|sbpdcl|serviceonline|biharone/i.test(`${it.title} ${it.url}`)) return 'services';
+  return 'vacancy';
+}
+
 function updateCounts(all) {
   const cClosing = all.filter(x => x.closingSoon).length;
+  const cBihar = all.filter(isBiharItem).length;
   const cUniv = all.filter(x => x.category === 'universities').length;
   const cForms = all.filter(x => x.category === 'forms').length;
   const cTools = all.filter(x => x.category === 'resume_tools').length;
 
   document.getElementById('countAll').textContent = all.length;
   document.getElementById('countClosing').textContent = cClosing;
+  const bEl = document.getElementById('countBihar');
+  if (bEl) bEl.textContent = cBihar;
   document.getElementById('countJaruri').textContent = all.filter(x => x.category === 'jaruri_services').length;
   document.getElementById('countUniv').textContent = cUniv;
   document.getElementById('countForms').textContent = cForms;
@@ -454,11 +478,17 @@ function renderCards() {
   updateCounts(all);
 
   document.getElementById('univFilterRow').classList.toggle('hidden', state.category !== 'universities');
+  const bihRow = document.getElementById('biharFilterRow');
+  if (bihRow) bihRow.classList.toggle('hidden', state.category !== 'bihar_special');
 
   const q = state.query.trim().toLowerCase();
   renderedList = all.filter(it => {
     if (state.category === 'pinned' && !it.pinned) return false;
     else if (state.category === 'closing_soon' && !it.closingSoon) return false;
+    else if (state.category === 'bihar_special') {
+      if (!isBiharItem(it)) return false;
+      if (state.biharFilter !== 'all' && getBiharSubType(it) !== state.biharFilter) return false;
+    }
     else if (state.category !== 'all' && state.category !== 'pinned' && state.category !== 'closing_soon' && it.category !== state.category) return false;
 
     if (state.category === 'universities' && state.univFilter !== 'all') {
@@ -500,7 +530,7 @@ function renderCards() {
           <span style="font-size:11px;color:var(--text-muted)">${esc(it.source || '')}</span>
         </div>
         <h3 class="card-title">${esc(it.title)}</h3>
-        ${qual && !it.isCustom ? `<div class="qual-pill">🎓 <span><b>Qualification:</b> ${esc(qual)}</span></div>` : ''}
+        ${qual && (!it.isCustom || it.category === 'bihar_special') ? `<div class="qual-pill">🎓 <span><b>Qualification:</b> ${esc(qual)}</span></div>` : ''}
         ${it.category === 'universities' && (it.uPurpose || it.uCourse || it.uSem || it.uSession) ? `
           <div class="univ-meta-chips">
             ${it.uPurpose ? `<span class="um-chip um-purpose">📌 ${esc(it.uPurpose)}</span>` : ''}
@@ -896,6 +926,14 @@ document.querySelectorAll('.subpill[data-upurp]').forEach(btn => {
   btn.addEventListener('click', () => {
     state.univPurpose = btn.dataset.upurp;
     document.querySelectorAll('.subpill[data-upurp]').forEach(b => b.classList.toggle('active', b.dataset.upurp === state.univPurpose));
+    renderCards();
+  });
+});
+
+document.querySelectorAll('.subpill[data-btype]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.biharFilter = btn.dataset.btype;
+    document.querySelectorAll('.subpill[data-btype]').forEach(b => b.classList.toggle('active', b.dataset.btype === state.biharFilter));
     renderCards();
   });
 });

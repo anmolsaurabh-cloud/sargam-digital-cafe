@@ -124,6 +124,7 @@
       <div class="tabs-row" id="tabsRow">
         <button class="tab active" data-cat="all">All <span class="tab-cnt" id="countAll">0</span></button>
         <button class="tab tab-urgent" data-cat="closing_soon">⏰ Closing in 5 Days <span class="tab-cnt" id="countClosing">0</span></button>
+        <button class="tab tab-bihar" data-cat="bihar_special">🗺️ Special Bihar <span class="tab-cnt" id="countBihar">0</span></button>
         <button class="tab tab-highlight" data-cat="jaruri_services">⚡ Jaruri Services <span class="tab-cnt" id="countJaruri">0</span></button>
         <button class="tab" data-cat="universities">🏫 Bihar Universities <span class="tab-cnt" id="countUniv">0</span></button>
         <button class="tab" data-cat="forms">📋 Forms &amp; Jobs <span class="tab-cnt" id="countForms">0</span></button>
@@ -157,6 +158,18 @@
           <button class="subpill" data-upurp="Admission">🎓 Admission</button>
           <button class="subpill" data-upurp="Program">📅 Exam Program / Notice</button>
           <button class="subpill" data-upurp="Degree">📜 Degree / Migration</button>
+        </div>
+      </div>
+
+      <!-- Special Bihar Sub-Filter (Visible when Special Bihar tab is active) -->
+      <div class="hidden" id="biharFilterRow">
+        <div class="subfilter-row">
+          <span class="subfilter-label">🗺️ Bihar Filter:</span>
+          <button class="subpill active" data-btype="all">All Bihar</button>
+          <button class="subpill" data-btype="vacancy">📋 Bihar Vacancy &amp; Admit</button>
+          <button class="subpill" data-btype="schemes">🏛️ Bihar Schemes</button>
+          <button class="subpill" data-btype="scholarships">🎓 Bihar Scholarships</button>
+          <button class="subpill" data-btype="services">⚡ Bihar Services (RTPS/Bijli/Bhumi)</button>
         </div>
       </div>
 
@@ -467,6 +480,7 @@
           <div class="form-group">
             <label for="itemCategory">Category</label>
             <select id="itemCategory">
+              <option value="bihar_special">🗺️ Special Bihar</option>
               <option value="jaruri_services">Jaruri Services</option>
               <option value="universities">Bihar Universities</option>
               <option value="forms">Forms &amp; Vacancies</option>

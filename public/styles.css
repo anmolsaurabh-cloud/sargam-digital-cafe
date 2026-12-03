@@ -299,6 +299,8 @@ body.dark .top-header {
 .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28); }
 .tab-highlight:not(.active) { border-color: rgba(234, 88, 12, 0.35); color: var(--accent); background: var(--accent-soft); }
 .tab-urgent:not(.active) { border-color: rgba(220, 38, 38, 0.4); color: #dc2626; background: rgba(220, 38, 38, 0.08); }
+.tab-bihar:not(.active) { border-color: rgba(249, 115, 22, 0.48); color: #c2410c; background: rgba(249, 115, 22, 0.1); }
+body.dark .tab-bihar:not(.active) { color: #fb923c; background: rgba(249, 115, 22, 0.16); }
 .tab-studio:not(.active) { border-color: rgba(124, 58, 237, 0.4); color: var(--purple); background: var(--purple-soft); }
 .tab-bg:not(.active) { border-color: rgba(13, 148, 136, 0.4); color: var(--teal); background: var(--teal-soft); }
 
@@ -435,6 +437,8 @@ body.dark .cat-offline_forms { background: rgba(148, 163, 184, 0.18); color: #cb
 body.dark .cat-resume_tools { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
 .cat-bg_remover { background: #ccfbf1; color: #0f766e; }
 body.dark .cat-bg_remover { background: rgba(20, 184, 166, 0.2); color: #5eead4; }
+.cat-bihar_special { background: #ffedd5; color: #c2410c; }
+body.dark .cat-bihar_special { background: rgba(249, 115, 22, 0.2); color: #fdba74; }
 
 .new-tag { background: #dc2626; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; }
 .urgent-tag { background: #ea580c; color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; }
@@ -856,6 +860,7 @@ body.dark .wa-head h4 { color: #4ade80; }
 .item-card[data-cat="jaruri_services"] { border-left-color: #ea580c; }
 .item-card[data-cat="resume_tools"] { border-left-color: #7c3aed; }
 .item-card[data-cat="bg_remover"] { border-left-color: #0891b2; }
+.item-card[data-cat="bihar_special"] { border-left-color: #f97316; }
 
 .qual-pill {
   display: inline-flex;
