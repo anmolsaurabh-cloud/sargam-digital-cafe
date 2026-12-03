@@ -235,12 +235,46 @@ function renderNotifications() {
 let renderedList = [];
 const detailCache = new Map();
 let staticDetailsPromise = null;
+let staticDetailsMap = null;
 
 async function getStaticDetailsMap() {
   if (!staticDetailsPromise) {
-    staticDetailsPromise = fetchJson('./data/details_cache.json').catch(() => ({}));
+    staticDetailsPromise = fetchJson('./data/details_cache.json')
+      .then(m => { staticDetailsMap = m || {}; return staticDetailsMap; })
+      .catch(() => { staticDetailsMap = {}; return staticDetailsMap; });
   }
   return staticDetailsPromise;
+}
+
+function getCardQualification(it) {
+  if (it.qualification) return it.qualification;
+  if (it.eligibility) return it.eligibility;
+  const det = detailCache.get(it.url) || (staticDetailsMap && staticDetailsMap[it.url]);
+  if (det) {
+    let raw = '';
+    if (Array.isArray(det.eligibility) && det.eligibility.length) raw = det.eligibility[0];
+    else if (Array.isArray(det.vacancyTables)) {
+      for (const tbl of det.vacancyTables) {
+        const ec = (tbl.headers || []).findIndex(h => /Eligibility|Qualification|Education|Degree/i.test(h));
+        if (ec >= 0 && tbl.rows && tbl.rows[0] && tbl.rows[0][ec]) {
+          raw = tbl.rows[0][ec];
+          break;
+        }
+      }
+    }
+    if (raw) {
+      raw = raw.replace(/^[^:]{2,35}:\s*/, '').trim();
+      return raw.length > 74 ? `${raw.slice(0, 71)}...` : raw;
+    }
+  }
+  const t = String(it.title || '');
+  if (/\b10\+2\b|Inter\s*Level|Intermediate|\b12th\b/i.test(t)) return '10+2 (12th Pass)';
+  if (/\b10th\b|Matric/i.test(t)) return '10th Pass (Matric)';
+  if (/\bITI\b/i.test(t)) return '10th + ITI Trade';
+  if (/Diploma|Polytechnic/i.test(t)) return 'Diploma / Engineering';
+  if (/B\.?Ed\b/i.test(t)) return 'Graduation + B.Ed / D.El.Ed';
+  if (/Graduate|Degree|CGL|PCS|UPSC/i.test(t)) return 'Bachelor Degree (Graduate)';
+  return '';
 }
 
 async function getItemDetailsData(item) {
@@ -452,8 +486,10 @@ function renderCards() {
     return;
   }
 
-  grid.innerHTML = renderedList.map((it, idx) => `
-    <article class="item-card" data-idx="${idx}" style="--stagger:${Math.min(idx, 12)}">
+  grid.innerHTML = renderedList.map((it, idx) => {
+    const qual = getCardQualification(it);
+    return `
+    <article class="item-card" data-idx="${idx}" data-cat="${esc(it.category)}" style="--stagger:${Math.min(idx, 12)}">
       <div>
         <div class="card-top">
           <div class="badge-row">
@@ -464,6 +500,7 @@ function renderCards() {
           <span style="font-size:11px;color:var(--text-muted)">${esc(it.source || '')}</span>
         </div>
         <h3 class="card-title">${esc(it.title)}</h3>
+        ${qual && !it.isCustom ? `<div class="qual-pill">🎓 <span><b>Qualification:</b> ${esc(qual)}</span></div>` : ''}
         ${it.category === 'universities' && (it.uPurpose || it.uCourse || it.uSem || it.uSession) ? `
           <div class="univ-meta-chips">
             ${it.uPurpose ? `<span class="um-chip um-purpose">📌 ${esc(it.uPurpose)}</span>` : ''}
@@ -489,8 +526,8 @@ function renderCards() {
           <a class="mini-btn" href="${esc(it.url)}" target="_blank" rel="noopener" title="Direct Open" data-direct="1">Open ↗</a>
         </div>
       </div>
-    </article>
-  `).join('');
+    </article>`;
+  }).join('');
 }
 
 function renderWhatsAppBox(waText) {
@@ -565,10 +602,20 @@ async function openItemDetails(item) {
     const det = await getItemDetailsData(item);
     const datesArr = (det.dates && det.dates.length) ? det.dates : (item.lastDate ? [`Last Date: ${item.lastDate}`] : []);
     const feesArr = det.fees || [];
-    const eligArr = det.eligibility || [];
+    const tables = det.vacancyTables || [];
+    let eligArr = det.eligibility || [];
+    if (!eligArr.length && tables.length) {
+      tables.forEach(tbl => {
+        const ec = (tbl.headers || []).findIndex(h => /Eligibility|Qualification|Education|Degree/i.test(h));
+        if (ec >= 0) {
+          (tbl.rows || []).forEach(r => {
+            if (r[ec]) eligArr.push(`${r[0] || 'Post'}: ${r[ec]}`);
+          });
+        }
+      });
+    }
     const ageArr = det.ageLimit || [];
     const docsArr = det.documents || [];
-    const tables = det.vacancyTables || [];
 
     const datesHtml = datesArr.length
       ? `<div class="det-box"><h4>📅 Important Dates (Start / Last Date)</h4><ul class="det-bullets">${datesArr.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`
@@ -577,8 +624,8 @@ async function openItemDetails(item) {
       ? `<div class="det-box"><h4>💰 Category-Wise Application Fee</h4><ul class="det-bullets">${feesArr.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>`
       : '';
     const eligHtml = (eligArr.length || ageArr.length)
-      ? `<div class="det-box"><h4>🎓 Eligibility &amp; Age Limit (Kon Apply Kar Sakta Hai)</h4><ul class="det-bullets">${eligArr.map(e => `<li>${esc(e)}</li>`).join('')}${ageArr.map(a => `<li><b>Age:</b> ${esc(a)}</li>`).join('')}</ul></div>`
-      : '';
+      ? `<div class="det-box det-qual"><h4>🎓 Education Qualification &amp; Age Limit (Kon Apply Kar Sakta Hai)</h4><ul class="det-bullets">${eligArr.map(e => `<li>${esc(e)}</li>`).join('')}${ageArr.map(a => `<li><b>Age:</b> ${esc(a)}</li>`).join('')}</ul></div>`
+      : `<div class="det-box det-qual"><h4>🎓 Education Qualification</h4><p>${esc(getCardQualification(item) || 'Official Notification PDF me poori qualification details dekhein.')}</p></div>`;
     const tablesHtml = tables.map(t => `
       <div class="det-box">
         <h4>💺 ${esc(t.title || 'Vacancy & Seat Details')} ${det.totalPost ? `(${esc(det.totalPost)})` : ''}</h4>
@@ -603,9 +650,9 @@ async function openItemDetails(item) {
     const waText = buildWhatsAppPost(item, det);
     body.innerHTML = `
       ${det.shortInfo ? `<div class="det-box"><h4>ℹ️ Short Information ${det.totalPost ? `• Total: ${esc(det.totalPost)}` : ''}</h4><p>${esc(det.shortInfo)}</p></div>` : ''}
+      ${eligHtml}
       ${(datesHtml || feesHtml) ? `<div class="det-grid">${datesHtml}${feesHtml}</div>` : ''}
       ${tablesHtml}
-      ${eligHtml}
       ${docsHtml}
       ${extraHtml}
       ${actionsHtml}
@@ -649,6 +696,8 @@ function syncAdminUI() {
     docBtn.classList.toggle('hidden', !isAdm && hidden.has('doc_scanner'));
     docBtn.classList.toggle('tab-admin-hidden', isAdm && hidden.has('doc_scanner'));
   }
+  const heroScanBtn = document.getElementById('heroScannerBtn');
+  if (heroScanBtn) heroScanBtn.classList.toggle('hidden', !isAdm && hidden.has('doc_scanner'));
 
   document.querySelectorAll('.tab[data-cat]').forEach(btn => {
     const cat = btn.dataset.cat;
@@ -711,6 +760,9 @@ async function loadFeeds(force = false) {
     renderTicker();
     renderNotifications();
     renderCards();
+    if (!staticDetailsMap) {
+      getStaticDetailsMap().then(() => renderCards());
+    }
     if (force) showToast(state.serverMode === 'local' ? 'Sabhi forms, universities & schemes update ho gayi!' : 'Cloud feed reload ho gaya! (Har 1 ghante auto-update hota hai)');
   } catch {
     document.getElementById('syncChip').textContent = 'Offline Mode';
@@ -817,13 +869,20 @@ document.querySelectorAll('#quickChips [data-q]').forEach(chip => {
   });
 });
 
+const heroAiPhotoBtn = document.getElementById('heroAiPhotoBtn');
+if (heroAiPhotoBtn) heroAiPhotoBtn.addEventListener('click', () => openAiPhotoMakerModal());
+
 const scrollTopBtn = document.getElementById('btnScrollTop');
-if (scrollTopBtn) {
-  window.addEventListener('scroll', () => {
-    scrollTopBtn.classList.toggle('hidden', window.scrollY < 340);
-  }, { passive: true });
-  scrollTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
-}
+const scrollProgBar = document.getElementById('scrollProgressBar');
+window.addEventListener('scroll', () => {
+  const y = window.scrollY;
+  if (scrollTopBtn) scrollTopBtn.classList.toggle('hidden', y < 340);
+  if (scrollProgBar) {
+    const h = document.documentElement.scrollHeight - window.innerHeight;
+    scrollProgBar.style.width = h > 0 ? `${Math.min(100, (y / h) * 100)}%` : '0%';
+  }
+}, { passive: true });
+if (scrollTopBtn) scrollTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
 document.querySelectorAll('.subpill[data-univ]').forEach(btn => {
   btn.addEventListener('click', () => {

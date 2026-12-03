@@ -3,11 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="theme-color" content="#1d4ed8" />
   <title>Sargam Digital Cafe — Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <div class="scroll-progress" id="scrollProgressBar"></div>
   <div class="ticker-bar">
     <span class="ticker-badge"><span class="pulse-dot"></span> LIVE</span>
     <div class="ticker-track">
@@ -60,40 +64,60 @@
   </header>
 
   <main class="container">
-    <!-- Interactive Decision KPI Strip (Clickable Quick Filters) -->
-    <section class="hero-stats" id="heroStats" aria-label="Quick Portal Overview">
-      <button type="button" class="stat-card stat-urgent" data-hero-cat="closing_soon">
-        <div class="stat-icon">⏰</div>
-        <div class="stat-info">
-          <span class="stat-num" id="statClosing">0</span>
-          <span class="stat-lbl">Closing in 5 Days</span>
+    <!-- Flagship Animated Aurora Command Hero -->
+    <section class="command-hero" aria-label="Portal Highlights">
+      <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+      <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
+
+      <div class="hero-top">
+        <div class="hero-copy">
+          <span class="hero-pill"><span class="pulse-dot"></span> 24×7 AUTO-UPDATED • BIHAR &amp; ALL INDIA</span>
+          <h2 class="hero-title">Sarkari Forms, Universities &amp; Digital Studio — Ek Jagah</h2>
+          <p class="hero-sub">Qualification, Last Date, Category Fee &amp; Direct Links 1 click me dekhein — ya neeche studio tools kholein.</p>
         </div>
-        <span class="stat-arrow">→</span>
-      </button>
-      <button type="button" class="stat-card stat-univ" data-hero-cat="universities">
-        <div class="stat-icon">🏫</div>
-        <div class="stat-info">
-          <span class="stat-num" id="statUniv">0</span>
-          <span class="stat-lbl">Bihar Universities</span>
+        <div class="hero-studio-dock" id="heroStudioDock">
+          <a class="hero-studio-btn" id="heroScannerBtn" href="./doc-scanner.html" target="_blank" rel="noopener"><span>📑</span> Doc &amp; ID Scanner</a>
+          <button type="button" class="hero-studio-btn" id="heroAiPhotoBtn"><span>📸</span> AI Passport Photo</button>
+          <a class="hero-studio-btn" href="./resume.html" target="_blank" rel="noopener"><span>📄</span> Resume Maker</a>
+          <a class="hero-studio-btn" href="./biodata.html" target="_blank" rel="noopener"><span>🪪</span> Vivah Biodata</a>
         </div>
-        <span class="stat-arrow">→</span>
-      </button>
-      <button type="button" class="stat-card stat-forms" data-hero-cat="forms">
-        <div class="stat-icon">📋</div>
-        <div class="stat-info">
-          <span class="stat-num" id="statForms">0</span>
-          <span class="stat-lbl">Active Govt Forms</span>
-        </div>
-        <span class="stat-arrow">→</span>
-      </button>
-      <button type="button" class="stat-card stat-tools" data-hero-cat="resume_tools">
-        <div class="stat-icon">✨</div>
-        <div class="stat-info">
-          <span class="stat-num" id="statTools">0</span>
-          <span class="stat-lbl">Free AI &amp; Print Tools</span>
-        </div>
-        <span class="stat-arrow">→</span>
-      </button>
+      </div>
+
+      <!-- Interactive Decision KPI Strip (Clickable Quick Filters) -->
+      <div class="hero-stats" id="heroStats" aria-label="Quick Portal Overview">
+        <button type="button" class="stat-card stat-urgent" data-hero-cat="closing_soon">
+          <div class="stat-icon">⏰</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statClosing">0</span>
+            <span class="stat-lbl">Closing in 5 Days</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </button>
+        <button type="button" class="stat-card stat-univ" data-hero-cat="universities">
+          <div class="stat-icon">🏫</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statUniv">0</span>
+            <span class="stat-lbl">Bihar Universities</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </button>
+        <button type="button" class="stat-card stat-forms" data-hero-cat="forms">
+          <div class="stat-icon">📋</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statForms">0</span>
+            <span class="stat-lbl">Active Govt Forms</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </button>
+        <button type="button" class="stat-card stat-tools" data-hero-cat="resume_tools">
+          <div class="stat-icon">✨</div>
+          <div class="stat-info">
+            <span class="stat-num" id="statTools">0</span>
+            <span class="stat-lbl">Free AI &amp; Print Tools</span>
+          </div>
+          <span class="stat-arrow">→</span>
+        </button>
+      </div>
     </section>
 
     <section class="nav-bar">

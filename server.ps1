@@ -438,8 +438,9 @@ function Parse-BiharUniversities() {
 
 function Add-UniqueLine($list, [string]$line) {
   $t = ($line -replace '\s+', ' ').Trim()
+  $t = ($t -replace '(?i)\s*(?:More\s+(?:Eligibility|Details)\s+)*Read\s+the\s+(?:Full\s+)?Notification\.?$', '').Trim()
   if (-not $t -or $t.Length -lt 3) { return }
-  if ($t -match '(?i)^Sarkari\s*Result|^WWW\.|Android\s*App|Apple\s*IOS|Telegram|WhatsApp|Interested\s*Candidates|Pay\s*the\s*Exam\s*Fee\s*Through|adsbygoogle|window\.adsbygoogle|Push\(\{\}\)|Read\s*the\s*Notification|Check\s*Your\s*Details') { return }
+  if ($t -match '(?i)^Sarkari\s*Result|^WWW\.|Android\s*App|Apple\s*IOS|Telegram|WhatsApp|Interested\s*Candidates|Pay\s*the\s*Exam\s*Fee\s*Through|adsbygoogle|window\.adsbygoogle|Push\(\{\}\)|^Read\s*the\s*Notification|^Check\s*Your\s*Details') { return }
   if (-not $list.Contains($t)) { $list.Add($t) }
 }
 
@@ -504,125 +505,138 @@ function Get-PostDetails([string]$targetUrl) {
   $seenAction = @{}
   $spamLinks = 'play\.google\.com|itunes\.apple\.com|t\.me/|whatsapp\.com|youtube\.com|youtu\.be|facebook\.com|instagram\.com|twitter\.com|sarkariresultportal\.com|^https?://(?:www\.)?sarkariresult\.com/?$|^https?://(?:www\.)?fastjobsearchers\.com/?$'
 
-  # 1. Extract structured tables first (handles Category-Wise Seat Tables & Post/Eligibility Tables)
-  $tables = [regex]::Matches($html, '<table[^>]*>([\s\S]*?)</table>', 'IgnoreCase')
-  foreach ($tb in $tables) {
-    $tbHtml = $tb.Groups[1].Value
-    $trMatches = [regex]::Matches($tbHtml, '<tr[^>]*>([\s\S]*?)</tr>', 'IgnoreCase')
-    $activeTable = $null
-    $lastHeading = ""
+  # 1. Extract structured rows cleanly (avoids nested <table> regex cutoff)
+  $trMatches = [regex]::Matches($html, '<tr[^>]*>((?:(?!<tr\b)[\s\S])*?)</tr>', 'IgnoreCase')
+  $activeTable = $null
+  $eligCol = -1
+  foreach ($r in $trMatches) {
+    $rowHtml = $r.Groups[1].Value
+    $cells = [regex]::Matches($rowHtml, '<t[dh][^>]*>([\s\S]*?)</t[dh]>', 'IgnoreCase')
+    if ($cells.Count -eq 0) { continue }
 
-    foreach ($r in $trMatches) {
-      $rowHtml = $r.Groups[1].Value
-      $cells = [regex]::Matches($rowHtml, '<t[dh][^>]*>([\s\S]*?)</t[dh]>', 'IgnoreCase')
-
-      # Check action links inside table rows
-      $rowTextClean = Clean-Text $rowHtml
-      $anchors = [regex]::Matches($rowHtml, '<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', 'IgnoreCase,Singleline')
-      if ($anchors.Count -gt 0 -and $rowTextClean -match '(?i)Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam') {
-        $addedLink = $false
-        foreach ($a in $anchors) {
-          $href = $a.Groups[1].Value.Trim()
-          if ($href -match $spamLinks -or $href -match 'sarkariresult\.com/tools') { continue }
-          $aText = Clean-Text $a.Groups[2].Value
-          $lbl = if ($aText -and $aText -notmatch '(?i)^Click\s*Here(\s*To.*)?$') { $aText } else { ($rowTextClean -replace '(?i)Click\s*Here(\s*To)?', '').Trim() }
-          if (-not $lbl -or $lbl.Length -lt 3) { $lbl = "Official Link" }
-          if ($lbl.Length -gt 65) { $lbl = $lbl.Substring(0, 62) + "..." }
-          if (-not $applyUrl -and $rowTextClean -match '(?i)Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration') { $applyUrl = $href }
-          if (-not $notificationUrl -and $rowTextClean -match '(?i)Notification') { $notificationUrl = $href }
-          if (-not $seenAction.ContainsKey($href)) {
-            $seenAction[$href] = $true
-            $actions.Add([PSCustomObject]@{ label = $lbl; url = $href })
-            $addedLink = $true
-          }
+    $rowTextClean = Clean-Text $rowHtml
+    $anchors = [regex]::Matches($rowHtml, '<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', 'IgnoreCase,Singleline')
+    if ($anchors.Count -gt 0 -and $cells.Count -le 2 -and $rowTextClean.Length -le 130 -and $rowTextClean -match '(?i)Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam' -and $rowTextClean -notmatch '(?i)Eligibility|Qualification|Passed|Degree|Graduate|Master|Short\s*Information|Age\s*Limit|Application\s*Fee') {
+      $addedLink = $false
+      foreach ($a in $anchors) {
+        $href = $a.Groups[1].Value.Trim()
+        if ($href -match $spamLinks -or $href -match 'sarkariresult\.com/tools') { continue }
+        $aText = Clean-Text $a.Groups[2].Value
+        $lbl = if ($aText -and $aText -notmatch '(?i)^Click\s*Here(\s*To.*)?$') { $aText } else { ($rowTextClean -replace '(?i)Click\s*Here(\s*To)?', '').Trim() }
+        if (-not $lbl -or $lbl.Length -lt 3) { $lbl = "Official Link" }
+        if ($lbl.Length -gt 65) { $lbl = $lbl.Substring(0, 62) + "..." }
+        if (-not $applyUrl -and $rowTextClean -match '(?i)Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration') { $applyUrl = $href }
+        if (-not $notificationUrl -and $rowTextClean -match '(?i)Notification') { $notificationUrl = $href }
+        if (-not $seenAction.ContainsKey($href)) {
+          $seenAction[$href] = $true
+          $actions.Add([PSCustomObject]@{ label = $lbl; url = $href })
+          $addedLink = $true
         }
-        if ($addedLink) { continue }
       }
+      if ($addedLink) { continue }
+    }
 
-      if ($rowTextClean -match '(?i)Vacancy\s*Details.*Total\s*:?\s*([0-9,]+\s*Post)' -and -not $totalPost) {
-        $totalPost = $Matches[1].Trim()
+    if ($rowTextClean -match '(?i)Vacancy\s*Details.*Total\s*:?\s*([0-9,]+\s*Post)' -and -not $totalPost) {
+      $totalPost = $Matches[1].Trim()
+    }
+
+    $cellTexts = @()
+    $hasLongOrListCell = $false
+    foreach ($c in $cells) {
+      $ct = Clean-Text $c.Groups[1].Value
+      $cellTexts += $ct
+      if ($ct.Length -gt 75 -or $c.Groups[1].Value -match '(?i)<li\b') { $hasLongOrListCell = $true }
+    }
+    $joinedHead = ($cellTexts -join " | ")
+
+    if ($cellTexts.Count -ge 2 -and -not $hasLongOrListCell -and $joinedHead -match '(?i)Post\s*Name|Category|\bUR\b|\bOBC\b|\bEBC\b|\bEWS\b|\bSC\b|\bST\b|Total\s*Post|Trade\s*Name|Eligibility|Qualification' -and $joinedHead -notmatch '(?i)Important\s*Dates|Application\s*Fee|Short\s*Information|Age\s*Limit') {
+      if ($activeTable -and $activeTable.rows.Count -gt 0) { $vacancyTables.Add($activeTable) }
+      $tTitle = if ($joinedHead -match '(?i)\bUR\b|\bEWS\b|\bBC\b|\bSC\b|\bST\b') { "Category-Wise Seat / Vacancy Details" } else { "Post-Wise Vacancy & Eligibility" }
+      $eligCol = -1
+      for ($ci = 0; $ci -lt $cellTexts.Count; $ci++) {
+        if ($cellTexts[$ci] -match '(?i)Eligibility|Qualification|Education|Degree|Required') { $eligCol = $ci; break }
       }
+      $activeTable = [PSCustomObject]@{
+        title   = $tTitle
+        headers = @($cellTexts)
+        rows    = (New-Object System.Collections.Generic.List[object])
+      }
+      continue
+    }
 
-      # Detect Category-Wise or Post-Wise vacancy tables (>= 2 cells and header match)
-      $cellTexts = @()
-      foreach ($c in $cells) { $cellTexts += (Clean-Text $c.Groups[1].Value) }
-      $joinedHead = ($cellTexts -join " | ")
+    if ($activeTable) {
+      if ($cellTexts.Count -ge 2 -and $joinedHead -notmatch '(?i)How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful|Important\s*Dates|Application\s*Fee') {
+        if ($cellTexts[0].Length -ge 2) { $activeTable.rows.Add(@($cellTexts)) }
+        if ($eligCol -ge 0 -and $eligCol -lt $cellTexts.Count -and $cellTexts[$eligCol].Length -ge 3) {
+          Add-UniqueLine $eligibility "$($cellTexts[0]): $($cellTexts[$eligCol])"
+        } elseif ($activeTable.headers.Count -eq 3 -and $cellTexts.Count -ge 3 -and $cellTexts[2].Length -ge 4) {
+          Add-UniqueLine $eligibility "$($cellTexts[0]) ($($cellTexts[1]) Post): $($cellTexts[2])"
+        }
+      } else {
+        if ($activeTable.rows.Count -gt 0) { $vacancyTables.Add($activeTable) }
+        $activeTable = $null
+        $eligCol = -1
+      }
+    }
 
-      if ($cellTexts.Count -ge 3 -and $joinedHead -match '(?i)Post\s*Name|Category|\bUR\b|\bOBC\b|\bEBC\b|\bEWS\b|\bSC\b|\bST\b|Total\s*Post|Trade\s*Name|Eligibility') {
-        if ($activeTable) { $vacancyTables.Add($activeTable) }
-        $tTitle = if ($joinedHead -match '(?i)\bUR\b|\bEWS\b|\bBC\b|\bSC\b|\bST\b') { "Category-Wise Seat / Vacancy Details" } else { "Post-Wise Vacancy & Eligibility" }
-        $activeTable = [PSCustomObject]@{
-          title   = $tTitle
-          headers = @($cellTexts)
-          rows    = (New-Object System.Collections.Generic.List[object])
+    if ($cells.Count -eq 2 -and $cellTexts[0] -match '(?i)Short\s*Information' -and -not $shortInfo -and $cellTexts[1].Length -gt 20) {
+      $v = $cellTexts[1]
+      $shortInfo = if ($v.Length -gt 320) { $v.Substring(0, 317) + "..." } else { $v }
+      continue
+    }
+
+    if ($cells.Count -eq 2 -and $cellTexts[0].Length -ge 3 -and $cellTexts[0].Length -le 60 -and $cellTexts[1].Length -ge 1 -and $cellTexts[1].Length -le 600 -and ($cells[0].Groups[1].Value -notmatch '<li')) {
+      $k = $cellTexts[0]; $v = $cellTexts[1]; $kv = "${k}: ${v}"
+      if ($k -match '(?i)Short\s*Information' -and -not $shortInfo -and $v.Length -gt 20) {
+        $shortInfo = if ($v.Length -gt 320) { $v.Substring(0, 317) + "..." } else { $v }
+        continue
+      }
+      if ($k -match '(?i)Total\s*Post|Vacanc' -and -not $totalPost) { $totalPost = $v }
+      if ($k -match '(?i)Date|Slip|Begin|Last|Exam|Schedule') { Add-UniqueLine $dates $kv }
+      elseif ($k -match '(?i)Fee|Payment|Charge') { Add-UniqueLine $fees $kv }
+      elseif ($k -match '(?i)Age') { Add-UniqueLine $ageLimit $kv }
+      elseif ($k -match '(?i)Eligibility|Qualification|Education|Who\s*Can\s*Apply') { Add-UniqueLine $eligibility $kv }
+      continue
+    }
+
+    foreach ($c in $cells) {
+      $cHtml = $c.Groups[1].Value
+      $cLines = Html-ToLines $cHtml
+      if ($cLines.Count -eq 0) { continue }
+      $first = $cLines[0]
+
+      if ($first -match '(?i)^Short\s*Information') {
+        $joined = ($cLines | Select-Object -Skip 1) -join ' '
+        if (-not $shortInfo -and $joined.Length -gt 20) {
+          $shortInfo = if ($joined.Length -gt 320) { $joined.Substring(0, 317) + "..." } else { $joined }
         }
         continue
       }
-
-      if ($activeTable) {
-        if ($cellTexts.Count -ge 2 -and $joinedHead -notmatch '(?i)How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful') {
-          if ($cellTexts[0].Length -ge 2) {
-            $activeTable.rows.Add(@($cellTexts))
-          }
-          # Also feed post + eligibility lines for summary
-          if ($activeTable.headers.Count -eq 3 -and $cellTexts.Count -ge 3) {
-            Add-UniqueLine $eligibility "$($cellTexts[0]) ($($cellTexts[1]) Post): $($cellTexts[2])"
-          }
-        } else {
-          $vacancyTables.Add($activeTable)
-          $activeTable = $null
+      if ($first -match '(?i)Important\s*Dates') {
+        foreach ($ln in ($cLines | Select-Object -Skip 1)) {
+          if ($ln.Length -le 135 -and $ln -match '(?i)\d{2,4}|Before\s*Exam|As\s*per\s*Schedule|Notified\s*Soon|Begin|Last\s*Date|Exam\s*Date|Admit\s*Card|Result') { Add-UniqueLine $dates $ln }
         }
       }
-
-      # Parse individual cells cleanly (Dates, Fees, Age, Short Info, Two-Column Key-Value, Docs)
-      if ($cells.Count -eq 2 -and $cellTexts[0].Length -ge 3 -and $cellTexts[0].Length -le 60 -and $cellTexts[1].Length -ge 1 -and $cellTexts[1].Length -le 220 -and ($cells[0].Groups[1].Value -notmatch '<li')) {
-        $k = $cellTexts[0]
-        $v = $cellTexts[1]
-        $kv = "${k}: ${v}"
-        if ($k -match '(?i)Total\s*Post|Vacanc' -and -not $totalPost) { $totalPost = $v }
-        if ($k -match '(?i)Date|Slip|Begin|Last|Exam|Schedule') { Add-UniqueLine $dates $kv }
-        elseif ($k -match '(?i)Fee|Payment|Charge') { Add-UniqueLine $fees $kv }
-        elseif ($k -match '(?i)Age') { Add-UniqueLine $ageLimit $kv }
-        elseif ($k -match '(?i)Eligibility|Qualification|Who\s*Can\s*Apply|Post') { Add-UniqueLine $eligibility $kv }
-        elseif ($k -match '(?i)Short\s*Information') { if (-not $shortInfo -and $v.Length -gt 20) { $shortInfo = $v } }
-        continue
+      elseif ($first -match '(?i)Application\s*Fee|Exam\s*Fee') {
+        foreach ($ln in ($cLines | Select-Object -Skip 1)) { Add-UniqueLine $fees $ln }
       }
-
-      foreach ($c in $cells) {
-        $cHtml = $c.Groups[1].Value
-        $cLines = Html-ToLines $cHtml
-        if ($cLines.Count -eq 0) { continue }
-        $first = $cLines[0]
-
-        if ($first -match '(?i)^Short\s*Information') {
-          $joined = ($cLines | Select-Object -Skip 1) -join ' '
-          if (-not $shortInfo -and $joined.Length -gt 20) {
-            $shortInfo = if ($joined.Length -gt 320) { $joined.Substring(0, 317) + "..." } else { $joined }
-          }
-          continue
-        }
-
-        if ($first -match '(?i)Important\s*Dates') {
-          foreach ($ln in ($cLines | Select-Object -Skip 1)) { Add-UniqueLine $dates $ln }
-        }
-        elseif ($first -match '(?i)Application\s*Fee|Exam\s*Fee') {
-          foreach ($ln in ($cLines | Select-Object -Skip 1)) { Add-UniqueLine $fees $ln }
-        }
-        elseif ($first -match '(?i)Age\s*Limit') {
-          foreach ($ln in ($cLines | Select-Object -Skip 1)) { Add-UniqueLine $ageLimit $ln }
-        }
-        elseif ($first -match '(?i)How\s*to\s*|Documents|Document\s*Required') {
-          foreach ($ln in ($cLines | Select-Object -Skip 1)) {
-            if ($ln -match '(?i)Document|Photo|Sign|Marksheet|Aadhaar|Certificate|ID\s*Proof|Thumb|Print') {
-              $docClean = $ln -replace '(?i)^Kindly\s*(Check|Ready|Scan)\s*(and\s*)?(Collect|Scan)?\s*(the\s*)?(All\s*)?(Document)?\s*(Related\s*to\s*Recruitment\s*Form)?\s*[–\-:]*\s*', ''
-              Add-UniqueLine $documents $docClean
-            }
+      elseif ($first -match '(?i)Age\s*Limit') {
+        foreach ($ln in ($cLines | Select-Object -Skip 1)) { Add-UniqueLine $ageLimit $ln }
+      }
+      elseif ($first -match '(?i)Eligibility|Educational?\s*Qualif|Who\s*Can\s*Apply') {
+        foreach ($ln in ($cLines | Select-Object -Skip 1)) { if ($ln.Length -ge 4) { Add-UniqueLine $eligibility $ln } }
+      }
+      elseif ($first -match '(?i)How\s*to\s*|Documents|Document\s*Required') {
+        foreach ($ln in ($cLines | Select-Object -Skip 1)) {
+          if ($ln -match '(?i)Document|Photo|Sign|Marksheet|Aadhaar|Certificate|ID\s*Proof|Thumb|Print') {
+            $docClean = $ln -replace '(?i)^Kindly\s*(Check|Ready|Scan)\s*(and\s*)?(Collect|Scan)?\s*(the\s*)?(All\s*)?(Document)?\s*(Related\s*to\s*Recruitment\s*Form)?\s*[–\-:]*\s*', ''
+            Add-UniqueLine $documents $docClean
           }
         }
       }
     }
-    if ($activeTable -and $activeTable.rows.Count -gt 0) { $vacancyTables.Add($activeTable) }
   }
+  if ($activeTable -and $activeTable.rows.Count -gt 0) { $vacancyTables.Add($activeTable) }
 
   # 2. Article / Blog headings & lists fallback (BiharHelp, FastJobSearchers, IndGovtJobs, FreeJobAlert)
   try {

@@ -443,11 +443,12 @@ def parse_bihar_universities() -> list[dict]:
 
 
 SPAM_LINKS_RE = re.compile(r"play\.google\.com|itunes\.apple\.com|t\.me/|whatsapp\.com|youtube\.com|youtu\.be|facebook\.com|instagram\.com|twitter\.com|sarkariresultportal\.com|^https?://(?:www\.)?sarkariresult\.com/?$|^https?://(?:www\.)?fastjobsearchers\.com/?$", re.I)
-NOISE_LINE_RE = re.compile(r"^Sarkari\s*Result|^WWW\.|Android\s*App|Apple\s*IOS|Telegram|WhatsApp|Interested\s*Candidates|Pay\s*the\s*Exam\s*Fee\s*Through|adsbygoogle|window\.adsbygoogle|Read\s*the\s*Notification|Check\s*Your\s*Details", re.I)
+NOISE_LINE_RE = re.compile(r"^Sarkari\s*Result|^WWW\.|Android\s*App|Apple\s*IOS|Telegram|WhatsApp|Interested\s*Candidates|Pay\s*the\s*Exam\s*Fee\s*Through|adsbygoogle|window\.adsbygoogle|^Read\s*the\s*Notification|^Check\s*Your\s*Details", re.I)
 
 
 def add_unique(lst: list[str], line: str) -> None:
     t = re.sub(r"\s+", " ", line).strip()
+    t = re.sub(r"\s*(?:More\s+(?:Eligibility|Details)\s+)*Read\s+the\s+(?:Full\s+)?Notification\.?$", "", t, flags=re.I).strip()
     if len(t) < 3 or NOISE_LINE_RE.search(t):
         return
     if t not in lst:
@@ -469,102 +470,136 @@ def get_post_details(target_url: str) -> dict | None:
     notif_url = ""
     seen_act = set()
 
-    for tb_html in re.findall(r"<table[^>]*>([\s\S]*?)</table>", html, re.I):
-        active_tbl = None
-        for row_html in re.findall(r"<tr[^>]*>([\s\S]*?)</tr>", tb_html, re.I):
-            cells = re.findall(r"<t[dh][^>]*>([\s\S]*?)</t[dh]>", row_html, re.I)
-            row_clean = clean_text(row_html)
-            anchors = re.findall(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', row_html, re.I | re.S)
+    # Iterate individual <tr> blocks cleanly (avoids nested <table> regex cutoff)
+    row_chunks = re.findall(r"<tr[^>]*>((?:(?!<tr\b)[\s\S])*?)</tr>", html, re.I)
+    active_tbl = None
+    for row_html in row_chunks:
+        cells = re.findall(r"<t[dh][^>]*>([\s\S]*?)</t[dh]>", row_html, re.I)
+        if not cells:
+            continue
+        row_clean = clean_text(row_html)
+        anchors = re.findall(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', row_html, re.I | re.S)
 
-            if anchors and re.search(r"Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam", row_clean, re.I):
-                added = False
-                for href, a_raw in anchors:
-                    href = href.strip()
-                    if SPAM_LINKS_RE.search(href) or "sarkariresult.com/tools" in href:
-                        continue
-                    at = clean_text(a_raw)
-                    lbl = at if (at and not re.match(r"^Click\s*Here(\s*To.*)?$", at, re.I)) else re.sub(r"Click\s*Here(\s*To)?", "", row_clean, flags=re.I).strip()
-                    lbl = (lbl or "Official Link")[:65]
-                    if not apply_url and re.search(r"Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration", row_clean, re.I):
-                        apply_url = href
-                    if not notif_url and re.search(r"Notification", row_clean, re.I):
-                        notif_url = href
-                    if href not in seen_act:
-                        seen_act.add(href)
-                        actions.append({"label": lbl, "url": href})
-                        added = True
-                if added:
+        if (
+            anchors
+            and len(cells) <= 2
+            and len(row_clean) <= 130
+            and re.search(r"Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam", row_clean, re.I)
+            and not re.search(r"Eligibility|Qualification|Passed|Degree|Graduate|Master|Short\s*Information|Age\s*Limit|Application\s*Fee", row_clean, re.I)
+        ):
+            added = False
+            for href, a_raw in anchors:
+                href = href.strip()
+                if SPAM_LINKS_RE.search(href) or "sarkariresult.com/tools" in href:
                     continue
+                at = clean_text(a_raw)
+                lbl = at if (at and not re.match(r"^Click\s*Here(\s*To.*)?$", at, re.I)) else re.sub(r"Click\s*Here(\s*To)?", "", row_clean, flags=re.I).strip()
+                lbl = (lbl or "Official Link")[:65]
+                if not apply_url and re.search(r"Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration", row_clean, re.I):
+                    apply_url = href
+                if not notif_url and re.search(r"Notification", row_clean, re.I):
+                    notif_url = href
+                if href not in seen_act:
+                    seen_act.add(href)
+                    actions.append({"label": lbl, "url": href})
+                    added = True
+            if added:
+                continue
 
-            m_tp = re.search(r"Vacancy\s*Details.*Total\s*:?\s*([0-9,]+\s*Post)", row_clean, re.I)
-            if m_tp and not total_post:
-                total_post = m_tp.group(1).strip()
+        m_tp = re.search(r"Vacancy\s*Details.*Total\s*:?\s*([0-9,]+\s*Post)", row_clean, re.I)
+        if m_tp and not total_post:
+            total_post = m_tp.group(1).strip()
 
-            cell_texts = [clean_text(c) for c in cells]
-            joined_head = " | ".join(cell_texts)
-            if len(cell_texts) >= 3 and re.search(r"Post\s*Name|Category|\bUR\b|\bOBC\b|\bEBC\b|\bEWS\b|\bSC\b|\bST\b|Total\s*Post|Trade\s*Name|Eligibility", joined_head, re.I):
-                if active_tbl and active_tbl["rows"]:
+        cell_texts = [clean_text(c) for c in cells]
+        joined_head = " | ".join(cell_texts)
+        is_likely_header = (
+            len(cell_texts) >= 2
+            and not any(len(ct) > 75 or "<li" in ch.lower() for ct, ch in zip(cell_texts, cells))
+            and re.search(r"Post\s*Name|Category|\bUR\b|\bOBC\b|\bEBC\b|\bEWS\b|\bSC\b|\bST\b|Total\s*Post|Trade\s*Name|Eligibility|Qualification", joined_head, re.I)
+            and not re.search(r"Important\s*Dates|Application\s*Fee|Short\s*Information|Age\s*Limit", joined_head, re.I)
+        )
+        if is_likely_header:
+            if active_tbl and active_tbl["rows"]:
+                vacancy_tables.append(active_tbl)
+            elig_col = next((i for i, h in enumerate(cell_texts) if re.search(r"Eligibility|Qualification|Education|Degree|Required", h, re.I)), -1)
+            active_tbl = {
+                "title": "Category-Wise Seat / Vacancy Details" if re.search(r"\bUR\b|\bEWS\b|\bBC\b|\bSC\b|\bST\b", joined_head, re.I) else "Post-Wise Vacancy & Eligibility",
+                "headers": cell_texts,
+                "rows": [],
+                "_elig_col": elig_col,
+            }
+            continue
+
+        if active_tbl is not None:
+            if len(cell_texts) >= 2 and not re.search(r"How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful|Important\s*Dates|Application\s*Fee", joined_head, re.I):
+                if len(cell_texts[0]) >= 2:
+                    active_tbl["rows"].append(cell_texts)
+                ec = active_tbl.get("_elig_col", -1)
+                if ec >= 0 and ec < len(cell_texts) and len(cell_texts[ec]) >= 3:
+                    add_unique(eligibility, f"{cell_texts[0]}: {cell_texts[ec]}")
+                elif len(active_tbl["headers"]) == 3 and len(cell_texts) >= 3 and len(cell_texts[2]) >= 4:
+                    add_unique(eligibility, f"{cell_texts[0]} ({cell_texts[1]} Post): {cell_texts[2]}")
+            else:
+                if active_tbl["rows"]:
                     vacancy_tables.append(active_tbl)
-                active_tbl = {
-                    "title": "Category-Wise Seat / Vacancy Details" if re.search(r"\bUR\b|\bEWS\b|\bBC\b|\bSC\b|\bST\b", joined_head, re.I) else "Post-Wise Vacancy & Eligibility",
-                    "headers": cell_texts,
-                    "rows": [],
-                }
+                active_tbl = None
+
+        if len(cells) == 2 and re.search(r"Short\s*Information", cell_texts[0], re.I) and not short_info and len(cell_texts[1]) > 20:
+            v = cell_texts[1]
+            short_info = (v[:317] + "...") if len(v) > 320 else v
+            continue
+
+        if len(cells) == 2 and 3 <= len(cell_texts[0]) <= 60 and 1 <= len(cell_texts[1]) <= 600 and "<li" not in cells[0].lower():
+            k, v = cell_texts[0], cell_texts[1]
+            kv = f"{k}: {v}"
+            if re.search(r"Short\s*Information", k, re.I) and not short_info and len(v) > 20:
+                short_info = (v[:317] + "...") if len(v) > 320 else v
                 continue
+            if re.search(r"Total\s*Post|Vacanc", k, re.I) and not total_post:
+                total_post = v
+            if re.search(r"Date|Slip|Begin|Last|Exam|Schedule", k, re.I):
+                add_unique(dates, kv)
+            elif re.search(r"Fee|Payment|Charge", k, re.I):
+                add_unique(fees, kv)
+            elif re.search(r"Age", k, re.I):
+                add_unique(age_limit, kv)
+            elif re.search(r"Eligibility|Qualification|Education|Who\s*Can\s*Apply", k, re.I):
+                add_unique(eligibility, kv)
+            continue
 
-            if active_tbl is not None:
-                if len(cell_texts) >= 2 and not re.search(r"How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful", joined_head, re.I):
-                    if len(cell_texts[0]) >= 2:
-                        active_tbl["rows"].append(cell_texts)
-                    if len(active_tbl["headers"]) == 3 and len(cell_texts) >= 3:
-                        add_unique(eligibility, f"{cell_texts[0]} ({cell_texts[1]} Post): {cell_texts[2]}")
-                else:
-                    if active_tbl["rows"]:
-                        vacancy_tables.append(active_tbl)
-                    active_tbl = None
-
-            if len(cells) == 2 and 3 <= len(cell_texts[0]) <= 60 and 1 <= len(cell_texts[1]) <= 220 and "<li" not in cells[0].lower():
-                k, v = cell_texts[0], cell_texts[1]
-                kv = f"{k}: {v}"
-                if re.search(r"Total\s*Post|Vacanc", k, re.I) and not total_post:
-                    total_post = v
-                if re.search(r"Date|Slip|Begin|Last|Exam|Schedule", k, re.I):
-                    add_unique(dates, kv)
-                elif re.search(r"Fee|Payment|Charge", k, re.I):
-                    add_unique(fees, kv)
-                elif re.search(r"Age", k, re.I):
-                    add_unique(age_limit, kv)
-                elif re.search(r"Eligibility|Qualification|Who\s*Can\s*Apply", k, re.I):
-                    add_unique(eligibility, kv)
-                elif re.search(r"Short\s*Information", k, re.I) and not short_info and len(v) > 20:
-                    short_info = v
+        for c_html in cells:
+            c_lines = html_to_lines(c_html)
+            if not c_lines:
                 continue
-
-            for c_html in cells:
-                c_lines = html_to_lines(c_html)
-                if not c_lines:
-                    continue
-                first = c_lines[0]
-                if re.match(r"Short\s*Information", first, re.I):
-                    joined = " ".join(c_lines[1:])
-                    if not short_info and len(joined) > 20:
-                        short_info = joined[:317] + "..." if len(joined) > 320 else joined
-                elif re.search(r"Important\s*Dates", first, re.I):
-                    for ln in c_lines[1:]:
+            first = c_lines[0]
+            if re.match(r"Short\s*Information", first, re.I):
+                joined = " ".join(c_lines[1:])
+                if not short_info and len(joined) > 20:
+                    short_info = joined[:317] + "..." if len(joined) > 320 else joined
+            elif re.search(r"Important\s*Dates", first, re.I):
+                for ln in c_lines[1:]:
+                    if len(ln) <= 135 and re.search(r"\d{2,4}|Before\s*Exam|As\s*per\s*Schedule|Notified\s*Soon|Begin|Last\s*Date|Exam\s*Date|Admit\s*Card|Result", ln, re.I):
                         add_unique(dates, ln)
-                elif re.search(r"Application\s*Fee|Exam\s*Fee", first, re.I):
-                    for ln in c_lines[1:]:
-                        add_unique(fees, ln)
-                elif re.search(r"Age\s*Limit", first, re.I):
-                    for ln in c_lines[1:]:
-                        add_unique(age_limit, ln)
-                elif re.search(r"How\s*to\s*|Documents|Document\s*Required", first, re.I):
-                    for ln in c_lines[1:]:
-                        if re.search(r"Document|Photo|Sign|Marksheet|Aadhaar|Certificate|ID\s*Proof|Thumb|Print", ln, re.I):
-                            dc = re.sub(r"^Kindly\s*(?:Check|Ready|Scan)\s*(?:and\s*)?(?:Collect|Scan)?\s*(?:the\s*)?(?:All\s*)?(?:Document)?\s*(?:Related\s*to\s*Recruitment\s*Form)?\s*[–\-:]*\s*", "", ln, flags=re.I)
-                            add_unique(documents, dc)
-        if active_tbl and active_tbl["rows"]:
-            vacancy_tables.append(active_tbl)
+            elif re.search(r"Application\s*Fee|Exam\s*Fee", first, re.I):
+                for ln in c_lines[1:]:
+                    add_unique(fees, ln)
+            elif re.search(r"Age\s*Limit", first, re.I):
+                for ln in c_lines[1:]:
+                    add_unique(age_limit, ln)
+            elif re.search(r"Eligibility|Educational?\s*Qualif|Who\s*Can\s*Apply", first, re.I):
+                for ln in c_lines[1:]:
+                    if len(ln) >= 4:
+                        add_unique(eligibility, ln)
+            elif re.search(r"How\s*to\s*|Documents|Document\s*Required", first, re.I):
+                for ln in c_lines[1:]:
+                    if re.search(r"Document|Photo|Sign|Marksheet|Aadhaar|Certificate|ID\s*Proof|Thumb|Print", ln, re.I):
+                        dc = re.sub(r"^Kindly\s*(?:Check|Ready|Scan)\s*(?:and\s*)?(?:Collect|Scan)?\s*(?:the\s*)?(?:All\s*)?(?:Document)?\s*(?:Related\s*to\s*Recruitment\s*Form)?\s*[–\-:]*\s*", "", ln, flags=re.I)
+                        add_unique(documents, dc)
+    if active_tbl and active_tbl["rows"]:
+        vacancy_tables.append(active_tbl)
+
+    for tbl in vacancy_tables:
+        tbl.pop("_elig_col", None)
 
     for tag, h_raw, ul_raw in re.findall(r"<h([2-4])[^>]*>([\s\S]{3,160}?)</h\1>[\s\S]{0,450}?<ul[^>]*>([\s\S]{5,3500}?)</ul>", html, re.I):
         sec = clean_text(h_raw)
@@ -669,6 +704,26 @@ def main():
                 pass
 
     (PUB_DATA_DIR / "details_cache.json").write_text(json.dumps(details_map, ensure_ascii=False), encoding="utf-8")
+
+    # Attach compact qualification summary directly to feed items for home card display
+    for it in active:
+        det = details_map.get(it["url"])
+        qual = ""
+        if det and det.get("eligibility"):
+            qual = det["eligibility"][0]
+        elif det and det.get("vacancyTables"):
+            for tbl in det["vacancyTables"]:
+                ec = next((i for i, h in enumerate(tbl.get("headers", [])) if re.search(r"Eligibility|Qualification|Education|Degree", h, re.I)), -1)
+                if ec >= 0 and tbl.get("rows"):
+                    qual = tbl["rows"][0][ec] if ec < len(tbl["rows"][0]) else ""
+                    if qual:
+                        break
+        if qual:
+            qual = re.sub(r"^[^:]{2,35}:\s*", "", qual).strip()
+            it["qualification"] = (qual[:68] + "...") if len(qual) > 70 else qual
+
+    feeds_payload["items"] = active
+    (PUB_DATA_DIR / "feeds.json").write_text(json.dumps(feeds_payload, ensure_ascii=False), encoding="utf-8")
 
     # Sync custom_items.json & config.json (+ logo if uploaded locally) into public/data/
     if (DATA_DIR / "custom_items.json").exists():
