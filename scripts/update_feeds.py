@@ -187,6 +187,120 @@ def stable_hash(s: str) -> str:
     return str(abs(zlib.crc32(s.encode("utf-8"))))
 
 
+BLOCKED_PORTAL_HOSTS_RE = re.compile(
+    r"(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|"
+    r"biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|"
+    r"sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|"
+    r"dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|"
+    r"livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|"
+    r"prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|"
+    r"adda247|oliveboard|facebook|fb\.com|twitter|x\.com|t\.me|telegram|"
+    r"whatsapp|wa\.me|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|"
+    r"snapchat|reddit\.com|quora\.com|arattai|"
+    r"play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|"
+    r"linktr\.ee|bit\.ly|tinyurl\.com|goo\.gl|ow\.ly|cutt\.ly|t\.co|blogspot|"
+    r"wordpress|medium\.com|w3\.org|schema\.org|fonts\.|googleapis|addtoany|"
+    r"gravatar|cloudflare|jsdelivr|wikipedia\.org)",
+    re.I,
+)
+
+OFFICIAL_GOV_TLD_RE = re.compile(r"\.(?:gov|nic|ac|edu|res|ernet|bank|mil)\.in$", re.I)
+KNOWN_OFFICIAL_HOST_RE = re.compile(
+    r"(?:ibps|sbi\.bank|sbi\.co\.in|rbi\.org|bhel|ongc|iocl|ntpc|sail|nhpc|gail|"
+    r"licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|"
+    r"rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|"
+    r"nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|"
+    r"sletregistration|bsebdeled|csbc|bpssc|bssc|upsc|ssc|nta)",
+    re.I,
+)
+SUSPECT_BLOG_HOST_RE = re.compile(
+    r"(?:sarkari|rojgar|rikti|result|jobalert|fastjob|biharhelp|helping|freshers|"
+    r"naukri|jobportal|jobfind|career|news|times|blog|pdfdownload|coaching|academy|"
+    r"update|vacancy|guide|info)",
+    re.I,
+)
+BAD_ASSET_EXT_RE = re.compile(r"\.(?:png|jpe?g|webp|gif|svg|ico|css|js|mp4|mp3)(\?|$)", re.I)
+GENERIC_LINK_TXT_RE = re.compile(
+    r"^(?:home|about|contact|privacy|policy|disclaimer|terms|skip|menu|search|"
+    r"login|register|previous|next|share|tweet|comment|read\s*more|click\s*here)?$",
+    re.I,
+)
+
+
+def clean_official_url(url: str) -> str:
+    if not url:
+        return ""
+    u = htmllib.unescape(url.strip()).split("#")[0]
+    u = re.sub(r"([?&])(?:utm_[^=&]+|fbclid|gclid)=[^&]*", r"\1", u, flags=re.I)
+    u = re.sub(r"[?&]+$", "", u).replace("?&", "?")
+    return u
+
+
+def extract_host(url: str) -> str:
+    m = re.match(r"^https?://([^/:?#]+)", url or "", re.I)
+    return m.group(1).lower() if m else ""
+
+
+def is_official_url(url: str) -> bool:
+    u = clean_official_url(url)
+    if not re.match(r"^https?://", u, re.I):
+        return False
+    if BAD_ASSET_EXT_RE.search(u):
+        return False
+    if re.search(r"(?:@|\b)(?:sarkariresult|fastjobsearchers|biharhelp|freejobalert|indgovtjobs|rojgarresult|riktiresult)", u, re.I):
+        return False
+    host = extract_host(u)
+    if not host or "." not in host:
+        return False
+    if BLOCKED_PORTAL_HOSTS_RE.search(host):
+        return False
+    if OFFICIAL_GOV_TLD_RE.search(host) or KNOWN_OFFICIAL_HOST_RE.search(host):
+        return True
+    if SUSPECT_BLOG_HOST_RE.search(host):
+        return False
+    return True
+
+
+def score_official_link(url: str, label: str, cat: str = "forms") -> int:
+    host = extract_host(url)
+    score = 0
+    if OFFICIAL_GOV_TLD_RE.search(host):
+        score += 55
+    elif KNOWN_OFFICIAL_HOST_RE.search(host):
+        score += 40
+    else:
+        score += 10
+    if re.search(r"\.pdf(\?|$)", url, re.I):
+        score += 15
+    combo = f"{label} {url}"
+    if cat == "results":
+        if re.search(r"result|score\s*card|merit\s*list|answer\s*key|cut\s*off", combo, re.I):
+            score += 45
+        elif re.search(r"notification|notice|pdf", combo, re.I):
+            score += 20
+        elif re.search(r"official\s*website", combo, re.I):
+            score += 15
+    elif cat == "admit_cards":
+        if re.search(r"admit\s*card|exam\s*city|hall\s*ticket|call\s*letter|exam\s*(?:date|notice|schedule)|dummy", combo, re.I):
+            score += 45
+        elif re.search(r"notification|notice|pdf", combo, re.I):
+            score += 22
+        elif re.search(r"official\s*website", combo, re.I):
+            score += 15
+    else:
+        if re.search(r"apply\s*online|registration|otr|applicant|form|login", combo, re.I):
+            score += 45
+        elif re.search(r"notification|advertisement|notice|prospectus|brochure", combo, re.I):
+            score += 25
+        elif re.search(r"official\s*website", combo, re.I):
+            score += 15
+    # Slight boost for deep/specific official URL vs bare root homepage
+    path_part = re.sub(r"^https?://[^/]+", "", url).strip("/")
+    if len(path_part) > 2:
+        score += 8
+    return score
+
+
 def parse_pub_ts(pub_str: str, rank_idx: int = 0, undated_step_hours: float = 4.0) -> int:
     now_ms = int(NOW_IST.timestamp() * 1000)
     s = re.sub(r"\s+", " ", (pub_str or "").replace("Post Date / Update", "").replace("::", "").replace("|", " ")).strip()
@@ -243,15 +357,23 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
     sort_ts = parse_pub_ts(pub_date, rank_idx, undated_step_hours)
     now_ms = int(NOW_IST.timestamp() * 1000)
     computed_new = bool(is_new) and (sort_ts > 0) and ((now_ms - sort_ts) <= 3 * 86400 * 1000)
+    is_bihar = bool(
+        cat == "bihar_special"
+        or re.search(r"FastJob\s*Bihar|BiharHelp|Bihar", str(source or ""), re.I)
+        or re.search(r"\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in", f"{title} {url}", re.I)
+    )
+    clean_source = univ if univ else "Official Portal"
+    clean_summary = re.sub(r"\s+", " ", re.sub(r"\b(?:biharhelp\.in|biharhelp|freejobalert\.com|freejobalert|sarkariresult\.com|sarkariresult|fastjobsearchers|indgovtjobs)\b", "", re.sub(r"The\s+post\s+.*?appeared\s+first\s+on.*$", "", summary or "", flags=re.I), flags=re.I)).strip()
     um = extract_univ_meta(title, u_hint) if cat == "universities" else None
     return {
         "id": item_id,
         "title": title,
         "category": cat,
-        "url": url,
-        "source": source,
+        "url": clean_official_url(url) or url,
+        "source": clean_source,
+        "isBihar": is_bihar,
         "univ": univ,
-        "summary": summary,
+        "summary": clean_summary,
         "lastDate": final_date,
         "daysLeft": days_left,
         "closingSoon": closing_soon,
@@ -522,7 +644,7 @@ def add_unique(lst: list[str], line: str) -> None:
         lst.append(t)
 
 
-def get_post_details(target_url: str) -> dict | None:
+def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
     if re.search(r"\.(pdf|jpg|jpeg|png)(\?|$)", target_url, re.I):
         return None
     html = fetch_text(target_url, timeout=9)
@@ -536,6 +658,9 @@ def get_post_details(target_url: str) -> dict | None:
     apply_url = ""
     notif_url = ""
     seen_act = set()
+
+    # Strip header/nav/footer/sidebar blocks before general anchor scanning
+    body_html = re.sub(r"<(?:header|nav|footer|aside|script|style)[^>]*>[\s\S]*?</(?:header|nav|footer|aside|script|style)>", " ", html, flags=re.I)
 
     # Iterate individual <tr> blocks cleanly (avoids nested <table> regex cutoff)
     row_chunks = re.findall(r"<tr[^>]*>((?:(?!<tr\b)[\s\S])*?)</tr>", html, re.I)
@@ -551,24 +676,24 @@ def get_post_details(target_url: str) -> dict | None:
             anchors
             and len(cells) <= 2
             and len(row_clean) <= 130
-            and re.search(r"Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam", row_clean, re.I)
+            and re.search(r"Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam|Notice|PDF", row_clean, re.I)
             and not re.search(r"Eligibility|Qualification|Passed|Degree|Graduate|Master|Short\s*Information|Age\s*Limit|Application\s*Fee", row_clean, re.I)
         ):
             added = False
             for href, a_raw in anchors:
-                href = href.strip()
-                if SPAM_LINKS_RE.search(href) or "sarkariresult.com/tools" in href:
+                href = clean_official_url(href)
+                if not is_official_url(href) or "sarkariresult.com/tools" in href:
                     continue
                 at = clean_text(a_raw)
-                lbl = at if (at and not re.match(r"^Click\s*Here(\s*To.*)?$", at, re.I)) else re.sub(r"Click\s*Here(\s*To)?", "", row_clean, flags=re.I).strip()
+                lbl = at if (at and not re.match(r"^(?:Click\s*Here|Download\s*Now)(\s*To.*)?$", at, re.I)) else re.sub(r"(?:Click\s*Here|Download\s*Now)(\s*To)?", "", row_clean, flags=re.I).strip()
                 lbl = (lbl or "Official Link")[:65]
-                if not apply_url and re.search(r"Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration", row_clean, re.I):
+                if not apply_url and re.search(r"Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration", f"{row_clean} {lbl}", re.I):
                     apply_url = href
-                if not notif_url and re.search(r"Notification", row_clean, re.I):
+                if not notif_url and re.search(r"Notification|Notice|\.pdf", f"{row_clean} {lbl} {href}", re.I):
                     notif_url = href
                 if href not in seen_act:
                     seen_act.add(href)
-                    actions.append({"label": lbl, "url": href})
+                    actions.append({"label": lbl, "url": href, "_score": score_official_link(href, f"{lbl} {row_clean}", item_cat)})
                     added = True
             if added:
                 continue
@@ -695,9 +820,39 @@ def get_post_details(target_url: str) -> dict | None:
             for d in ["Passport Size Recent Color Photo & Signature", "Aadhaar Card / Valid Photo ID Proof", "10th / 12th / Graduation Marksheet & Certificate", "Caste / NCL / EWS / Niwas Certificate (If Applicable)", "Active Mobile Number & Email ID"]:
                 add_unique(documents, d)
 
+    # Scan all content anchors (handles WordPress / Blogger posts like BiharHelp, FreeJobAlert, IndGovtJobs)
+    for m_a in re.finditer(r'<a[^>]+href="(https?://[^"]+)"[^>]*>([\s\S]*?)</a>', body_html, re.I):
+        href = clean_official_url(m_a.group(1))
+        if href in seen_act or not is_official_url(href):
+            continue
+        at = clean_text(m_a.group(2))
+        ctx_before = clean_text(body_html[max(0, m_a.start() - 100):m_a.start()])
+        host = extract_host(href)
+        has_gov_domain = bool(OFFICIAL_GOV_TLD_RE.search(host) or KNOWN_OFFICIAL_HOST_RE.search(host))
+        combo_txt = f"{ctx_before[-60:]} {at}"
+        if not has_gov_domain and not re.search(r"Apply|Official|Admit|Result|Notification|Exam|Registration|Login|Website|\.pdf(\?|$)", f"{combo_txt} {href}", re.I):
+            continue
+        if GENERIC_LINK_TXT_RE.match(at) and len(ctx_before) >= 4:
+            # Extract trailing label phrase from surrounding line
+            lbl_cand = re.split(r"[:|\-–—•]", ctx_before)[-1].strip()
+            lbl = lbl_cand if 3 <= len(lbl_cand) <= 55 else (at or host)
+        else:
+            lbl = at or host
+        if GENERIC_LINK_TXT_RE.match(lbl):
+            lbl = "Official Notification PDF" if re.search(r"\.pdf(\?|$)", href, re.I) else f"Official Portal ({host})"
+        lbl = lbl[:65]
+        seen_act.add(href)
+        actions.append({"label": lbl, "url": href, "_score": score_official_link(href, f"{lbl} {combo_txt}", item_cat)})
+
+    actions.sort(key=lambda a: a.get("_score", 0), reverse=True)
+    clean_actions = [{"label": a["label"], "url": a["url"]} for a in actions[:8]]
+    best_official_url = clean_actions[0]["url"] if clean_actions else ""
+    if not notif_url:
+        notif_url = next((a["url"] for a in clean_actions if re.search(r"Notification|Notice|\.pdf", f"{a['label']} {a['url']}", re.I)), "")
+
     return {
         "ok": True,
-        "url": target_url,
+        "url": best_official_url,
         "shortInfo": short_info,
         "totalPost": total_post,
         "dates": dates[:10],
@@ -707,8 +862,8 @@ def get_post_details(target_url: str) -> dict | None:
         "vacancyTables": [t for t in vacancy_tables if t["rows"]][:3],
         "documents": documents[:8],
         "highlights": highlights[:12],
-        "actions": actions[:8],
-        "applyUrl": apply_url or (actions[0]["url"] if actions else target_url),
+        "actions": clean_actions,
+        "applyUrl": best_official_url,
         "notificationUrl": notif_url,
     }
 
@@ -730,77 +885,102 @@ def main():
         for res in ex.map(lambda fn: fn(), tasks):
             all_items.extend(res)
 
-    active = []
-    seen_url = set()
+    candidates = []
+    seen_listing = set()
     expired_hidden = 0
     for it in all_items:
         if it["isExpired"]:
             expired_hidden += 1
             continue
-        if it["url"] not in seen_url:
-            seen_url.add(it["url"])
-            active.append(it)
+        if it["url"] not in seen_listing:
+            seen_listing.add(it["url"])
+            candidates.append(it)
 
-    feeds_payload = {
-        "schemaVer": 5,
-        "fetchedAt": NOW_IST.strftime("%d %b %Y, %I:%M:%S %p") + " IST",
-        "fetchedIso": NOW_IST.isoformat(),
-        "count": len(active),
-        "expiredHidden": expired_hidden,
-        "items": active,
-    }
-    (PUB_DATA_DIR / "feeds.json").write_text(json.dumps(feeds_payload, ensure_ascii=False), encoding="utf-8")
-
-    # Pre-fetch details for top ~110 non-PDF, non-university-portal links so GitHub Pages opens modals instantly!
-    detail_urls = [
-        it["url"] for it in active
+    # Resolve official website URLs & full details for ALL non-university / aggregator items
+    to_resolve = [
+        (it["url"], it["category"])
+        for it in candidates
         if not re.search(r"\.(pdf|jpg|jpeg|png)$", it["url"], re.I)
-        and it["source"] not in ("Magadh University",)
-    ][:110]
+        and it["category"] != "universities"
+    ]
 
-    details_map = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
-        futs = {ex.submit(get_post_details, u): u for u in detail_urls}
+    raw_details = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=18) as ex:
+        futs = {ex.submit(get_post_details, u, cat): u for (u, cat) in to_resolve}
         for fut in concurrent.futures.as_completed(futs):
             u = futs[fut]
             try:
                 res = fut.result()
                 if res:
-                    details_map[u] = res
+                    raw_details[u] = res
             except Exception:
                 pass
 
+    # Strictly keep ONLY items with verified official site URLs (drop third-party/aggregator links)
+    active = []
+    details_map = {}
+    seen_key = set()
+    dropped_non_official = 0
+    for it in candidates:
+        listing_url = it["url"]
+        det = raw_details.get(listing_url)
+        if it["category"] != "universities" and not is_official_url(listing_url):
+            best_u = det.get("applyUrl", "") if det else ""
+            if not best_u or not is_official_url(best_u):
+                dropped_non_official += 1
+                continue
+            it["url"] = best_u
+            if re.search(r"\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration", best_u, re.I):
+                it["isBihar"] = True
+        elif not is_official_url(listing_url):
+            dropped_non_official += 1
+            continue
+
+        dedup_key = (it["title"].lower(), it["url"])
+        if dedup_key in seen_key:
+            continue
+        seen_key.add(dedup_key)
+
+        if det:
+            det["url"] = it["url"]
+            if det.get("dates"):
+                for d_ln in det["dates"]:
+                    if re.search(r"Post\s*Date|Update", d_ln, re.I):
+                        ts_det = parse_pub_ts(d_ln)
+                        if ts_det > 0:
+                            it["sortTs"] = ts_det
+                            it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
+                            it["isNew"] = (int(NOW_IST.timestamp() * 1000) - ts_det) <= 3 * 86400 * 1000
+                        break
+            qual = ""
+            if det.get("eligibility"):
+                qual = det["eligibility"][0]
+            elif det.get("vacancyTables"):
+                for tbl in det["vacancyTables"]:
+                    ec = next((i for i, h in enumerate(tbl.get("headers", [])) if re.search(r"Eligibility|Qualification|Education|Degree", h, re.I)), -1)
+                    if ec >= 0 and tbl.get("rows"):
+                        qual = tbl["rows"][0][ec] if ec < len(tbl["rows"][0]) else ""
+                        if qual:
+                            break
+            if qual:
+                qual = re.sub(r"^[^:]{2,35}:\s*", "", qual).strip()
+                it["qualification"] = (qual[:68] + "...") if len(qual) > 70 else qual
+
+            details_map[it["id"]] = det
+        active.append(it)
+
     (PUB_DATA_DIR / "details_cache.json").write_text(json.dumps(details_map, ensure_ascii=False), encoding="utf-8")
 
-    # Attach compact qualification summary & exact Post Date from details_cache, then sort Latest-First!
-    for it in active:
-        det = details_map.get(it["url"])
-        if det and det.get("dates"):
-            for d_ln in det["dates"]:
-                if re.search(r"Post\s*Date|Update", d_ln, re.I):
-                    ts_det = parse_pub_ts(d_ln)
-                    if ts_det > 0:
-                        it["sortTs"] = ts_det
-                        it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
-                        it["isNew"] = (int(NOW_IST.timestamp() * 1000) - ts_det) <= 3 * 86400 * 1000
-                    break
-        qual = ""
-        if det and det.get("eligibility"):
-            qual = det["eligibility"][0]
-        elif det and det.get("vacancyTables"):
-            for tbl in det["vacancyTables"]:
-                ec = next((i for i, h in enumerate(tbl.get("headers", [])) if re.search(r"Eligibility|Qualification|Education|Degree", h, re.I)), -1)
-                if ec >= 0 and tbl.get("rows"):
-                    qual = tbl["rows"][0][ec] if ec < len(tbl["rows"][0]) else ""
-                    if qual:
-                        break
-        if qual:
-            qual = re.sub(r"^[^:]{2,35}:\s*", "", qual).strip()
-            it["qualification"] = (qual[:68] + "...") if len(qual) > 70 else qual
-
     active.sort(key=lambda x: x.get("sortTs", 0), reverse=True)
-    feeds_payload["schemaVer"] = 6
-    feeds_payload["items"] = active
+    feeds_payload = {
+        "schemaVer": 7,
+        "fetchedAt": NOW_IST.strftime("%d %b %Y, %I:%M:%S %p") + " IST",
+        "fetchedIso": NOW_IST.isoformat(),
+        "count": len(active),
+        "expiredHidden": expired_hidden,
+        "droppedNonOfficial": dropped_non_official,
+        "items": active,
+    }
     (PUB_DATA_DIR / "feeds.json").write_text(json.dumps(feeds_payload, ensure_ascii=False), encoding="utf-8")
 
     # Sync custom_items.json & config.json (+ logo if uploaded locally) into public/data/
@@ -816,7 +996,7 @@ def main():
             shutil.copy2(DATA_DIR / lf, logo_dir / lf)
         (PUB_DATA_DIR / "config.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
 
-    print(f"Synced feeds={len(active)} expiredHidden={expired_hidden} detailsCached={len(details_map)}")
+    print(f"Synced feeds={len(active)} expiredHidden={expired_hidden} droppedNonOfficial={dropped_non_official} detailsCached={len(details_map)}")
 
 
 if __name__ == "__main__":

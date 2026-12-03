@@ -9,6 +9,8 @@ $DataDir = Join-Path $RootDir "data"
 $ConfigPath = Join-Path $DataDir "config.json"
 $CustomPath = Join-Path $DataDir "custom_items.json"
 $CachePath = Join-Path $DataDir "feeds_cache.json"
+$DetailsCachePath = Join-Path $DataDir "details_cache.json"
+$PubDetailsCachePath = Join-Path (Join-Path $PublicDir "data") "details_cache.json"
 $AdminPath = Join-Path $DataDir "admin.json"
 
 if (-not (Test-Path $DataDir)) { New-Item -Path $DataDir -ItemType Directory -Force | Out-Null }
@@ -21,6 +23,7 @@ $script:HttpClient = New-Object System.Net.Http.HttpClient
 $script:HttpClient.Timeout = [TimeSpan]::FromSeconds(10)
 $script:HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
 $script:DetailsCache = @{}
+$script:DetailsById = @{}
 
 function Read-JsonFile($path, $defaultObj) {
   if (Test-Path $path) {
@@ -201,6 +204,66 @@ function Get-PubTimestamp([string]$pubStr, [int]$rankIdx = 0, [double]$stepHours
   return [long]($now.ToUnixTimeMilliseconds() - $stepMs)
 }
 
+$script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|facebook|fb\.com|twitter|x\.com|t\.me|telegram|whatsapp|wa\.me|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|bit\.ly|tinyurl\.com|goo\.gl|ow\.ly|cutt\.ly|t\.co|blogspot|wordpress|medium\.com|w3\.org|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org)'
+$script:OfficialGovTldRe = '(?i)\.(?:gov|nic|ac|edu|res|ernet|bank|mil)\.in$'
+$script:KnownOfficialHostRe = '(?i)(?:ibps|sbi\.bank|sbi\.co\.in|rbi\.org|bhel|ongc|iocl|ntpc|sail|nhpc|gail|licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|ppuponline|rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|sletregistration|bsebdeled|csbc|bpssc|bssc|upsc|ssc|nta)'
+$script:SuspectBlogHostRe = '(?i)(?:sarkari|rojgar|rikti|result|jobalert|fastjob|biharhelp|helping|freshers|naukri|jobportal|jobfind|career|news|times|blog|pdfdownload|coaching|academy|update|vacancy|guide|info)'
+$script:BadAssetExtRe = '(?i)\.(?:png|jpe?g|webp|gif|svg|ico|css|js|mp4|mp3)(\?|$)'
+$script:GenericLinkTxtRe = '(?i)^(?:home|about|contact|privacy|policy|disclaimer|terms|skip|menu|search|login|register|previous|next|share|tweet|comment|read\s*more|click\s*here)?$'
+
+function Clean-OfficialUrl([string]$url) {
+  if (-not $url) { return "" }
+  $u = [System.Web.HttpUtility]::HtmlDecode($url.Trim())
+  $u = ($u -split '#')[0]
+  $u = [regex]::Replace($u, '([?&])(?:utm_[^=&]+|fbclid|gclid)=[^&]*', '$1', 'IgnoreCase')
+  $u = ($u -replace '[?&]+$', '').Replace('?&', '?')
+  return $u
+}
+
+function Get-UrlHost([string]$url) {
+  if ($url -match '^https?://([^/:?#]+)') { return $Matches[1].ToLowerInvariant() }
+  return ""
+}
+
+function Test-OfficialUrl([string]$url) {
+  $u = Clean-OfficialUrl $url
+  if ($u -notmatch '^https?://') { return $false }
+  if ($u -match $script:BadAssetExtRe) { return $false }
+  if ($u -match '(?i)(?:@|\b)(?:sarkariresult|fastjobsearchers|biharhelp|freejobalert|indgovtjobs|rojgarresult|riktiresult)') { return $false }
+  $h = Get-UrlHost $u
+  if (-not $h -or -not $h.Contains('.')) { return $false }
+  if ($h -match $script:BlockedPortalHostsRe) { return $false }
+  if ($h -match $script:OfficialGovTldRe -or $h -match $script:KnownOfficialHostRe) { return $true }
+  if ($h -match $script:SuspectBlogHostRe) { return $false }
+  return $true
+}
+
+function Get-OfficialLinkScore([string]$url, [string]$label, [string]$cat = "forms") {
+  $h = Get-UrlHost $url
+  $score = 0
+  if ($h -match $script:OfficialGovTldRe) { $score += 55 }
+  elseif ($h -match $script:KnownOfficialHostRe) { $score += 40 }
+  else { $score += 10 }
+  if ($url -match '(?i)\.pdf(\?|$)') { $score += 15 }
+  $combo = "$label $url"
+  if ($cat -eq "results") {
+    if ($combo -match '(?i)result|score\s*card|merit\s*list|answer\s*key|cut\s*off') { $score += 45 }
+    elseif ($combo -match '(?i)notification|notice|pdf') { $score += 20 }
+    elseif ($combo -match '(?i)official\s*website') { $score += 15 }
+  } elseif ($cat -eq "admit_cards") {
+    if ($combo -match '(?i)admit\s*card|exam\s*city|hall\s*ticket|call\s*letter|exam\s*(?:date|notice|schedule)|dummy') { $score += 45 }
+    elseif ($combo -match '(?i)notification|notice|pdf') { $score += 22 }
+    elseif ($combo -match '(?i)official\s*website') { $score += 15 }
+  } else {
+    if ($combo -match '(?i)apply\s*online|registration|otr|applicant|form|login') { $score += 45 }
+    elseif ($combo -match '(?i)notification|advertisement|notice|prospectus|brochure') { $score += 25 }
+    elseif ($combo -match '(?i)official\s*website') { $score += 15 }
+  }
+  $pathPart = ($url -replace '^https?://[^/]+', '').Trim('/')
+  if ($pathPart.Length -gt 2) { $score += 8 }
+  return $score
+}
+
 function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate, $isNew, $univ = "", $summary = "", $uHint = "", [int]$rankIdx = 0, [double]$stepHours = 4.0) {
   $today = (Get-Date).Date
   $strictMode = ($cat -in @('admit_cards','results','universities'))
@@ -224,15 +287,21 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
   $sortTs = Get-PubTimestamp $pubDate $rankIdx $stepHours
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $computedNew = ($sortTs -gt 0 -and ($nowMs - $sortTs) -le (3 * 24 * 3600 * 1000) -and ($isNew -or $pubDate))
+  $isBihar = ($cat -eq "bihar_special") -or ($source -match '(?i)FastJob\s*Bihar|BiharHelp|Bihar') -or ("$title $url" -match '(?i)\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in')
+  $cleanSource = if ($univ) { $univ } else { "Official Portal" }
+  $cleanUrl = Clean-OfficialUrl $url
+  if (-not $cleanUrl) { $cleanUrl = $url }
+  $cleanSummary = if ($summary) { ($summary -replace '(?i)The\s+post\s+.*?appeared\s+first\s+on.*$', '' -replace '(?i)\b(?:biharhelp\.in|biharhelp|freejobalert\.com|freejobalert|sarkariresult\.com|sarkariresult|fastjobsearchers|indgovtjobs)\b', '').Trim() } else { "" }
 
   return [PSCustomObject]@{
     id          = $id
     title       = $title
     category    = $cat
-    url         = $url
-    source      = $source
+    url         = $cleanUrl
+    source      = $cleanSource
+    isBihar     = [bool]$isBihar
     univ        = $univ
-    summary     = $summary
+    summary     = $cleanSummary
     lastDate    = $finalDateStr
     daysLeft    = $daysLeft
     closingSoon = $closingSoon
@@ -343,14 +412,19 @@ function Parse-FreeJobAlert([int]$limit = 20) {
     $xml = [xml]$xmlStr
     $idx = 0
     foreach ($it in $xml.rss.channel.item) {
-      $title = [System.Web.HttpUtility]::HtmlDecode("$($it.title)").Trim()
-      $link = "$($it.link)".Trim()
+      $rawTitle = if ($it.title -is [System.Xml.XmlElement]) { $it.title.InnerText } else { "$($it.title)" }
+      $title = [System.Web.HttpUtility]::HtmlDecode($rawTitle).Trim()
+      $rawLink = if ($it.link -is [System.Xml.XmlElement]) { $it.link.InnerText } else { "$($it.link)" }
+      $link = $rawLink.Trim()
       if (-not $title -or -not $link) { continue }
       $cat = Classify-Title $title "forms"
       $pub = ""
       try { $pub = ([DateTime]::Parse("$($it.pubDate)")).ToString("dd MMM yyyy, hh:mm tt") } catch { $pub = "$($it.pubDate)" }
 
-      $desc = Clean-Text "$($it.description)"
+      $rawDesc = if ($it.description -is [System.Xml.XmlElement]) { $it.description.InnerText } else { "$($it.description)" }
+      $desc = Clean-Text $rawDesc
+      $desc = ($desc -replace '(?i)The\s+post\s+.*?appeared\s+first\s+on.*$', '').Trim()
+      if ($desc.Length -gt 190) { $desc = $desc.Substring(0, 187) + "..." }
       $ldMatch = ""
       if ($desc -match '(Last\s*Date\s*:?\s*[0-9]{1,2}[/\-\s][0-9A-Za-z]{2,9}[/\-\s]20[0-9]{2})') {
         $ldMatch = $Matches[1]
@@ -499,8 +573,8 @@ function Add-UniqueLine($list, [string]$line) {
   if (-not $list.Contains($t)) { $list.Add($t) }
 }
 
-function Get-PostDetails([string]$targetUrl) {
-  if ($script:DetailsCache.ContainsKey($targetUrl)) {
+function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string]$preHtml = "") {
+  if (-not $preHtml -and $script:DetailsCache.ContainsKey($targetUrl)) {
     $cachedEntry = $script:DetailsCache[$targetUrl]
     if (((Get-Date) - $cachedEntry.at).TotalMinutes -lt 90) {
       return $cachedEntry.data
@@ -527,8 +601,9 @@ function Get-PostDetails([string]$targetUrl) {
     return $directRes
   }
 
-  $html = Fetch-Text $targetUrl
+  $html = if ($preHtml) { $preHtml } else { Fetch-Text $targetUrl }
   if (-not $html) {
+    $fallbackUrl = if (Test-OfficialUrl $targetUrl) { Clean-OfficialUrl $targetUrl } else { "" }
     return [PSCustomObject]@{
       ok            = $false
       error         = "Could not load detail page"
@@ -539,8 +614,8 @@ function Get-PostDetails([string]$targetUrl) {
       vacancyTables = @()
       documents     = @()
       highlights    = @()
-      actions       = @([PSCustomObject]@{ label = "Open Official Website"; url = $targetUrl })
-      applyUrl      = $targetUrl
+      actions       = if ($fallbackUrl) { @([PSCustomObject]@{ label = "Open Official Website"; url = $fallbackUrl }) } else { @() }
+      applyUrl      = $fallbackUrl
     }
   }
 
@@ -558,7 +633,8 @@ function Get-PostDetails([string]$targetUrl) {
   $applyUrl = ""
   $notificationUrl = ""
   $seenAction = @{}
-  $spamLinks = 'play\.google\.com|itunes\.apple\.com|t\.me/|whatsapp\.com|youtube\.com|youtu\.be|facebook\.com|instagram\.com|twitter\.com|sarkariresultportal\.com|^https?://(?:www\.)?sarkariresult\.com/?$|^https?://(?:www\.)?fastjobsearchers\.com/?$'
+
+  $bodyHtml = [regex]::Replace($html, '<(?:header|nav|footer|aside|script|style)[^>]*>[\s\S]*?</(?:header|nav|footer|aside|script|style)>', ' ', 'IgnoreCase')
 
   # 1. Extract structured rows cleanly (avoids nested <table> regex cutoff)
   $trMatches = [regex]::Matches($html, '<tr[^>]*>((?:(?!<tr\b)[\s\S])*?)</tr>', 'IgnoreCase')
@@ -571,20 +647,21 @@ function Get-PostDetails([string]$targetUrl) {
 
     $rowTextClean = Clean-Text $rowHtml
     $anchors = [regex]::Matches($rowHtml, '<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', 'IgnoreCase,Singleline')
-    if ($anchors.Count -gt 0 -and $cells.Count -le 2 -and $rowTextClean.Length -le 130 -and $rowTextClean -match '(?i)Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam' -and $rowTextClean -notmatch '(?i)Eligibility|Qualification|Passed|Degree|Graduate|Master|Short\s*Information|Age\s*Limit|Application\s*Fee') {
+    if ($anchors.Count -gt 0 -and $cells.Count -le 2 -and $rowTextClean.Length -le 130 -and $rowTextClean -match '(?i)Apply\s*Online|Download\s*Admit|Exam\s*City|Check\s*Result|Download\s*Notification|Official\s*Website|Download\s*Form|OTR|Registration|Login|Click\s*Here|Download\s*Exam|Notice|PDF' -and $rowTextClean -notmatch '(?i)Eligibility|Qualification|Passed|Degree|Graduate|Master|Short\s*Information|Age\s*Limit|Application\s*Fee') {
       $addedLink = $false
       foreach ($a in $anchors) {
-        $href = $a.Groups[1].Value.Trim()
-        if ($href -match $spamLinks -or $href -match 'sarkariresult\.com/tools') { continue }
+        $href = Clean-OfficialUrl $a.Groups[1].Value
+        if (-not (Test-OfficialUrl $href) -or $href -match 'sarkariresult\.com/tools') { continue }
         $aText = Clean-Text $a.Groups[2].Value
-        $lbl = if ($aText -and $aText -notmatch '(?i)^Click\s*Here(\s*To.*)?$') { $aText } else { ($rowTextClean -replace '(?i)Click\s*Here(\s*To)?', '').Trim() }
+        $lbl = if ($aText -and $aText -notmatch '(?i)^(?:Click\s*Here|Download\s*Now)(\s*To.*)?$') { $aText } else { ($rowTextClean -replace '(?i)(?:Click\s*Here|Download\s*Now)(\s*To)?', '').Trim() }
         if (-not $lbl -or $lbl.Length -lt 3) { $lbl = "Official Link" }
         if ($lbl.Length -gt 65) { $lbl = $lbl.Substring(0, 62) + "..." }
-        if (-not $applyUrl -and $rowTextClean -match '(?i)Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration') { $applyUrl = $href }
-        if (-not $notificationUrl -and $rowTextClean -match '(?i)Notification') { $notificationUrl = $href }
+        if (-not $applyUrl -and "$rowTextClean $lbl" -match '(?i)Apply\s*Online|Exam\s*City|Admit\s*Card|Check\s*Result|Registration') { $applyUrl = $href }
+        if (-not $notificationUrl -and "$rowTextClean $lbl $href" -match '(?i)Notification|Notice|\.pdf') { $notificationUrl = $href }
         if (-not $seenAction.ContainsKey($href)) {
           $seenAction[$href] = $true
-          $actions.Add([PSCustomObject]@{ label = $lbl; url = $href })
+          $sc = Get-OfficialLinkScore $href "$lbl $rowTextClean" $itemCat
+          $actions.Add([PSCustomObject]@{ label = $lbl; url = $href; score = $sc })
           $addedLink = $true
         }
       }
@@ -745,9 +822,45 @@ function Get-PostDetails([string]$targetUrl) {
     }
   }
 
+  # Scan all content anchors for official websites/PDFs (WordPress/Blogger portals like BiharHelp, FreeJobAlert, IndGovtJobs)
+  foreach ($mA in [regex]::Matches($bodyHtml, '<a[^>]+href="(https?://[^"]+)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+    $href = Clean-OfficialUrl $mA.Groups[1].Value
+    if (-not $href -or $seenAction.ContainsKey($href) -or -not (Test-OfficialUrl $href)) { continue }
+    $at = Clean-Text $mA.Groups[2].Value
+    $startPos = [Math]::Max(0, $mA.Index - 100)
+    $ctxBefore = Clean-Text ($bodyHtml.Substring($startPos, $mA.Index - $startPos))
+    $hostName = Get-UrlHost $href
+    $hasGovDom = ($hostName -match $script:OfficialGovTldRe) -or ($hostName -match $script:KnownOfficialHostRe)
+    $ctxTail = if ($ctxBefore.Length -gt 60) { $ctxBefore.Substring($ctxBefore.Length - 60) } else { $ctxBefore }
+    $comboTxt = "$ctxTail $at"
+    if (-not $hasGovDom -and "$comboTxt $href" -notmatch '(?i)Apply|Official|Admit|Result|Notification|Exam|Registration|Login|Website|\.pdf(\?|$)') { continue }
+    if ($at -match $script:GenericLinkTxtRe -and $ctxBefore.Length -ge 4) {
+      $parts = @($ctxBefore -split '[:|\-–—•]')
+      $tail = $parts[$parts.Length - 1].Trim()
+      $lbl = if ($tail.Length -ge 3 -and $tail.Length -le 55) { $tail } elseif ($at) { $at } else { $hostName }
+    } else {
+      $lbl = if ($at) { $at } else { $hostName }
+    }
+    if ($lbl -match $script:GenericLinkTxtRe) {
+      $lbl = if ($href -match '(?i)\.pdf(\?|$)') { "Official Notification PDF" } else { "Official Portal ($hostName)" }
+    }
+    if ($lbl.Length -gt 65) { $lbl = $lbl.Substring(0, 62) + "..." }
+    $seenAction[$href] = $true
+    $sc = Get-OfficialLinkScore $href "$lbl $comboTxt" $itemCat
+    $actions.Add([PSCustomObject]@{ label = $lbl; url = $href; score = $sc })
+  }
+
+  $sortedActs = @($actions | Sort-Object -Property score -Descending | Select-Object -First 8)
+  $cleanActs = @($sortedActs | ForEach-Object { [PSCustomObject]@{ label = $_.label; url = $_.url } })
+  $bestUrl = if ($cleanActs.Count -gt 0) { $cleanActs[0].url } else { "" }
+  if (-not $notificationUrl) {
+    $notifObj = $cleanActs | Where-Object { "$($_.label) $($_.url)" -match '(?i)Notification|Notice|\.pdf' } | Select-Object -First 1
+    if ($notifObj) { $notificationUrl = $notifObj.url }
+  }
+
   $result = [PSCustomObject]@{
     ok              = $true
-    url             = $targetUrl
+    url             = $bestUrl
     shortInfo       = $shortInfo
     totalPost       = $totalPost
     dates           = @($dates | Select-Object -First 10)
@@ -757,11 +870,14 @@ function Get-PostDetails([string]$targetUrl) {
     vacancyTables   = @($vacancyTables | Where-Object { $_.rows.Count -gt 0 } | Select-Object -First 3)
     documents       = @($documents | Select-Object -First 8)
     highlights      = @($highlights | Select-Object -First 12)
-    actions         = @($actions | Select-Object -First 8)
-    applyUrl        = if ($applyUrl) { $applyUrl } elseif ($actions.Count -gt 0) { $actions[0].url } else { $targetUrl }
+    actions         = $cleanActs
+    applyUrl        = $bestUrl
     notificationUrl = $notificationUrl
   }
   $script:DetailsCache[$targetUrl] = @{ at = (Get-Date); data = $result }
+  if ($bestUrl -and $bestUrl -ne $targetUrl) {
+    $script:DetailsCache[$bestUrl] = @{ at = (Get-Date); data = $result }
+  }
   return $result
 }
 
@@ -770,7 +886,13 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
     if ($ageMins -lt 90) {
       $cached = Read-JsonFile $CachePath $null
-      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 6) {
+      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 7) {
+        if ($script:DetailsById.Count -eq 0 -and (Test-Path $DetailsCachePath)) {
+          $dc = Read-JsonFile $DetailsCachePath $null
+          if ($dc) {
+            foreach ($prop in $dc.PSObject.Properties) { $script:DetailsById[$prop.Name] = $prop.Value }
+          }
+        }
         return $cached
       }
     }
@@ -787,18 +909,119 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   foreach ($x in (Parse-FreeJobAlert 18)) { $all.Add($x) }
   foreach ($x in (Parse-IndGovtJobs 10)) { $all.Add($x) }
 
-  $active = New-Object System.Collections.Generic.List[object]
-  $seenUrl = @{}
+  $candidates = New-Object System.Collections.Generic.List[object]
+  $seenListing = @{}
   $expiredHidden = 0
   foreach ($item in $all) {
     if ($item.isExpired) {
       $expiredHidden++
       continue
     }
-    if (-not $seenUrl.ContainsKey($item.url)) {
-      $seenUrl[$item.url] = $true
-      $active.Add($item)
+    if (-not $seenListing.ContainsKey($item.url)) {
+      $seenListing[$item.url] = $true
+      $candidates.Add($item)
     }
+  }
+
+  # Parallel async HTTP fetch for all non-university / aggregator detail pages to extract official URLs
+  $toResolve = @($candidates | Where-Object { $_.category -ne 'universities' -and $_.url -notmatch '(?i)\.(pdf|jpg|jpeg|png)(\?|$)' })
+  $rawHtmlMap = @{}
+  $fastHttp = New-Object System.Net.Http.HttpClient
+  $fastHttp.Timeout = [TimeSpan]::FromSeconds(8)
+  $fastHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
+  try {
+    $batchSize = 20
+    for ($off = 0; $off -lt $toResolve.Count; $off += $batchSize) {
+      $endIdx = [Math]::Min($toResolve.Count - 1, $off + $batchSize - 1)
+      $batch = $toResolve[$off..$endIdx]
+      $taskMap = @()
+      foreach ($it in $batch) {
+        try {
+          $taskMap += [PSCustomObject]@{ url = $it.url; task = $fastHttp.GetStringAsync($it.url) }
+        } catch {}
+      }
+      foreach ($tm in $taskMap) {
+        try {
+          $h = $tm.task.GetAwaiter().GetResult()
+          if ($h) { $rawHtmlMap[$tm.url] = $h }
+        } catch {}
+      }
+    }
+  } finally {
+    $fastHttp.Dispose()
+  }
+
+  $active = New-Object System.Collections.Generic.List[object]
+  $seenKey = @{}
+  $detailsById = @{}
+  $droppedNonOfficial = 0
+
+  foreach ($it in $candidates) {
+    $listingUrl = $it.url
+    $det = $null
+    if ($rawHtmlMap.ContainsKey($listingUrl)) {
+      $det = Get-PostDetails $listingUrl $it.category $rawHtmlMap[$listingUrl]
+    }
+    if ($it.category -ne 'universities' -and -not (Test-OfficialUrl $listingUrl)) {
+      $bestU = if ($det -and $det.applyUrl) { "$($det.applyUrl)" } else { "" }
+      if (-not $bestU -or -not (Test-OfficialUrl $bestU)) {
+        $droppedNonOfficial++
+        continue
+      }
+      $it.url = $bestU
+      if ($bestU -match '(?i)\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration') {
+        $it.isBihar = $true
+      }
+    } elseif (-not (Test-OfficialUrl $listingUrl)) {
+      $droppedNonOfficial++
+      continue
+    }
+
+    $dKey = "$($it.title.ToLowerInvariant())|$($it.url)"
+    if ($seenKey.ContainsKey($dKey)) { continue }
+    $seenKey[$dKey] = $true
+
+    if ($det) {
+      $det.url = $it.url
+      if ($det.dates) {
+        foreach ($dLn in $det.dates) {
+          if ($dLn -match '(?i)Post\s*Date|Update') {
+            $cleanD = ($dLn -replace '(?i)Post\s*Date\s*/?\s*Update\s*:?', '').Trim()
+            $tsDet = Get-PubTimestamp $cleanD
+            if ($tsDet -gt 0) {
+              $it.sortTs = $tsDet
+              $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+              $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+              $it.isNew = (($nowMs - $tsDet) -le (3 * 24 * 3600 * 1000))
+            }
+            break
+          }
+        }
+      }
+      $qual = ""
+      if ($det.eligibility -and $det.eligibility.Count -gt 0) {
+        $qual = "$($det.eligibility[0])"
+      } elseif ($det.vacancyTables) {
+        foreach ($tbl in $det.vacancyTables) {
+          $ec = -1
+          for ($hi = 0; $hi -lt $tbl.headers.Count; $hi++) {
+            if ($tbl.headers[$hi] -match '(?i)Eligibility|Qualification|Education|Degree') { $ec = $hi; break }
+          }
+          if ($ec -ge 0 -and $tbl.rows.Count -gt 0 -and $tbl.rows[0].Count -gt $ec) {
+            $qual = "$($tbl.rows[0][$ec])"
+            if ($qual) { break }
+          }
+        }
+      }
+      if ($qual) {
+        $qual = ($qual -replace '^[^:]{2,35}:\s*', '').Trim()
+        if ($qual.Length -gt 70) { $qual = $qual.Substring(0, 67) + "..." }
+        $it | Add-Member -NotePropertyName qualification -NotePropertyValue $qual -Force
+      }
+      $detailsById[$it.id] = $det
+      $script:DetailsById[$it.id] = $det
+    }
+    $active.Add($it)
   }
 
   # Strict latest-first ordering across every source & category
@@ -809,13 +1032,21 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     if ($fallback) { return $fallback }
   }
 
+  if ($detailsById.Count -gt 0) {
+    Write-JsonFile $DetailsCachePath $detailsById
+    if (Test-Path (Split-Path $PubDetailsCachePath)) {
+      Write-JsonFile $PubDetailsCachePath $detailsById
+    }
+  }
+
   $payload = [PSCustomObject]@{
-    schemaVer     = 6
-    fetchedAt     = (Get-Date).ToString("dd MMM yyyy, hh:mm:ss tt")
-    fetchedIso    = (Get-Date).ToString("o")
-    count         = $sortedActive.Count
-    expiredHidden = $expiredHidden
-    items         = $sortedActive
+    schemaVer          = 7
+    fetchedAt          = (Get-Date).ToString("dd MMM yyyy, hh:mm:ss tt")
+    fetchedIso         = (Get-Date).ToString("o")
+    count              = $sortedActive.Count
+    expiredHidden      = $expiredHidden
+    droppedNonOfficial = $droppedNonOfficial
+    items              = $sortedActive
   }
   Write-JsonFile $CachePath $payload
   return $payload
@@ -1144,7 +1375,18 @@ try {
         Send-Json $ctx $feeds
       }
       elseif ($path -eq "/api/details" -and $method -eq "GET") {
+        $id = $req.QueryString["id"]
         $u = $req.QueryString["url"]
+        if ($id) {
+          if ($script:DetailsById.Count -eq 0 -and (Test-Path $DetailsCachePath)) {
+            $dc = Read-JsonFile $DetailsCachePath $null
+            if ($dc) { foreach ($prop in $dc.PSObject.Properties) { $script:DetailsById[$prop.Name] = $prop.Value } }
+          }
+          if ($script:DetailsById.ContainsKey($id)) {
+            Send-Json $ctx $script:DetailsById[$id]
+            continue
+          }
+        }
         if (-not $u) { Send-Json $ctx @{ ok = $false; error = "Missing url" } 400 }
         else { Send-Json $ctx (Get-PostDetails $u) }
       }

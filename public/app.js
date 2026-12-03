@@ -152,8 +152,10 @@ function getAllItems() {
   const hidden = getHiddenSet();
   const customAll = state.custom.map(x => ({ ...x, isCustom: true }));
   const liveAll = state.feeds.map(x => ({ ...x, isCustom: false }));
+  const THIRD_PARTY_PORTAL_RE = /(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|freejobalert|indgovtjobs|indiaexaminfo|sarkarijobfind|mysarkarinaukri)/i;
   const custom = state.isAdmin ? customAll : customAll.filter(x => !isItemHiddenForVisitor(x, hidden));
-  const live = state.isAdmin ? liveAll : liveAll.filter(x => !isItemHiddenForVisitor(x, hidden));
+  const liveClean = liveAll.filter(x => !THIRD_PARTY_PORTAL_RE.test(String(x.url || '')));
+  const live = state.isAdmin ? liveClean : liveClean.filter(x => !isItemHiddenForVisitor(x, hidden));
 
   const datedCustom = custom.filter(x => getItemSortTs(x) > 0);
   const staticCustom = custom.filter(x => getItemSortTs(x) === 0);
@@ -188,12 +190,11 @@ function animateStatNum(id, target) {
 
 function isBiharItem(it) {
   if (!it) return false;
+  if (it.isBihar) return true;
   if (it.category === 'bihar_special') return true;
   if (it.category === 'universities') return false;
-  const src = String(it.source || '');
-  if (/FastJob\s*Bihar|BiharHelp|Bihar/i.test(src)) return true;
   const hay = `${it.title || ''} ${it.url || ''} ${it.summary || ''}`;
-  return /\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\brtps\b|\bepds\b|\bsmartpds\b|\bbhumi\b|\budyami\b|\belabharthi\b|\bnbpdcl\b|\bsbpdcl\b|\bpatna\b|\bdlrs\b|\b7nishchay\b/i.test(hay);
+  return /\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\brtps\b|\bepds\b|\bsmartpds\b|\bbhumi\b|\budyami\b|\belabharthi\b|\bnbpdcl\b|\bsbpdcl\b|\bpatna\b|\bdlrs\b|\b7nishchay\b|\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard/i.test(hay);
 }
 
 function getBiharSubType(it) {
@@ -269,7 +270,7 @@ function renderNotifications() {
   list.innerHTML = items.slice(0, 15).map((it, idx) => `
     <div class="notif-item" data-notif-idx="${idx}">
       <strong>${esc(it.title)}</strong>
-      <small>${esc(CAT_LABELS[it.category] || 'Update')} • ${esc(it.source || 'Live')}</small>
+      <small>${esc(CAT_LABELS[it.category] || 'Update')}${it.pubDate ? ` • ${esc(it.pubDate)}` : ''}</small>
     </div>
   `).join('') || '<div class="notif-item">No new alerts right now.</div>';
 
@@ -299,7 +300,7 @@ async function getStaticDetailsMap() {
 function getCardQualification(it) {
   if (it.qualification) return it.qualification;
   if (it.eligibility) return it.eligibility;
-  const det = detailCache.get(it.url) || (staticDetailsMap && staticDetailsMap[it.url]);
+  const det = detailCache.get(it.id) || detailCache.get(it.url) || (staticDetailsMap && (staticDetailsMap[it.id] || staticDetailsMap[it.url]));
   if (det) {
     let raw = '';
     if (Array.isArray(det.eligibility) && det.eligibility.length) raw = det.eligibility[0];
@@ -328,11 +329,12 @@ function getCardQualification(it) {
 }
 
 async function getItemDetailsData(item) {
+  if (detailCache.has(item.id)) return detailCache.get(item.id);
   if (detailCache.has(item.url)) return detailCache.get(item.url);
   if (item.isCustom) return null;
   if (state.isStatic) {
     const map = await getStaticDetailsMap();
-    const det = map[item.url] || {
+    const det = map[item.id] || map[item.url] || {
       ok: true,
       url: item.url,
       shortInfo: item.summary || 'Direct official portal link available below.',
@@ -347,11 +349,11 @@ async function getItemDetailsData(item) {
       actions: [{ label: 'Open Official Page', url: item.url }],
       applyUrl: item.url
     };
-    detailCache.set(item.url, det);
+    detailCache.set(item.id, det);
     return det;
   }
-  const det = await fetchJson(`/api/details?url=${encodeURIComponent(item.url)}`);
-  detailCache.set(item.url, det);
+  const det = await fetchJson(`/api/details?id=${encodeURIComponent(item.id || '')}&url=${encodeURIComponent(item.url)}`);
+  detailCache.set(item.id, det);
   return det;
 }
 
@@ -560,7 +562,6 @@ function renderCards() {
             ${it.closingSoon ? `<span class="urgent-tag">${esc(formatDaysLeft(it.daysLeft))}</span>` : ''}
             ${it.isNew && !it.closingSoon ? '<span class="new-tag">NEW</span>' : ''}
           </div>
-          <span style="font-size:11px;color:var(--text-muted)">${esc(it.source || '')}</span>
         </div>
         <h3 class="card-title">${esc(it.title)}</h3>
         ${qual && (!it.isCustom || it.category === 'bihar_special') ? `<div class="qual-pill">🎓 <span><b>Qualification:</b> ${esc(qual)}</span></div>` : ''}
