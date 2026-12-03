@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
   <title>Sargam Digital Cafe — Portal</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -59,6 +60,42 @@
   </header>
 
   <main class="container">
+    <!-- Interactive Decision KPI Strip (Clickable Quick Filters) -->
+    <section class="hero-stats" id="heroStats" aria-label="Quick Portal Overview">
+      <button type="button" class="stat-card stat-urgent" data-hero-cat="closing_soon">
+        <div class="stat-icon">⏰</div>
+        <div class="stat-info">
+          <span class="stat-num" id="statClosing">0</span>
+          <span class="stat-lbl">Closing in 5 Days</span>
+        </div>
+        <span class="stat-arrow">→</span>
+      </button>
+      <button type="button" class="stat-card stat-univ" data-hero-cat="universities">
+        <div class="stat-icon">🏫</div>
+        <div class="stat-info">
+          <span class="stat-num" id="statUniv">0</span>
+          <span class="stat-lbl">Bihar Universities</span>
+        </div>
+        <span class="stat-arrow">→</span>
+      </button>
+      <button type="button" class="stat-card stat-forms" data-hero-cat="forms">
+        <div class="stat-icon">📋</div>
+        <div class="stat-info">
+          <span class="stat-num" id="statForms">0</span>
+          <span class="stat-lbl">Active Govt Forms</span>
+        </div>
+        <span class="stat-arrow">→</span>
+      </button>
+      <button type="button" class="stat-card stat-tools" data-hero-cat="resume_tools">
+        <div class="stat-icon">✨</div>
+        <div class="stat-info">
+          <span class="stat-num" id="statTools">0</span>
+          <span class="stat-lbl">Free AI &amp; Print Tools</span>
+        </div>
+        <span class="stat-arrow">→</span>
+      </button>
+    </section>
+
     <section class="nav-bar">
       <div class="tabs-row" id="tabsRow">
         <button class="tab active" data-cat="all">All <span class="tab-cnt" id="countAll">0</span></button>
@@ -104,6 +141,16 @@
         <input type="text" id="searchInput" placeholder="Search Magadh, PPU, Patna Univ, RTPS, EPDS 2.0, PAN, Aadhaar, Scholarship... (Ctrl+K)" autocomplete="off" />
         <button class="clear-search hidden" id="btnClearSearch">✕</button>
       </div>
+      <div class="quick-chips" id="quickChips" aria-label="Popular Quick Searches">
+        <span class="qchip-label">Popular:</span>
+        <button type="button" class="qchip" data-q="RTPS">RTPS Caste/Niwas</button>
+        <button type="button" class="qchip" data-q="Ration">Ration Card</button>
+        <button type="button" class="qchip" data-q="Magadh">Magadh Univ</button>
+        <button type="button" class="qchip" data-q="PPU">PPU</button>
+        <button type="button" class="qchip" data-q="Passport">AI Passport Photo</button>
+        <button type="button" class="qchip" data-q="Resume">Free Resume</button>
+        <button type="button" class="qchip" data-q="Scholarship">Scholarship</button>
+      </div>
     </section>
 
     <div class="meta-bar">
@@ -115,6 +162,16 @@
   </main>
 
   <div class="toast-container" id="toastContainer"></div>
+  <button type="button" class="scroll-top-btn hidden" id="btnScrollTop" title="Back to Top">↑ Top</button>
+
+  <!-- Mobile Thumb-Zone Bottom Dock -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Mobile Quick Navigation">
+    <button type="button" class="mb-btn active" data-mb-cat="all"><span>🏠</span><small>All</small></button>
+    <button type="button" class="mb-btn" data-mb-cat="closing_soon"><span>⏰</span><small>Urgent</small></button>
+    <button type="button" class="mb-btn" data-mb-cat="universities"><span>🏫</span><small>Univ</small></button>
+    <button type="button" class="mb-btn" data-mb-action="search"><span>🔍</span><small>Search</small></button>
+    <button type="button" class="mb-btn" data-mb-cat="resume_tools"><span>✨</span><small>Studio</small></button>
+  </nav>
 
   <!-- Detail Modal -->
   <div class="modal-backdrop hidden" id="modalDetails">

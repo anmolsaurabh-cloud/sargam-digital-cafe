@@ -141,21 +141,53 @@ function getAllItems() {
   return [...pinnedCustom, ...live, ...otherCustom];
 }
 
+function animateStatNum(id, target) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const start = Number(el.dataset.val || 0);
+  if (start === target) { el.textContent = target; return; }
+  el.dataset.val = target;
+  const t0 = performance.now();
+  const dur = 280;
+  function step(now) {
+    const p = Math.min(1, (now - t0) / dur);
+    el.textContent = Math.round(start + (target - start) * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
 function updateCounts(all) {
+  const cClosing = all.filter(x => x.closingSoon).length;
+  const cUniv = all.filter(x => x.category === 'universities').length;
+  const cForms = all.filter(x => x.category === 'forms').length;
+  const cTools = all.filter(x => x.category === 'resume_tools').length;
+
   document.getElementById('countAll').textContent = all.length;
-  document.getElementById('countClosing').textContent = all.filter(x => x.closingSoon).length;
+  document.getElementById('countClosing').textContent = cClosing;
   document.getElementById('countJaruri').textContent = all.filter(x => x.category === 'jaruri_services').length;
-  document.getElementById('countUniv').textContent = all.filter(x => x.category === 'universities').length;
-  document.getElementById('countForms').textContent = all.filter(x => x.category === 'forms').length;
+  document.getElementById('countUniv').textContent = cUniv;
+  document.getElementById('countForms').textContent = cForms;
   document.getElementById('countAdmission').textContent = all.filter(x => x.category === 'admission').length;
   document.getElementById('countAdmit').textContent = all.filter(x => x.category === 'admit_cards').length;
   document.getElementById('countScholarships').textContent = all.filter(x => x.category === 'scholarships').length;
   document.getElementById('countOffline').textContent = all.filter(x => x.category === 'offline_forms').length;
   document.getElementById('countSchemes').textContent = all.filter(x => x.category === 'schemes').length;
   document.getElementById('countResults').textContent = all.filter(x => x.category === 'results').length;
-  document.getElementById('countResumeTools').textContent = all.filter(x => x.category === 'resume_tools').length;
+  document.getElementById('countResumeTools').textContent = cTools;
   document.getElementById('countBgRemover').textContent = all.filter(x => x.category === 'bg_remover').length;
   document.getElementById('countPinned').textContent = all.filter(x => x.pinned).length;
+
+  animateStatNum('statClosing', cClosing);
+  animateStatNum('statUniv', cUniv);
+  animateStatNum('statForms', cForms);
+  animateStatNum('statTools', cTools);
+
+  const hidden = getHiddenSet();
+  document.querySelectorAll('#heroStats [data-hero-cat]').forEach(card => {
+    const cat = card.dataset.heroCat;
+    card.classList.toggle('hidden', !state.isAdmin && hidden.has(cat));
+  });
 }
 
 function renderTicker() {
@@ -421,7 +453,7 @@ function renderCards() {
   }
 
   grid.innerHTML = renderedList.map((it, idx) => `
-    <article class="item-card" data-idx="${idx}">
+    <article class="item-card" data-idx="${idx}" style="--stagger:${Math.min(idx, 12)}">
       <div>
         <div class="card-top">
           <div class="badge-row">
@@ -687,7 +719,14 @@ async function loadFeeds(force = false) {
   }
 }
 
+function renderSkeletons() {
+  const grid = document.getElementById('cardsGrid');
+  if (!grid || grid.children.length > 0) return;
+  grid.innerHTML = Array.from({ length: 6 }, () => '<div class="skel-card"></div>').join('');
+}
+
 async function loadAll() {
+  renderSkeletons();
   try {
     const auth = await fetchJson('./api/auth/status');
     state.hasApi = true;
@@ -726,14 +765,65 @@ async function loadAll() {
   await loadFeeds(false);
 }
 
-// Tabs & University sub-filter
+function selectCategory(cat, smoothScroll = false) {
+  state.category = cat;
+  document.querySelectorAll('.tab[data-cat]').forEach(b => {
+    const active = b.dataset.cat === state.category;
+    b.classList.toggle('active', active);
+    if (active && b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  });
+  document.querySelectorAll('#mobileBottomNav [data-mb-cat]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mbCat === state.category);
+  });
+  renderCards();
+  if (smoothScroll) {
+    document.querySelector('.nav-bar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+// Tabs, Hero KPI Stats, Quick Search Chips, Mobile Dock & University sub-filter
 document.querySelectorAll('.tab[data-cat]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    state.category = btn.dataset.cat;
-    document.querySelectorAll('.tab[data-cat]').forEach(b => b.classList.toggle('active', b.dataset.cat === state.category));
-    renderCards();
+  btn.addEventListener('click', () => selectCategory(btn.dataset.cat, false));
+});
+
+document.querySelectorAll('#heroStats [data-hero-cat]').forEach(card => {
+  card.addEventListener('click', () => selectCategory(card.dataset.heroCat, true));
+});
+
+document.querySelectorAll('#mobileBottomNav [data-mb-cat]').forEach(btn => {
+  btn.addEventListener('click', () => selectCategory(btn.dataset.mbCat, true));
+});
+const mbSearchBtn = document.querySelector('#mobileBottomNav [data-mb-action="search"]');
+if (mbSearchBtn) {
+  mbSearchBtn.addEventListener('click', () => {
+    const inp = document.getElementById('searchInput');
+    inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => inp.focus(), 200);
+  });
+}
+
+document.querySelectorAll('#quickChips [data-q]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    const qVal = chip.dataset.q;
+    const inp = document.getElementById('searchInput');
+    const clearEl = document.getElementById('btnClearSearch');
+    const next = state.query.toLowerCase() === qVal.toLowerCase() ? '' : qVal;
+    inp.value = next;
+    state.query = next;
+    clearEl.classList.toggle('hidden', !next);
+    document.querySelectorAll('#quickChips [data-q]').forEach(c => c.classList.toggle('active', next && c.dataset.q.toLowerCase() === next.toLowerCase()));
+    if (next && state.category !== 'all') selectCategory('all', false);
+    else renderCards();
   });
 });
+
+const scrollTopBtn = document.getElementById('btnScrollTop');
+if (scrollTopBtn) {
+  window.addEventListener('scroll', () => {
+    scrollTopBtn.classList.toggle('hidden', window.scrollY < 340);
+  }, { passive: true });
+  scrollTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+}
 
 document.querySelectorAll('.subpill[data-univ]').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -757,12 +847,14 @@ const btnClear = document.getElementById('btnClearSearch');
 searchInput.addEventListener('input', () => {
   state.query = searchInput.value;
   btnClear.classList.toggle('hidden', !state.query);
+  document.querySelectorAll('#quickChips [data-q]').forEach(c => c.classList.toggle('active', state.query && c.dataset.q.toLowerCase() === state.query.trim().toLowerCase()));
   renderCards();
 });
 btnClear.addEventListener('click', () => {
   searchInput.value = '';
   state.query = '';
   btnClear.classList.add('hidden');
+  document.querySelectorAll('#quickChips [data-q]').forEach(c => c.classList.remove('active'));
   renderCards();
 });
 window.addEventListener('keydown', e => {
