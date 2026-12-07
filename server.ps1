@@ -276,7 +276,7 @@ function Get-PubTimestamp([string]$pubStr, [int]$rankIdx = 0, [double]$stepHours
 
 $script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|buddy4study|unstop|indeed|prepp\.in|getmyuni|aglasem|careerpower|bankersadda|studyiq|gradeup|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org|(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)'
 $script:OfficialGovTldRe = '(?i)\.(?:gov|nic|ac|edu|res|ernet|bank|mil)\.in$'
-$script:KnownOfficialHostRe = '(?i)(?:ibps|sbi\.bank|sbi\.co\.in|rbi\.org|bhel|ongc|iocl|ntpc|sail|nhpc|gail|licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|ppuponline|rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|sletregistration|bsebdeled|csbc|bpssc|bssc|upsc|ssc|nta)'
+$script:KnownOfficialHostRe = '(?i)(?:ibps|sbi\.bank|sbi\.co\.in|rbi\.org|bhel|ongc|iocl|ntpc|sail|nhpc|gail|licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|ppuponline|rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|sletregistration|bsebdeled|buhs\.ac\.in|buhsparadiploma\.in|buhsjet\.net\.in|csbc|bpssc|bssc|upsc|ssc|nta)'
 $script:SuspectBlogHostRe = '(?i)(?:sarkari|rojgar|rikti|result|jobalert|fastjob|biharhelp|helping|freshers|naukri|jobportal|jobfind|career|news|times|blog|pdfdownload|coaching|academy|update|vacancy|guide|info)'
 $script:BadAssetExtRe = '(?i)\.(?:png|jpe?g|webp|gif|svg|ico|css|js|mp4|mp3)(\?|$)'
 $script:GenericLinkTxtRe = '(?i)^(?:home|about|contact|privacy|policy|disclaimer|terms|skip|menu|search|login|register|previous|next|share|tweet|comment|read\s*more|click\s*here)?$'
@@ -1800,7 +1800,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       $droppedNonOfficial++; continue
     }
 
-    $ckey = if ($it.category -eq 'universities') { $it.id } else { Get-CanonicalExamKey $it.title $it.category $advt }
+    $ckey = if ($it.category -eq 'universities' -or $it.id -like 'buhs-*') { $it.id } else { Get-CanonicalExamKey $it.title $it.category $advt }
     if (-not $grouped.ContainsKey($ckey)) {
       $grouped[$ckey] = [PSCustomObject]@{ items = [System.Collections.Generic.List[object]]::new(); dets = [System.Collections.Generic.List[object]]::new(); advt = $advt }
     }
@@ -1848,6 +1848,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       $sharedU = $false
       foreach ($u in $sa.urls) { if ($sb.urls.Contains($u)) { $sharedU = $true; break } }
       if ($sa.stage -ne $sb.stage) { continue }
+      if (-not $sharedU -and ($grouped[$ka].items[0].id -like 'buhs-*' -or $grouped[$kb].items[0].id -like 'buhs-*')) { continue }
       if (-not $sharedU) {
         if ($sa.org -and $sb.org -and $sa.org -ne $sb.org) { continue }
         if ($sa.advt -and $sb.advt -and $sa.advt -ne $sb.advt) { continue }

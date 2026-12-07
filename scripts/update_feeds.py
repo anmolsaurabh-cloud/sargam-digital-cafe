@@ -257,7 +257,7 @@ KNOWN_OFFICIAL_HOST_RE = re.compile(
     r"licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|"
     r"rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|"
     r"nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|"
-    r"sletregistration|bsebdeled|csbc|bpssc|bssc|upsc|ssc|nta)",
+    r"sletregistration|bsebdeled|buhs\.ac\.in|buhsparadiploma\.in|buhsjet\.net\.in|csbc|bpssc|bssc|upsc|ssc|nta)",
     re.I,
 )
 SUSPECT_BLOG_HOST_RE = re.compile(
@@ -1820,7 +1820,7 @@ def main():
             dropped_non_official += 1
             continue
 
-        ckey = it["id"] if it["category"] == "universities" else canonical_exam_key(it["title"], it["category"], advt)
+        ckey = it["id"] if (it["category"] == "universities" or str(it.get("id", "")).startswith("buhs-")) else canonical_exam_key(it["title"], it["category"], advt)
         if ckey not in grouped:
             grouped[ckey] = {"items": [it], "dets": [det] if det else [], "advt": advt}
         else:
@@ -1864,6 +1864,8 @@ def main():
             st_b, org_b, yrs_b, core_b, urls_b, advt_b = sigs[kb]
             shared_url = bool(urls_a & urls_b)
             if st_a != st_b:
+                continue
+            if not shared_url and (str(grouped[ka]["items"][0].get("id", "")).startswith("buhs-") or str(grouped[kb]["items"][0].get("id", "")).startswith("buhs-")):
                 continue
             if not shared_url:
                 if org_a and org_b and org_a != org_b:

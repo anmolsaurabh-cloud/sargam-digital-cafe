@@ -1,16 +1,16 @@
 {
     "daily":  {
-                  "2026-12-07":  7
+                  "2026-12-07":  8
               },
     "monthly":  {
-                    "2026-12":  7
+                    "2026-12":  8
                 },
     "yearly":  {
-                   "2026":  7
+                   "2026":  8
                },
     "devices":  {
-                    "desktop":  1,
-                    "mobile":  6
+                    "mobile":  6,
+                    "desktop":  2
                 },
     "dayVids":  {
                     "2026-12-07":  [
@@ -20,12 +20,17 @@
                                        "v_d47o44zd14ma",
                                        "v_hieki5xh1z1m",
                                        "v_8k5fikcg0r7w",
-                                       "v_zemf4gu2teiz"
+                                       "v_zemf4gu2teiz",
+                                       "v_vmc3odnlrd5m"
                                    ]
                 },
     "live":  {
+                 "v_vmc3odnlrd5m":  {
+                                        "ts":  1796646291784,
+                                        "dev":  "desktop"
+                                    },
                  "v_8k5fikcg0r7w":  {
-                                        "ts":  1796644964410,
+                                        "ts":  1796646359399,
                                         "dev":  "mobile"
                                     }
              }
