@@ -391,7 +391,10 @@ export async function onRequest(context) {
     if (path === '/api/config' && method === 'GET') {
       let cfg = null;
       if (hasKv) cfg = await env.SDC_DATA.get('config', 'json');
-      if (!cfg) cfg = await readStaticJson(env, url.origin, '/data/config.json', { cafeName: 'Sargam Digital Cafe', tagline: '', phone: '', address: '', tickerNote: '', logoFile: 'logo.jpg' });
+      if (!cfg) cfg = await readStaticJson(env, url.origin, '/data/config.json', { cafeName: 'Sargam Digital Cafe', tagline: '', phone: '', address: '', tickerNote: '', logoFile: 'logo.jpg', hiddenSections: ['resume_tools', 'bg_remover', 'doc_scanner'] });
+      if (!Array.isArray(cfg.hiddenSections)) {
+        cfg = { ...cfg, hiddenSections: ['resume_tools', 'bg_remover', 'doc_scanner'] };
+      }
       const logoMeta = hasKv ? await env.SDC_DATA.get('logo_meta', 'json') : null;
       if (logoMeta && logoMeta.v) cfg = { ...cfg, logoUrl: `./api/logo?v=${logoMeta.v}` };
       return json(cfg);
@@ -424,8 +427,10 @@ export async function onRequest(context) {
       }
       if (!sess) {
         const cfg = (hasKv ? await env.SDC_DATA.get('config', 'json') : null) || await readStaticJson(env, url.origin, '/data/config.json', {});
-        const hs = new Set(Array.isArray(cfg.hiddenSections) ? cfg.hiddenSections : []);
-        items = items.filter(it => !it.adminOnly && !hs.has(it.category) && !(hs.has('doc_scanner') && it.url === './doc-scanner.html'));
+        const hsList = Array.isArray(cfg.hiddenSections) ? cfg.hiddenSections : ['resume_tools', 'bg_remover', 'doc_scanner'];
+        const hs = new Set(hsList);
+        const aiLocked = hs.has('resume_tools') || hs.has('doc_scanner');
+        items = items.filter(it => !it.adminOnly && !hs.has(it.category) && !(hs.has('doc_scanner') && it.url === './doc-scanner.html') && !(aiLocked && /(?:#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html)/i.test(String(it.url || ''))));
       }
       return json({ items });
     }

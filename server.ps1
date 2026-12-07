@@ -316,6 +316,54 @@ function Get-OfficialLinkScore([string]$url, [string]$label, [string]$cat = "for
   return $score
 }
 
+$script:ParentOfficialMap = @(
+  @{ re = '(?i)bpsconline\.bihar\.gov\.in'; url = 'https://bpsc.bihar.gov.in/' },
+  @{ re = '(?i)onlinebssc\.com|bsscsteno\.cbrt\.co\.in|bsscfield\.cbrt\.co\.in'; url = 'https://bssc.bihar.gov.in/' },
+  @{ re = '(?i)apply-csbc\.com'; url = 'https://csbc.bihar.gov.in/' },
+  @{ re = '(?i)apply-bpssc\.com'; url = 'https://bpssc.bihar.gov.in/' },
+  @{ re = '(?i)ibpsreg\.ibps\.in|ibpsonline\.ibps\.in'; url = 'https://www.ibps.in/' },
+  @{ re = '(?i)upsconline\.nic\.in'; url = 'https://upsc.gov.in/' },
+  @{ re = '(?i)exams\.nta\.nic\.in'; url = 'https://www.nta.ac.in/' },
+  @{ re = '(?i)bsebdeled\.com|biharboardonline'; url = 'https://biharboardonline.com/' },
+  @{ re = '(?i)sletregistration\.cbrt'; url = 'https://biharslet.com/' }
+)
+
+function Get-OfficialSiteUrl([string]$applyU, $actions = $null, [string]$explicitOfficial = "") {
+  if ($explicitOfficial -and (Test-OfficialUrl $explicitOfficial)) { return $explicitOfficial }
+  $bestSite = ""
+  $bestS = -1
+  if ($actions) {
+    foreach ($a in $actions) {
+      $u = Clean-OfficialUrl "$($a.url)"
+      $lbl = "$($a.label)"
+      if (-not $u -or -not (Test-OfficialUrl $u)) { continue }
+      $h = Get-UrlHost $u
+      $s = 0
+      if ($lbl -match '(?i)official\s*(?:website|site|portal|home)|home\s*page') { $s += 70 }
+      if ($h -match $script:OfficialGovTldRe) { $s += 50 }
+      elseif ($h -match $script:KnownOfficialHostRe) { $s += 25 }
+      $pathP = ($u -replace '^https?://[^/]+', '').Trim('/')
+      if ($pathP.Length -le 2 -and $h -notmatch '(?i)digialm|ibpsreg|s3waas') { $s += 25 }
+      if ($u -match '(?i)\.pdf(\?|$)|login|registration|apply') { $s -= 20 }
+      if ($s -gt $bestS) { $bestS = $s; $bestSite = $u }
+    }
+  }
+  if ($bestSite -and $bestS -ge 60) { return $bestSite }
+  foreach ($m in $script:ParentOfficialMap) {
+    if ($applyU -match $m.re) { return $m.url }
+  }
+  if ($actions) {
+    foreach ($a in $actions) {
+      $u = Clean-OfficialUrl "$($a.url)"
+      $h = Get-UrlHost $u
+      if ($h -match $script:OfficialGovTldRe -and $h -notmatch '(?i)s3waas|cdn|digialm') { return "https://$h/" }
+    }
+  }
+  $h0 = Get-UrlHost $applyU
+  if ($h0 -and ($h0 -match $script:OfficialGovTldRe) -and ($h0 -notmatch '(?i)s3waas|cdn')) { return "https://$h0/" }
+  return $(if ($bestSite) { $bestSite } else { $applyU })
+}
+
 function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate, $isNew, $univ = "", $summary = "", $uHint = "", [int]$rankIdx = 0, [double]$stepHours = 4.0) {
   $today = (Get-Date).Date
   $strictMode = ($cat -in @('admit_cards','results','universities'))
@@ -343,17 +391,27 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
   $cleanSource = if ($univ) { $univ } else { "Official Portal" }
   $cleanUrl = Clean-OfficialUrl $url
   if (-not $cleanUrl) { $cleanUrl = $url }
+  $hostDom = Get-UrlHost $cleanUrl
+  $vLevel = if ($hostDom -match $script:OfficialGovTldRe) { "govt" } else { "official" }
+  $notifU = if ($cleanUrl -match '(?i)\.pdf(\?|$)') { $cleanUrl } else { "" }
+  $offU = Get-OfficialSiteUrl $cleanUrl $null
   $cleanSummary = if ($summary) { ($summary -replace '(?i)The\s+post\s+.*?appeared\s+first\s+on.*$', '' -replace '(?i)\b(?:biharhelp\.in|biharhelp|freejobalert\.com|freejobalert|sarkariresult\.com|sarkariresult|fastjobsearchers|indgovtjobs)\b', '').Trim() } else { "" }
 
   return [PSCustomObject]@{
-    id          = $id
-    title       = $title
-    category    = $cat
-    url         = $cleanUrl
-    source      = $cleanSource
-    isBihar     = [bool]$isBihar
-    univ        = $univ
-    summary     = $cleanSummary
+    id             = $id
+    title          = $title
+    category       = $cat
+    url            = $cleanUrl
+    applyUrl       = $cleanUrl
+    officialUrl    = $offU
+    notifUrl       = $notifU
+    officialDomain = $hostDom
+    verified       = $true
+    verifiedLevel  = $vLevel
+    source         = $cleanSource
+    isBihar        = [bool]$isBihar
+    univ           = $univ
+    summary        = $cleanSummary
     lastDate    = $finalDateStr
     daysLeft    = $daysLeft
     closingSoon = $closingSoon
@@ -507,6 +565,98 @@ function Parse-IndGovtJobs([int]$limit = 12) {
       $items.Add($obj)
     }
   } catch {}
+  return $items
+}
+
+function Parse-DirectOfficialGovt() {
+  $items = New-Object System.Collections.Generic.List[object]
+
+  # 1. BPSC Official (https://bpsc.bihar.gov.in/)
+  $bpscH = Fetch-Text "https://bpsc.bihar.gov.in/"
+  if ($bpscH) {
+    $seenBpsc = @{}
+    $idx = 0
+    foreach ($m in [regex]::Matches($bpscH, '<a[^>]+href="([^"]*Notices[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $href = $m.Groups[1].Value.Trim()
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 10) { continue }
+      if ($href -notmatch '^http') { $href = "https://bpsc.bihar.gov.in/" + $href.TrimStart('/') }
+      if ($seenBpsc.ContainsKey($href)) { continue }
+      $seenBpsc[$href] = $true
+      $pubStr = ""
+      if ($href -match 'BPSC-(202\d)(\d{2})(\d{2})') { $pubStr = "$($Matches[3])-$($Matches[2])-$($Matches[1])" }
+      $cat = Classify-Title $txt "forms"
+      $applyU = if ($txt -match '(?i)apply|online\s*application|registration|otr') { "https://bpsconline.bihar.gov.in/" } else { $href }
+      $it = Make-FeedItem ("bpsc-" + [Math]::Abs($href.GetHashCode())) "BPSC Official: $txt" $cat $applyU "BPSC Bihar" "" $pubStr ($seenBpsc.Count -le 5) "" "Official BPSC Bihar commission notice verified directly from bpsc.bihar.gov.in." "" $idx 8.0
+      $it.officialUrl = "https://bpsc.bihar.gov.in/"
+      $it.applyUrl = $applyU
+      $it.notifUrl = $href
+      $it.officialDomain = "bpsc.bihar.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenBpsc.Count -ge 12) { break }
+    }
+  }
+
+  # 2. BSSC Official (https://bssc.bihar.gov.in/NoticeBoard.htm)
+  $bsscH = Fetch-Text "https://bssc.bihar.gov.in/NoticeBoard.htm"
+  if ($bsscH) {
+    $seenBssc = @{}
+    $idx = 0
+    foreach ($rm in [regex]::Matches($bsscH, '<tr[^>]*>([\s\S]*?)</tr>', 'IgnoreCase')) {
+      $tr = $rm.Groups[1].Value
+      if ($tr -notmatch '<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)</a>') { continue }
+      $href = $Matches[1].Trim()
+      $trTxt = Clean-Text $tr
+      if ($trTxt.Length -lt 12) { continue }
+      if ($href -notmatch '^http') { $href = "https://bssc.bihar.gov.in/" + $href.TrimStart('/') }
+      if (-not (Test-OfficialUrl $href) -or $seenBssc.ContainsKey($href)) { continue }
+      $seenBssc[$href] = $true
+      $pubStr = ""
+      if ($trTxt -match '\b(\d{2}-\d{2}-202\d)\b') { $pubStr = $Matches[1] }
+      $cat = Classify-Title $trTxt "forms"
+      $titleShort = if ($trTxt.Length -gt 150) { $trTxt.Substring(0, 150) } else { $trTxt }
+      $it = Make-FeedItem ("bssc-of-" + [Math]::Abs($href.GetHashCode())) "BSSC Official: $titleShort" $cat $href "BSSC Bihar" "" $pubStr ($seenBssc.Count -le 5) "" "Official BSSC Bihar notice verified directly from bssc.bihar.gov.in." "" $idx 8.0
+      $it.officialUrl = "https://bssc.bihar.gov.in/"
+      $it.applyUrl = $href
+      $it.notifUrl = if ($href -match '(?i)\.pdf$') { $href } else { "" }
+      $it.officialDomain = "bssc.bihar.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenBssc.Count -ge 12) { break }
+    }
+  }
+
+  # 3. CSBC Official (https://csbc.bihar.gov.in/)
+  $csbcH = Fetch-Text "https://csbc.bihar.gov.in/"
+  if ($csbcH) {
+    $seenCsbc = @{}
+    $idx = 0
+    foreach ($m in [regex]::Matches($csbcH, '<a[^>]+href="([^"]*Advt/[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $href = $m.Groups[1].Value.Trim()
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 12) { continue }
+      if ($href -notmatch '^http') { $href = "https://csbc.bihar.gov.in/" + $href.TrimStart('/') }
+      if ($seenCsbc.ContainsKey($href)) { continue }
+      $seenCsbc[$href] = $true
+      $pubStr = ""
+      if ($href -match '(\d{2}-\d{2}-202\d)') { $pubStr = $Matches[1] }
+      $cat = Classify-Title $txt "forms"
+      $titleShort = if ($txt.Length -gt 150) { $txt.Substring(0, 150) } else { $txt }
+      $it = Make-FeedItem ("csbc-" + [Math]::Abs($href.GetHashCode())) "CSBC Bihar Police: $titleShort" $cat $href "CSBC Bihar Police" "" $pubStr ($seenCsbc.Count -le 4) "" "Official Bihar Police CSBC notice verified directly from csbc.bihar.gov.in." "" $idx 10.0
+      $it.officialUrl = "https://csbc.bihar.gov.in/"
+      $it.applyUrl = $href
+      $it.notifUrl = $href
+      $it.officialDomain = "csbc.bihar.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenCsbc.Count -ge 8) { break }
+    }
+  }
+
   return $items
 }
 
@@ -909,10 +1059,14 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     $notifObj = $cleanActs | Where-Object { "$($_.label) $($_.url)" -match '(?i)Notification|Notice|\.pdf' } | Select-Object -First 1
     if ($notifObj) { $notificationUrl = $notifObj.url }
   }
+  $directObj = $cleanActs | Where-Object { "$($_.label) $($_.url)" -match '(?i)Apply|Online\s*Form|Registration|OTR|Admit\s*Card|Exam\s*City|Check\s*Result|Score\s*Card|Answer\s*Key|Login' } | Select-Object -First 1
+  $directApply = if ($directObj) { $directObj.url } else { $bestUrl }
+  $orgOfficialSite = Get-OfficialSiteUrl $directApply $cleanActs
 
   $result = [PSCustomObject]@{
     ok              = $true
-    url             = $bestUrl
+    url             = $directApply
+    officialUrl     = $orgOfficialSite
     shortInfo       = $shortInfo
     totalPost       = $totalPost
     dates           = @($dates | Select-Object -First 10)
@@ -923,12 +1077,12 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     documents       = @($documents | Select-Object -First 8)
     highlights      = @($highlights | Select-Object -First 12)
     actions         = $cleanActs
-    applyUrl        = $bestUrl
+    applyUrl        = $directApply
     notificationUrl = $notificationUrl
   }
   $script:DetailsCache[$targetUrl] = @{ at = (Get-Date); data = $result }
-  if ($bestUrl -and $bestUrl -ne $targetUrl) {
-    $script:DetailsCache[$bestUrl] = @{ at = (Get-Date); data = $result }
+  if ($directApply -and $directApply -ne $targetUrl) {
+    $script:DetailsCache[$directApply] = @{ at = (Get-Date); data = $result }
   }
   return $result
 }
@@ -938,7 +1092,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
     if ($ageMins -lt 55) {
       $cached = Read-JsonFile $CachePath $null
-      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 7) {
+      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 8) {
         Sync-DetailsCacheFromDisk
         return $cached
       }
@@ -946,6 +1100,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   }
 
   $all = New-Object System.Collections.Generic.List[object]
+  foreach ($x in (Parse-DirectOfficialGovt)) { $all.Add($x) }
   foreach ($x in (Parse-BiharUniversities)) { $all.Add($x) }
   foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/latestjob/" "forms" 85)) { $all.Add($x) }
   foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admitcard/" "admit_cards" 45)) { $all.Add($x) }
@@ -970,8 +1125,8 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     }
   }
 
-  # Parallel async HTTP fetch for all non-university / aggregator detail pages to extract official URLs
-  $toResolve = @($candidates | Where-Object { $_.category -ne 'universities' -and $_.url -notmatch '(?i)\.(pdf|jpg|jpeg|png)(\?|$)' })
+  # Parallel async HTTP fetch for all non-university / non-direct-govt aggregator detail pages
+  $toResolve = @($candidates | Where-Object { $_.category -ne 'universities' -and -not (Test-OfficialUrl $_.url) -and $_.url -notmatch '(?i)\.(pdf|jpg|jpeg|png)(\?|$)' })
   $rawHtmlMap = @{}
   $fastHttp = New-Object System.Net.Http.HttpClient
   $fastHttp.Timeout = [TimeSpan]::FromSeconds(8)
@@ -1011,17 +1166,36 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     }
     if ($it.category -ne 'universities' -and -not (Test-OfficialUrl $listingUrl)) {
       $bestU = if ($det -and $det.applyUrl) { "$($det.applyUrl)" } else { "" }
+      $offU = if ($det -and $det.officialUrl) { "$($det.officialUrl)" } else { "" }
       if (-not $bestU -or -not (Test-OfficialUrl $bestU)) {
         $droppedNonOfficial++
         continue
       }
+      if (-not $offU -or -not (Test-OfficialUrl $offU)) {
+        $offU = Get-OfficialSiteUrl $bestU $(if ($det) { $det.actions } else { $null })
+      }
       $it.url = $bestU
-      if ($bestU -match '(?i)\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration') {
+      $it.applyUrl = $bestU
+      $it.officialUrl = $offU
+      $it.notifUrl = if ($det -and $det.notificationUrl) { "$($det.notificationUrl)" } else { "" }
+      $dom1 = Get-UrlHost $offU
+      $dom2 = Get-UrlHost $bestU
+      $it.officialDomain = if ($dom1) { $dom1 } else { $dom2 }
+      $it.verified = $true
+      $it.verifiedLevel = if ($dom2 -match $script:OfficialGovTldRe -or $dom1 -match $script:OfficialGovTldRe) { "govt" } else { "official" }
+      if ("$bestU $offU" -match '(?i)\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration') {
         $it.isBihar = $true
       }
     } elseif (-not (Test-OfficialUrl $listingUrl)) {
       $droppedNonOfficial++
       continue
+    } elseif (-not $it.officialUrl) {
+      $it.applyUrl = $listingUrl
+      $it.officialUrl = Get-OfficialSiteUrl $listingUrl
+      $dom0 = Get-UrlHost $it.officialUrl
+      $it.officialDomain = if ($dom0) { $dom0 } else { (Get-UrlHost $listingUrl) }
+      $it.verified = $true
+      $it.verifiedLevel = if ($it.officialDomain -match $script:OfficialGovTldRe) { "govt" } else { "official" }
     }
 
     $dKey = "$($it.title.ToLowerInvariant())|$($it.url)"
@@ -1087,7 +1261,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   }
 
   $payload = [PSCustomObject]@{
-    schemaVer          = 7
+    schemaVer          = 8
     fetchedAt          = (Get-Date).ToString("dd MMM yyyy, hh:mm:ss tt")
     fetchedIso         = (Get-Date).ToString("o")
     count              = $sortedActive.Count
@@ -1467,7 +1641,7 @@ try {
             $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
             $cached = Read-JsonFile $CachePath $null
           }
-          if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 7) {
+          if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 8) {
             Sync-DetailsCacheFromDisk
             if ($ageMins -ge 55) {
               $started = Start-BackgroundScrape
@@ -1494,7 +1668,10 @@ try {
         else { Send-Json $ctx (Get-PostDetails $u) }
       }
       elseif ($path -eq "/api/config" -and $method -eq "GET") {
-        $cfg = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe"; tagline = ""; phone = ""; address = ""; tickerNote = ""; logoFile = "" }
+        $cfg = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe"; tagline = ""; phone = ""; address = ""; tickerNote = ""; logoFile = ""; hiddenSections = @("resume_tools", "bg_remover", "doc_scanner") }
+        if ($null -eq $cfg.hiddenSections) {
+          $cfg | Add-Member -NotePropertyName hiddenSections -NotePropertyValue @("resume_tools", "bg_remover", "doc_scanner") -Force
+        }
         Send-Json $ctx $cfg
       }
       elseif ($path -eq "/api/config" -and $method -eq "POST") {
@@ -1546,10 +1723,11 @@ try {
         $items = @(Read-JsonFile $CustomPath @())
         if (-not $sess) {
           $cfg = Read-JsonFile $ConfigPath @{}
-          $hs = @()
-          if ($cfg -and $cfg.hiddenSections) { $hs = @($cfg.hiddenSections) }
+          $hs = @('resume_tools', 'bg_remover', 'doc_scanner')
+          if ($cfg -and $null -ne $cfg.hiddenSections) { $hs = @($cfg.hiddenSections) }
+          $aiLocked = ($hs -contains 'resume_tools') -or ($hs -contains 'doc_scanner')
           $items = @($items | Where-Object {
-            (-not [bool]$_.adminOnly) -and ($hs -notcontains $_.category) -and (-not ($hs -contains 'doc_scanner' -and $_.url -eq './doc-scanner.html'))
+            (-not [bool]$_.adminOnly) -and ($hs -notcontains $_.category) -and (-not ($hs -contains 'doc_scanner' -and $_.url -eq './doc-scanner.html')) -and (-not ($aiLocked -and "$($_.url)" -match '(?i)#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html'))
           })
         }
         Send-Json $ctx @{ items = $items }

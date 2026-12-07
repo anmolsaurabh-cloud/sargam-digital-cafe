@@ -14,6 +14,7 @@ import re
 import shutil
 import ssl
 import subprocess
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zlib
@@ -327,6 +328,87 @@ def score_official_link(url: str, label: str, cat: str = "forms") -> int:
     return score
 
 
+PARENT_OFFICIAL_MAP = (
+    (re.compile(r"bpsconline\.bihar\.gov\.in", re.I), "https://bpsc.bihar.gov.in/"),
+    (re.compile(r"onlinebssc\.com|bsscsteno\.cbrt\.co\.in|bsscfield\.cbrt\.co\.in", re.I), "https://bssc.bihar.gov.in/"),
+    (re.compile(r"apply-csbc\.com", re.I), "https://csbc.bihar.gov.in/"),
+    (re.compile(r"apply-bpssc\.com", re.I), "https://bpssc.bihar.gov.in/"),
+    (re.compile(r"ibpsreg\.ibps\.in|ibpsonline\.ibps\.in", re.I), "https://www.ibps.in/"),
+    (re.compile(r"upsconline\.nic\.in", re.I), "https://upsc.gov.in/"),
+    (re.compile(r"exams\.nta\.nic\.in", re.I), "https://www.nta.ac.in/"),
+    (re.compile(r"bsebdeled\.com|biharboardonline", re.I), "https://biharboardonline.com/"),
+    (re.compile(r"sletregistration\.cbrt", re.I), "https://biharslet.com/"),
+)
+
+
+def derive_official_site(apply_u: str, actions: list[dict] | None = None, explicit_official: str = "") -> str:
+    if explicit_official and is_official_url(explicit_official):
+        return explicit_official
+    acts = actions or []
+    # Prefer action explicitly labeled Official Website / Home Page / Commission / Board site
+    best_site = ""
+    best_s = -1
+    for a in acts:
+        u = clean_official_url(a.get("url", ""))
+        lbl = a.get("label", "")
+        if not u or not is_official_url(u):
+            continue
+        h = extract_host(u)
+        s = 0
+        if re.search(r"official\s*(?:website|site|portal|home)|home\s*page", lbl, re.I):
+            s += 70
+        if OFFICIAL_GOV_TLD_RE.search(h):
+            s += 50
+        elif KNOWN_OFFICIAL_HOST_RE.search(h):
+            s += 25
+        path_p = re.sub(r"^https?://[^/]+", "", u).strip("/")
+        if len(path_p) <= 2 and not re.search(r"digialm|ibpsreg|s3waas", h, re.I):
+            s += 25
+        if re.search(r"\.pdf(\?|$)|login|registration|apply", u, re.I):
+            s -= 20
+        if s > best_s:
+            best_s = s
+            best_site = u
+    if best_site and best_s >= 60:
+        return best_site
+    for rx, parent in PARENT_OFFICIAL_MAP:
+        if rx.search(apply_u or ""):
+            return parent
+    for a in acts:
+        u = clean_official_url(a.get("url", ""))
+        h = extract_host(u)
+        if OFFICIAL_GOV_TLD_RE.search(h) and not re.search(r"s3waas|cdn|digialm", h, re.I):
+            return f"https://{h}/"
+    h0 = extract_host(apply_u)
+    if h0 and OFFICIAL_GOV_TLD_RE.search(h0) and not re.search(r"s3waas|cdn", h0, re.I):
+        return f"https://{h0}/"
+    return best_site or apply_u
+
+
+def verify_url_live(url: str) -> bool:
+    u = clean_official_url(url)
+    if not u or not is_official_url(u):
+        return False
+    h = extract_host(u)
+    if OFFICIAL_GOV_TLD_RE.search(h) or KNOWN_OFFICIAL_HOST_RE.search(h):
+        # Quick HEAD/GET check to filter real 404/410 dead links while allowing WAF 403/405
+        for method in ("HEAD", "GET"):
+            try:
+                req = urllib.request.Request(u, headers={**HEADERS, **({"Range": "bytes=0-256"} if method == "GET" else {})}, method=method)
+                with urllib.request.urlopen(req, timeout=5, context=SSL_CTX) as resp:
+                    return resp.status < 400
+            except urllib.error.HTTPError as he:
+                if he.code in (401, 403, 405, 406, 429):
+                    return True
+                if he.code in (404, 410):
+                    return False
+                return method == "HEAD"
+            except Exception:
+                # Some Indian NIC servers drop headless TLS HEAD even when live in browser
+                return True if OFFICIAL_GOV_TLD_RE.search(h) else False
+    return True
+
+
 def parse_pub_ts(pub_str: str, rank_idx: int = 0, undated_step_hours: float = 4.0) -> int:
     now_ms = int(NOW_IST.timestamp() * 1000)
     s = re.sub(r"\s+", " ", (pub_str or "").replace("Post Date / Update", "").replace("::", "").replace("|", " ")).strip()
@@ -389,13 +471,22 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
         or re.search(r"\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in", f"{title} {url}", re.I)
     )
     clean_source = univ if univ else "Official Portal"
+    clean_url = clean_official_url(url) or url
+    host_dom = extract_host(clean_url)
+    v_level = "govt" if OFFICIAL_GOV_TLD_RE.search(host_dom) else "official"
     clean_summary = re.sub(r"\s+", " ", re.sub(r"\b(?:biharhelp\.in|biharhelp|freejobalert\.com|freejobalert|sarkariresult\.com|sarkariresult|fastjobsearchers|indgovtjobs)\b", "", re.sub(r"The\s+post\s+.*?appeared\s+first\s+on.*$", "", summary or "", flags=re.I), flags=re.I)).strip()
     um = extract_univ_meta(title, u_hint) if cat == "universities" else None
     return {
         "id": item_id,
         "title": title,
         "category": cat,
-        "url": clean_official_url(url) or url,
+        "url": clean_url,
+        "applyUrl": clean_url,
+        "officialUrl": derive_official_site(clean_url),
+        "notifUrl": clean_url if re.search(r"\.pdf(\?|$)", clean_url, re.I) else "",
+        "officialDomain": host_dom,
+        "verified": True,
+        "verifiedLevel": v_level,
         "source": clean_source,
         "isBihar": is_bihar,
         "univ": univ,
@@ -559,6 +650,98 @@ def parse_indgovtjobs(limit: int = 12) -> list[dict]:
             items.append(obj)
     except Exception:
         pass
+    return items
+
+
+def parse_direct_official_govt() -> list[dict]:
+    """Direct Tier-1 official government notice boards (BPSC, BSSC, CSBC) without aggregator hop."""
+    items: list[dict] = []
+
+    # 1. BPSC Official (https://bpsc.bihar.gov.in/)
+    bpsc_h = fetch_text("https://bpsc.bihar.gov.in/", timeout=12)
+    if bpsc_h:
+        seen_bpsc = set()
+        for idx, (href, raw_t) in enumerate(re.findall(r'<a[^>]+href="([^"]*Notices[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', bpsc_h, re.I)):
+            txt = clean_text(raw_t)
+            if len(txt) < 10:
+                continue
+            if not href.startswith("http"):
+                href = "https://bpsc.bihar.gov.in/" + href.lstrip("/")
+            if href in seen_bpsc:
+                continue
+            seen_bpsc.add(href)
+            pub_str = ""
+            m_dt = re.search(r"BPSC-(202\d)(\d{2})(\d{2})", href)
+            if m_dt:
+                pub_str = f"{m_dt.group(3)}-{m_dt.group(2)}-{m_dt.group(1)}"
+            cat = classify_title(txt, "forms")
+            apply_u = "https://bpsconline.bihar.gov.in/" if re.search(r"apply|online\s*application|registration|otr", txt, re.I) else href
+            it = make_feed_item("bpsc-" + stable_hash(href), f"BPSC Official: {txt}", cat, apply_u, "BPSC Bihar", "", pub_str, len(seen_bpsc) <= 5, "", "Official BPSC Bihar commission notice verified directly from bpsc.bihar.gov.in.", "", idx, 8.0)
+            it["officialUrl"] = "https://bpsc.bihar.gov.in/"
+            it["applyUrl"] = apply_u
+            it["notifUrl"] = href
+            it["officialDomain"] = "bpsc.bihar.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_bpsc) >= 12:
+                break
+
+    # 2. BSSC Official (https://bssc.bihar.gov.in/NoticeBoard.htm)
+    bssc_h = fetch_text("https://bssc.bihar.gov.in/NoticeBoard.htm", timeout=12)
+    if bssc_h:
+        seen_bssc = set()
+        for idx, tr in enumerate(re.findall(r"<tr[^>]*>([\s\S]*?)</tr>", bssc_h, re.I)):
+            m_a = re.search(r'<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)</a>', tr, re.I)
+            if not m_a:
+                continue
+            href = m_a.group(1).strip()
+            tr_txt = clean_text(tr)
+            if len(tr_txt) < 12:
+                continue
+            if not href.startswith("http"):
+                href = "https://bssc.bihar.gov.in/" + href.lstrip("/")
+            if not is_official_url(href) or href in seen_bssc:
+                continue
+            seen_bssc.add(href)
+            m_d = re.search(r"\b(\d{2}-\d{2}-202\d)\b", tr_txt)
+            pub_str = m_d.group(1) if m_d else ""
+            cat = classify_title(tr_txt, "forms")
+            it = make_feed_item("bssc-of-" + stable_hash(href), f"BSSC Official: {tr_txt[:150]}", cat, href, "BSSC Bihar", "", pub_str, len(seen_bssc) <= 5, "", "Official BSSC Bihar notice verified directly from bssc.bihar.gov.in.", "", idx, 8.0)
+            it["officialUrl"] = "https://bssc.bihar.gov.in/"
+            it["applyUrl"] = href
+            it["notifUrl"] = href if href.lower().endswith(".pdf") else ""
+            it["officialDomain"] = "bssc.bihar.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_bssc) >= 12:
+                break
+
+    # 3. CSBC Official (https://csbc.bihar.gov.in/)
+    csbc_h = fetch_text("https://csbc.bihar.gov.in/", timeout=12)
+    if csbc_h:
+        seen_csbc = set()
+        for idx, (href, raw_t) in enumerate(re.findall(r'<a[^>]+href="([^"]*Advt/[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', csbc_h, re.I)):
+            txt = clean_text(raw_t)
+            if len(txt) < 12:
+                continue
+            if not href.startswith("http"):
+                href = "https://csbc.bihar.gov.in/" + href.lstrip("/")
+            if href in seen_csbc:
+                continue
+            seen_csbc.add(href)
+            m_d = re.search(r"(\d{2}-\d{2}-202\d)", href)
+            pub_str = m_d.group(1) if m_d else ""
+            cat = classify_title(txt, "forms")
+            it = make_feed_item("csbc-" + stable_hash(href), f"CSBC Bihar Police: {txt[:150]}", cat, href, "CSBC Bihar Police", "", pub_str, len(seen_csbc) <= 4, "", "Official Bihar Police CSBC notice verified directly from csbc.bihar.gov.in.", "", idx, 10.0)
+            it["officialUrl"] = "https://csbc.bihar.gov.in/"
+            it["applyUrl"] = href
+            it["notifUrl"] = href
+            it["officialDomain"] = "csbc.bihar.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_csbc) >= 8:
+                break
+
     return items
 
 
@@ -875,10 +1058,13 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
     best_official_url = clean_actions[0]["url"] if clean_actions else ""
     if not notif_url:
         notif_url = next((a["url"] for a in clean_actions if re.search(r"Notification|Notice|\.pdf", f"{a['label']} {a['url']}", re.I)), "")
+    direct_apply = next((a["url"] for a in clean_actions if re.search(r"Apply|Online\s*Form|Registration|OTR|Admit\s*Card|Exam\s*City|Check\s*Result|Score\s*Card|Answer\s*Key|Login", f"{a['label']} {a['url']}", re.I)), "") or best_official_url
+    org_official_site = derive_official_site(direct_apply or best_official_url, clean_actions)
 
     return {
         "ok": True,
-        "url": best_official_url,
+        "url": direct_apply or best_official_url,
+        "officialUrl": org_official_site,
         "shortInfo": short_info,
         "totalPost": total_post,
         "dates": dates[:10],
@@ -889,7 +1075,7 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
         "documents": documents[:8],
         "highlights": highlights[:12],
         "actions": clean_actions,
-        "applyUrl": best_official_url,
+        "applyUrl": direct_apply or best_official_url,
         "notificationUrl": notif_url,
     }
 
@@ -897,6 +1083,7 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
 def main():
     all_items: list[dict] = []
     tasks = [
+        lambda: parse_direct_official_govt(),
         lambda: parse_bihar_universities(),
         lambda: parse_sarkari_page("https://www.sarkariresult.com/latestjob/", "forms", 85),
         lambda: parse_sarkari_page("https://www.sarkariresult.com/admitcard/", "admit_cards", 45),
@@ -907,7 +1094,7 @@ def main():
         lambda: parse_freejobalert(18),
         lambda: parse_indgovtjobs(10),
     ]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:
         for res in ex.map(lambda fn: fn(), tasks):
             all_items.extend(res)
 
@@ -928,6 +1115,7 @@ def main():
         for it in candidates
         if not re.search(r"\.(pdf|jpg|jpeg|png)$", it["url"], re.I)
         and it["category"] != "universities"
+        and not is_official_url(it["url"])
     ]
 
     raw_details = {}
@@ -942,7 +1130,25 @@ def main():
             except Exception:
                 pass
 
-    # Strictly keep ONLY items with verified official site URLs (drop third-party/aggregator links)
+    # Live HTTP reachability verify across unique resolved target URLs
+    verify_targets = set()
+    for it in candidates:
+        det = raw_details.get(it["url"])
+        if det and det.get("applyUrl"):
+            verify_targets.add(det["applyUrl"])
+        if det and det.get("officialUrl"):
+            verify_targets.add(det["officialUrl"])
+    live_status_map = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
+        vfuts = {ex.submit(verify_url_live, u): u for u in verify_targets}
+        for vf in concurrent.futures.as_completed(vfuts):
+            u = vfuts[vf]
+            try:
+                live_status_map[u] = bool(vf.result())
+            except Exception:
+                live_status_map[u] = True
+
+    # Strictly keep ONLY items with verified official site URLs + Direct Apply URL
     active = []
     details_map = {}
     seen_key = set()
@@ -952,15 +1158,32 @@ def main():
         det = raw_details.get(listing_url)
         if it["category"] != "universities" and not is_official_url(listing_url):
             best_u = det.get("applyUrl", "") if det else ""
+            off_u = det.get("officialUrl", "") if det else ""
+            if best_u and not live_status_map.get(best_u, True) and off_u and live_status_map.get(off_u, True):
+                best_u = off_u
             if not best_u or not is_official_url(best_u):
                 dropped_non_official += 1
                 continue
+            if not off_u or not is_official_url(off_u):
+                off_u = derive_official_site(best_u, det.get("actions") if det else None)
             it["url"] = best_u
-            if re.search(r"\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration", best_u, re.I):
+            it["applyUrl"] = best_u
+            it["officialUrl"] = off_u
+            it["notifUrl"] = det.get("notificationUrl", "") if det else ""
+            it["officialDomain"] = extract_host(off_u) or extract_host(best_u)
+            it["verified"] = True
+            it["verifiedLevel"] = "govt" if (OFFICIAL_GOV_TLD_RE.search(extract_host(best_u)) or OFFICIAL_GOV_TLD_RE.search(extract_host(off_u))) else "official"
+            if re.search(r"\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration", f"{best_u} {off_u}", re.I):
                 it["isBihar"] = True
         elif not is_official_url(listing_url):
             dropped_non_official += 1
             continue
+        elif not it.get("officialUrl"):
+            it["applyUrl"] = listing_url
+            it["officialUrl"] = derive_official_site(listing_url)
+            it["officialDomain"] = extract_host(it["officialUrl"]) or extract_host(listing_url)
+            it["verified"] = True
+            it["verifiedLevel"] = "govt" if OFFICIAL_GOV_TLD_RE.search(it["officialDomain"]) else "official"
 
         dedup_key = (it["title"].lower(), it["url"])
         if dedup_key in seen_key:
@@ -999,7 +1222,7 @@ def main():
 
     active.sort(key=lambda x: x.get("sortTs", 0), reverse=True)
     feeds_payload = {
-        "schemaVer": 7,
+        "schemaVer": 8,
         "fetchedAt": NOW_IST.strftime("%d %b %Y, %I:%M:%S %p") + " IST",
         "fetchedIso": NOW_IST.isoformat(),
         "count": len(active),

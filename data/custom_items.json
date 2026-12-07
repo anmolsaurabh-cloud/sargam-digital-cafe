@@ -1,4 +1,4 @@
-[
+﻿[
     {
         "id":  "cust-8948cec4",
         "title":  "Bihar One",
@@ -18,7 +18,7 @@
     },
     {
         "id":  "jar-rtps-bihar",
-        "title":  "RTPS Bihar (ServicePlus) — Jaati, Aay, Niwas, NCL, EWS",
+        "title":  "RTPS Bihar (ServicePlus) â€” Jaati, Aay, Niwas, NCL, EWS",
         "category":  "jaruri_services",
         "url":  "https://serviceonline.bihar.gov.in/",
         "badge":  "Bihar RTPS",
@@ -31,7 +31,7 @@
     },
     {
         "id":  "jar-epds2-bihar",
-        "title":  "Bihar Smart PDS 2.0 (EPDS 2.0) — Ration Card Portal",
+        "title":  "Bihar Smart PDS 2.0 (EPDS 2.0) â€” Ration Card Portal",
         "category":  "jaruri_services",
         "url":  "https://br.smartpds.nic.in/",
         "badge":  "EPDS 2.0",
@@ -44,7 +44,7 @@
     },
     {
         "id":  "jar-aadhaar",
-        "title":  "myAadhaar (UIDAI) — Download, PVC Card, Address Update",
+        "title":  "myAadhaar (UIDAI) â€” Download, PVC Card, Address Update",
         "category":  "jaruri_services",
         "url":  "https://myaadhaar.uidai.gov.in/",
         "badge":  "Aadhaar",
@@ -83,7 +83,7 @@
     },
     {
         "id":  "jar-voter",
-        "title":  "Voter ID Portal (ECI) — Form 6 New Voter \u0026 EPIC Download",
+        "title":  "Voter ID Portal (ECI) â€” Form 6 New Voter \u0026 EPIC Download",
         "category":  "jaruri_services",
         "url":  "https://voters.eci.gov.in/",
         "badge":  "Voter ID",
@@ -97,7 +97,7 @@
     },
     {
         "id":  "jar-ayushman",
-        "title":  "Ayushman Bharat Card (PM-JAY) — List Check \u0026 Download",
+        "title":  "Ayushman Bharat Card (PM-JAY) â€” List Check \u0026 Download",
         "category":  "jaruri_services",
         "url":  "https://beneficiary.nha.gov.in/",
         "badge":  "Ayushman Card",
@@ -110,7 +110,7 @@
     },
     {
         "id":  "jar-biharbhumi",
-        "title":  "Bihar Bhumi — Jamabandi, Lagan, Dakhil Kharij, Parimarjan",
+        "title":  "Bihar Bhumi â€” Jamabandi, Lagan, Dakhil Kharij, Parimarjan",
         "category":  "jaruri_services",
         "url":  "https://biharbhumi.bihar.gov.in/",
         "badge":  "Bihar Land",
@@ -123,7 +123,7 @@
     },
     {
         "id":  "jar-parivahan",
-        "title":  "Parivahan Sewa — Driving Licence, RC \u0026 Traffic Challan",
+        "title":  "Parivahan Sewa â€” Driving Licence, RC \u0026 Traffic Challan",
         "category":  "jaruri_services",
         "url":  "https://parivahan.gov.in/",
         "badge":  "DL / RC",
@@ -137,7 +137,7 @@
     },
     {
         "id":  "jar-passport",
-        "title":  "Passport Seva — Fresh / Renewal Apply \u0026 Appointment",
+        "title":  "Passport Seva â€” Fresh / Renewal Apply \u0026 Appointment",
         "category":  "jaruri_services",
         "url":  "https://www.passportindia.gov.in/",
         "badge":  "Passport",
@@ -150,7 +150,7 @@
     },
     {
         "id":  "jar-eshram",
-        "title":  "e-Shram Card — Registration, Update \u0026 Download",
+        "title":  "e-Shram Card â€” Registration, Update \u0026 Download",
         "category":  "jaruri_services",
         "url":  "https://eshram.gov.in/",
         "badge":  "e-Shram",
@@ -170,14 +170,14 @@
         "badge":  "CSC Login",
         "pinned":  true,
         "source":  "CSC e-Gov",
-        "summary":  "VLE Digital Seva portal — Banking, Insurance, Electricity Bill, Ticket aur sabhi G2C/B2C services.",
+        "summary":  "VLE Digital Seva portal â€” Banking, Insurance, Electricity Bill, Ticket aur sabhi G2C/B2C services.",
         "fee":  "VLE Portal Service Charge",
         "eligibility":  "Registered CSC VLE Only",
         "docs":  "CSC ID \u0026 Password / Wallet PIN"
     },
     {
         "id":  "jar-digilocker",
-        "title":  "DigiLocker — Marksheet, DL, RC, Certificate Download",
+        "title":  "DigiLocker â€” Marksheet, DL, RC, Certificate Download",
         "category":  "jaruri_services",
         "url":  "https://www.digilocker.gov.in/",
         "badge":  "DigiLocker",
@@ -190,11 +190,11 @@
     },
     {
         "id":  "uni-magadh-portal",
-        "title":  "Magadh University — Student Services & Exam Portal",
+        "title":  "Magadh University â€” Student Services \u0026 Exam Portal",
         "category":  "universities",
         "univ":  "Magadh University",
         "uPurpose":  "Exam Form / Registration / Migration",
-        "uCourse":  "UG & PG (All)",
+        "uCourse":  "UG \u0026 PG (All)",
         "uSem":  "Sem-1 to 6 / Part-1/2/3",
         "uSession":  "All Sessions",
         "url":  "https://sportal.magadhuniversity.ac.in/",
@@ -202,13 +202,13 @@
         "pinned":  true,
         "source":  "Magadh University",
         "summary":  "Magadh University Bodh Gaya ka official student portal: UG/PG Examination Fee, Vocational Admission, Registration aur Payments.",
-        "fee":  "Course & University Notification ke anusar Exam Fee",
-        "eligibility":  "Magadh University Regular / Vocational UG & PG Students",
+        "fee":  "Course \u0026 University Notification ke anusar Exam Fee",
+        "eligibility":  "Magadh University Regular / Vocational UG \u0026 PG Students",
         "docs":  "University Registration Number, Roll Number, Photo, Signature, Previous Marksheet"
     },
     {
         "id":  "uni-magadh-pg",
-        "title":  "Magadh University — PG Admission Samarth Portal",
+        "title":  "Magadh University â€” PG Admission Samarth Portal",
         "category":  "universities",
         "univ":  "Magadh University",
         "uPurpose":  "Admission",
@@ -226,11 +226,11 @@
     },
     {
         "id":  "uni-ppu-online",
-        "title":  "Patliputra University (PPU) — Exam Form, Admit Card & Portal",
+        "title":  "Patliputra University (PPU) â€” Exam Form, Admit Card \u0026 Portal",
         "category":  "universities",
         "univ":  "Patliputra University",
         "uPurpose":  "Exam Form / Admit Card",
-        "uCourse":  "UG & PG (Reg/Voc)",
+        "uCourse":  "UG \u0026 PG (Reg/Voc)",
         "uSem":  "Sem-1 / Sem-3 / Sem-5",
         "uSession":  "2024-28 / 2025-29",
         "url":  "https://ppuponline.in/",
@@ -244,11 +244,11 @@
     },
     {
         "id":  "uni-ppu-adm",
-        "title":  "Patliputra University (PPU) — Admission Portal & Merit List",
+        "title":  "Patliputra University (PPU) â€” Admission Portal \u0026 Merit List",
         "category":  "universities",
         "univ":  "Patliputra University",
         "uPurpose":  "Admission",
-        "uCourse":  "UG & PG / Vocational",
+        "uCourse":  "UG \u0026 PG / Vocational",
         "uSem":  "Sem-1 New Admission",
         "uSession":  "2026-30 / 2026-28",
         "url":  "https://admission.ppuponline.in/",
@@ -258,33 +258,33 @@
         "summary":  "PPU UG/PG/Vocational Online Admission Form, Offer Letter download aur Merit List check.",
         "fee":  "Application Fee: Approx Rs. 300/- to Rs. 600/-",
         "eligibility":  "12th Pass (UG ke liye) / Graduation Pass (PG ke liye)",
-        "docs":  "10th & 12th/Grad Marksheet, Photo, Signature, Aadhaar, Caste/EWS/CLC"
+        "docs":  "10th \u0026 12th/Grad Marksheet, Photo, Signature, Aadhaar, Caste/EWS/CLC"
     },
     {
         "id":  "uni-ppu-result",
-        "title":  "Patliputra University (PPU) — Online Results Portal",
+        "title":  "Patliputra University (PPU) â€” Online Results Portal",
         "category":  "universities",
         "univ":  "Patliputra University",
         "uPurpose":  "Result / Marksheet",
-        "uCourse":  "UG & PG (Reg/Voc)",
-        "uSem":  "All Semesters & Part",
+        "uCourse":  "UG \u0026 PG (Reg/Voc)",
+        "uSem":  "All Semesters \u0026 Part",
         "uSession":  "2023-27 / 2024-28 / 2025-29",
-        "url":  "http://lu.indiaexaminfo.co.in/result_patliputra.aspx",
+        "url":  "https://ppuponline.in/",
         "badge":  "PPU Result",
         "pinned":  false,
         "source":  "Patliputra University",
-        "summary":  "PPU UG/PG Regular & Vocational courses ke examination results aur marksheet download karein.",
+        "summary":  "PPU UG/PG Regular \u0026 Vocational courses ke examination results aur marksheet download karein.",
         "fee":  "Free Online Check",
         "eligibility":  "PPU Exam Appeared Students",
         "docs":  "Session, Exam Type, Course, Roll Number, Father/Mother Name"
     },
     {
         "id":  "uni-patna-adm",
-        "title":  "Patna University (PU) — Admission Portal 2026",
+        "title":  "Patna University (PU) â€” Admission Portal 2026",
         "category":  "universities",
         "univ":  "Patna University",
         "uPurpose":  "Admission",
-        "uCourse":  "UG & PG / Vocational",
+        "uCourse":  "UG \u0026 PG / Vocational",
         "uSem":  "Sem-1 New Admission",
         "uSession":  "2026-30 / 2026-28",
         "url":  "https://pup.ac.in/AdmissionPortal2026.aspx",
@@ -298,11 +298,11 @@
     },
     {
         "id":  "uni-patna-exam",
-        "title":  "Patna University (PU) — Examination, Admit Card & Results",
+        "title":  "Patna University (PU) â€” Examination, Admit Card \u0026 Results",
         "category":  "universities",
         "univ":  "Patna University",
         "uPurpose":  "Exam Form / Admit Card / Result",
-        "uCourse":  "UG & PG (All)",
+        "uCourse":  "UG \u0026 PG (All)",
         "uSem":  "All Semesters",
         "uSession":  "2024-28 / 2025-29 / 2026-28",
         "url":  "https://pup.ac.in/ExaminationPortal.aspx",
@@ -316,7 +316,7 @@
     },
     {
         "id":  "schol-pms-bihar",
-        "title":  "Bihar Post Matric Scholarship (PMS Online Bihar — SC/ST/BC/EBC)",
+        "title":  "Bihar Post Matric Scholarship (PMS Online Bihar â€” SC/ST/BC/EBC)",
         "category":  "scholarships",
         "url":  "https://pmsonline.bihar.gov.in/",
         "badge":  "Bihar PMS",
@@ -329,7 +329,7 @@
     },
     {
         "id":  "schol-medhasoft",
-        "title":  "Medhasoft Bihar — Kanya Utthan \u0026 10th/12th Protsahan Yojana",
+        "title":  "Medhasoft Bihar â€” Kanya Utthan \u0026 10th/12th Protsahan Yojana",
         "category":  "scholarships",
         "url":  "https://medhasoft.bihar.gov.in/",
         "badge":  "Protsahan",
@@ -342,7 +342,7 @@
     },
     {
         "id":  "schol-nsp",
-        "title":  "National Scholarship Portal (NSP — OTR, Fresh \u0026 Renewal)",
+        "title":  "National Scholarship Portal (NSP â€” OTR, Fresh \u0026 Renewal)",
         "category":  "scholarships",
         "url":  "https://scholarships.gov.in/",
         "badge":  "Central NSP",
@@ -400,7 +400,7 @@
         "badge":  "Rs 6000/yr",
         "pinned":  true,
         "source":  "Govt of India",
-        "summary":  "Kisano ko saalana Rs. 6000/- sahayata rashi — New Farmer Registration, e-KYC, Beneficiary Status aur Land Seeding verify karein.",
+        "summary":  "Kisano ko saalana Rs. 6000/- sahayata rashi â€” New Farmer Registration, e-KYC, Beneficiary Status aur Land Seeding verify karein.",
         "fee":  "Govt Fee: Rs. 0/- (Free Registration)",
         "eligibility":  "Patra Kisan Parivar jinke naam par Kheti ki Zameen ho",
         "docs":  "Aadhaar Card (Mobile linked), Zameen Rasid / LPC / Jamabandi, Bank Account (NPCI DBT seeded), Mobile"
@@ -434,7 +434,7 @@
     },
     {
         "id":  "sch-myscheme",
-        "title":  "myScheme.gov.in — All Central \u0026 State Schemes Finder",
+        "title":  "myScheme.gov.in â€” All Central \u0026 State Schemes Finder",
         "category":  "schemes",
         "url":  "https://www.myscheme.gov.in/",
         "badge":  "All Schemes",
@@ -486,7 +486,7 @@
     },
     {
         "id":  "tool-resume-studio",
-        "title":  "Pro Resume Maker (12 Best Templates • Add/Remove Any Field • Free PDF)",
+        "title":  "Pro Resume Maker (12 Best Templates â€¢ Add/Remove Any Field â€¢ Free PDF)",
         "category":  "resume_tools",
         "url":  "./resume.html",
         "badge":  "12 Templates",
@@ -495,11 +495,12 @@
         "summary":  "Apne cafe par bina kisi watermark ya login ke 12 professional resume templates me turant resume banayein. Har section/field add ya remove kar sakte hain + Direct A4 PDF Print.",
         "fee":  "100% Free Local Tool (Zero Watermark)",
         "eligibility":  "Freshers, Experienced, Teaching, Banking, IT, Govt/Private Jobs",
-        "docs":  "Customer Details, Education, Skills, Photo (Optional)"
+        "docs":  "Customer Details, Education, Skills, Photo (Optional)",
+        "adminOnly":  true
     },
     {
         "id":  "tool-indian-biodata",
-        "title":  "Indian Marriage Biodata Maker (Shubh Vivah Themes • Add/Remove Fields)",
+        "title":  "Indian Marriage Biodata Maker (Shubh Vivah Themes â€¢ Add/Remove Fields)",
         "category":  "resume_tools",
         "url":  "./biodata.html",
         "badge":  "Marriage Biodata",
@@ -508,33 +509,36 @@
         "summary":  "Ganesh Ji / Swastik / Bismillah / Royal Gold Indian Marriage Biodata themes. Gotra, Rashi, Manglik, Family, Job \u0026 Contact me apni marzi se fields add/remove karein aur A4 PDF print karein.",
         "fee":  "100% Free Local Tool (Zero Watermark)",
         "eligibility":  "Hindu, Muslim, Sikh, Christian \u0026 Modern Indian Marriage Biodata",
-        "docs":  "Portrait Photo, Birth/Family Details, Contact Number"
+        "docs":  "Portrait Photo, Birth/Family Details, Contact Number",
+        "adminOnly":  true
     },
     {
         "id":  "tool-ai-passport",
-        "title":  "AI Passport Photo Maker (ChatGPT \u0026 Gemini • No Face Change + High Brightness)",
+        "title":  "AI Passport Photo Maker (ChatGPT \u0026 Gemini â€¢ No Face Change + High Brightness)",
         "category":  "resume_tools",
         "url":  "#ai-photo-maker",
         "badge":  "ChatGPT / Gemini",
         "pinned":  true,
         "source":  "Sargam AI Studio",
-        "summary":  "Click karte hi ChatGPT aur Gemini ke 2 options milenge — bina face change kiye studio brightness wala Govt Form passport photo banane ka prompt auto-copy hokar site khulegi.",
+        "summary":  "Click karte hi ChatGPT aur Gemini ke 2 options milenge â€” bina face change kiye studio brightness wala Govt Form passport photo banane ka prompt auto-copy hokar site khulegi.",
         "fee":  "Free AI Prompt + Print Ready",
         "eligibility":  "SSC, BPSC, UPSC, Passport, PAN, RTPS \u0026 High-DPI Print",
-        "docs":  "Customer ki seedhi mobile photo upload karni hogi"
+        "docs":  "Customer ki seedhi mobile photo upload karni hogi",
+        "adminOnly":  true
     },
     {
         "id":  "tool-photo-sheet",
-        "title":  "Passport Print Sheet (4×6 / A4) + Brightness \u0026 Govt KB Resizer",
+        "title":  "Passport Print Sheet (4Ã—6 / A4) + Brightness \u0026 Govt KB Resizer",
         "category":  "resume_tools",
         "url":  "./photo-sheet.html",
         "badge":  "Print \u0026 KB Resize",
         "pinned":  true,
         "source":  "Sargam Studio",
-        "summary":  "AI ya Camera photo ki Brightness/Contrast badhayein, White/Sky Blue BG lagayein, 20-50 KB Govt Form JPG banayein ya 4×6 / A4 par 6-30 copies print karein.",
+        "summary":  "AI ya Camera photo ki Brightness/Contrast badhayein, White/Sky Blue BG lagayein, 20-50 KB Govt Form JPG banayein ya 4Ã—6 / A4 par 6-30 copies print karein.",
         "fee":  "100% Free Offline Print Studio",
         "eligibility":  "Sarkari Form Upload \u0026 Photo Paper Printing",
-        "docs":  "Customer Photo / Transparent PNG"
+        "docs":  "Customer Photo / Transparent PNG",
+        "adminOnly":  true
     },
     {
         "id":  "tool-doc-scanner",
@@ -547,11 +551,12 @@
         "summary":  "WhatsApp par aane wale dark/tedhe documents ka 100% OFFLINE Auto-Crop (Tilted Edge Detection) + Manual 4-Corner Zoom Lens Fix, Yellow-Light \u0026 Shadow Even, Text Sharp, Both-Side ID Print (85.6x54mm) aur A4 Print/KB Resize karein.",
         "fee":  "100% Offline Safe (Documents Never Leave Your PC)",
         "eligibility":  "Aadhaar Front/Back, PAN, Voter ID, Marksheet, RTPS, Passbook",
-        "docs":  "WhatsApp / Mobile Photo Upload"
+        "docs":  "WhatsApp / Mobile Photo Upload",
+        "adminOnly":  true
     },
     {
         "id":  "ext-res-rxresu",
-        "title":  "Reactive Resume (rxresu.me) — Unlimited Free Open-Source Resume Builder",
+        "title":  "Reactive Resume (rxresu.me) â€” Unlimited Free Open-Source Resume Builder",
         "category":  "resume_tools",
         "url":  "https://rxresu.me/",
         "badge":  "Free Unlimited",
@@ -560,11 +565,12 @@
         "summary":  "100% free open-source online resume builder: multiple clean ATS templates, custom fields add/remove aur free PDF export bina watermark ke.",
         "fee":  "100% Free (No Paywall)",
         "eligibility":  "Job Seekers \u0026 Professionals",
-        "docs":  "Free Account / Local Export"
+        "docs":  "Free Account / Local Export",
+        "adminOnly":  true
     },
     {
         "id":  "ext-res-flowcv",
-        "title":  "FlowCV — 100+ Modern Designer Resume Templates (Free No Watermark PDF)",
+        "title":  "FlowCV â€” 100+ Modern Designer Resume Templates (Free No Watermark PDF)",
         "category":  "resume_tools",
         "url":  "https://flowcv.com/",
         "badge":  "Modern Templates",
@@ -573,11 +579,12 @@
         "summary":  "Bahut clean modern aur international layouts jisme har section/field customize karke bina watermark PDF download milta hai.",
         "fee":  "Free Tier: 1 Active Resume Unlimited PDF",
         "eligibility":  "Corporate / IT / Graduate Resumes",
-        "docs":  "Resume Content"
+        "docs":  "Resume Content",
+        "adminOnly":  true
     },
     {
         "id":  "ext-res-canva",
-        "title":  "Canva Free Resume Templates — Designer Graphical Resumes",
+        "title":  "Canva Free Resume Templates â€” Designer Graphical Resumes",
         "category":  "resume_tools",
         "url":  "https://www.canva.com/resumes/templates/",
         "badge":  "Designer CV",
@@ -586,11 +593,12 @@
         "summary":  "Hazaaron stylish color aur photo resume templates drag-and-drop editing ke saath.",
         "fee":  "Free Templates Available (Standard PDF Free)",
         "eligibility":  "Creative \u0026 Stylish Resumes",
-        "docs":  "Free Canva Login"
+        "docs":  "Free Canva Login",
+        "adminOnly":  true
     },
     {
         "id":  "ext-bio-wedding",
-        "title":  "WeddingBiodataBuilder.in — 50+ Indian Marriage Biodata Templates",
+        "title":  "WeddingBiodataBuilder.in â€” 50+ Indian Marriage Biodata Templates",
         "category":  "resume_tools",
         "url":  "https://weddingbiodatabuilder.in/",
         "badge":  "50+ Biodata",
@@ -599,11 +607,12 @@
         "summary":  "Hindu, Muslim, Sikh, Christian Indian marriage biodata templates Gotra/Manglik fields ke saath, bina watermark free PDF.",
         "fee":  "Free Online PDF",
         "eligibility":  "Indian Marriage Biodata",
-        "docs":  "No Login Required"
+        "docs":  "No Login Required",
+        "adminOnly":  true
     },
     {
         "id":  "ext-bio-mymarriage",
-        "title":  "MyMarriageBiodata.in — Multi-Language Indian Shadi Biodata Maker",
+        "title":  "MyMarriageBiodata.in â€” Multi-Language Indian Shadi Biodata Maker",
         "category":  "resume_tools",
         "url":  "https://mymarriagebiodata.in/",
         "badge":  "Hindi / English",
@@ -612,7 +621,8 @@
         "summary":  "English, Hindi aur regional languages me Indian marriage biodata bina signup turant PDF/Image download karne ke liye.",
         "fee":  "Free Online Tool",
         "eligibility":  "Indian Marriage Biodata",
-        "docs":  "Photo Optional"
+        "docs":  "Photo Optional",
+        "adminOnly":  true
     },
     {
         "id":  "bg-pixelcut",
@@ -622,27 +632,29 @@
         "badge":  "HD Free",
         "pinned":  true,
         "source":  "Pixelcut AI",
-        "summary":  "High-resolution AI background remover — baal (hair) aur edges bilkul clean kaat-ta hai, bina login/watermark HD PNG download deta hai.",
+        "summary":  "High-resolution AI background remover â€” baal (hair) aur edges bilkul clean kaat-ta hai, bina login/watermark HD PNG download deta hai.",
         "fee":  "Free HD Web Tool",
         "eligibility":  "Passport Photo, Portrait \u0026 Product Cutouts",
-        "docs":  "Upload JPG / PNG"
+        "docs":  "Upload JPG / PNG",
+        "adminOnly":  true
     },
     {
         "id":  "bg-shiftpx",
-        "title":  "ShiftPx AI Background Remover (100% Free Unlimited • Browser AI)",
+        "title":  "ShiftPx AI Background Remover (100% Free Unlimited â€¢ Browser AI)",
         "category":  "bg_remover",
         "url":  "https://shiftpx.in/",
         "badge":  "Unlimited HD",
         "pinned":  true,
         "source":  "ShiftPx AI",
-        "summary":  "Original resolution me bina kisi credit limit ya watermark ke local browser AI se background hatayein — Erase/Restore brush bhi milta hai.",
+        "summary":  "Original resolution me bina kisi credit limit ya watermark ke local browser AI se background hatayein â€” Erase/Restore brush bhi milta hai.",
         "fee":  "100% Free Unlimited",
         "eligibility":  "Customer Privacy \u0026 Full Resolution PNG",
-        "docs":  "Runs locally in browser"
+        "docs":  "Runs locally in browser",
+        "adminOnly":  true
     },
     {
         "id":  "bg-erasebg",
-        "title":  "Erase.bg — 1-Click AI Transparent PNG Background Remover",
+        "title":  "Erase.bg â€” 1-Click AI Transparent PNG Background Remover",
         "category":  "bg_remover",
         "url":  "https://www.erase.bg/",
         "badge":  "Fast Cutout",
@@ -651,7 +663,8 @@
         "summary":  "Tez drag-and-drop background removal bina signup ke saaf transparent PNG ke liye.",
         "fee":  "Free Standard Web Cutouts",
         "eligibility":  "Portraits \u0026 Signatures",
-        "docs":  "Upload Image"
+        "docs":  "Upload Image",
+        "adminOnly":  true
     },
     {
         "id":  "bg-pixlr",
@@ -664,11 +677,12 @@
         "summary":  "AI background cutout ke turant baad fine-tune brush aur white/blue background color lagane ke liye.",
         "fee":  "Free Web Tool",
         "eligibility":  "Portraits \u0026 Documents",
-        "docs":  "Upload JPG/PNG"
+        "docs":  "Upload JPG/PNG",
+        "adminOnly":  true
     },
     {
         "id":  "bg-photoroom",
-        "title":  "Photoroom AI Background Remover — Crisp Hair \u0026 Portrait Edges",
+        "title":  "Photoroom AI Background Remover â€” Crisp Hair \u0026 Portrait Edges",
         "category":  "bg_remover",
         "url":  "https://www.photoroom.com/tools/background-remover",
         "badge":  "Studio Cutout",
@@ -677,11 +691,12 @@
         "summary":  "Passport aur studio photos me crisp hair edges ke saath background remove aur white background lagane ke liye.",
         "fee":  "Free Web Tool",
         "eligibility":  "Studio \u0026 Passport Photos",
-        "docs":  "Upload JPG/PNG"
+        "docs":  "Upload JPG/PNG",
+        "adminOnly":  true
     },
     {
         "id":  "bih-bpsc",
-        "title":  "BPSC Bihar — Official Recruitment, TRE Teacher, CCE Online Apply Portal",
+        "title":  "BPSC Bihar â€” Official Recruitment, TRE Teacher, CCE Online Apply Portal",
         "category":  "bihar_special",
         "biharType":  "vacancy",
         "url":  "https://bpsconline.bihar.gov.in/",
@@ -695,7 +710,7 @@
     },
     {
         "id":  "bih-bssc",
-        "title":  "BSSC Bihar — Inter Level (12th), CGL Graduate & State Vacancy Portal",
+        "title":  "BSSC Bihar â€” Inter Level (12th), CGL Graduate \u0026 State Vacancy Portal",
         "category":  "bihar_special",
         "biharType":  "vacancy",
         "url":  "https://bssc.bihar.gov.in/",
@@ -709,7 +724,7 @@
     },
     {
         "id":  "bih-csbc",
-        "title":  "CSBC Bihar Police — Constable (Sipahi) Bharti, Admit Card & Result",
+        "title":  "CSBC Bihar Police â€” Constable (Sipahi) Bharti, Admit Card \u0026 Result",
         "category":  "bihar_special",
         "biharType":  "vacancy",
         "url":  "https://csbc.bihar.gov.in/",
@@ -723,7 +738,7 @@
     },
     {
         "id":  "bih-bpssc",
-        "title":  "BPSSC Bihar Police SI (Daroga) & Enforcement Sub-Inspector Portal",
+        "title":  "BPSSC Bihar Police SI (Daroga) \u0026 Enforcement Sub-Inspector Portal",
         "category":  "bihar_special",
         "biharType":  "vacancy",
         "url":  "https://bpssc.bihar.gov.in/",
@@ -737,7 +752,7 @@
     },
     {
         "id":  "bih-btsc",
-        "title":  "BTSC Bihar — Technical Service, ANM, GNM, JE, ITI Instructor Bharti",
+        "title":  "BTSC Bihar â€” Technical Service, ANM, GNM, JE, ITI Instructor Bharti",
         "category":  "bihar_special",
         "biharType":  "vacancy",
         "url":  "https://btsc.bihar.gov.in/",
@@ -751,7 +766,7 @@
     },
     {
         "id":  "bih-beltron",
-        "title":  "BELTRON Bihar (BSEDC) — Data Entry Operator (DEO) & Programmer Bharti",
+        "title":  "BELTRON Bihar (BSEDC) â€” Data Entry Operator (DEO) \u0026 Programmer Bharti",
         "category":  "bihar_special",
         "biharType":  "vacancy",
         "url":  "https://bsedc.bihar.gov.in/",
@@ -765,35 +780,35 @@
     },
     {
         "id":  "bih-udyami",
-        "title":  "Bihar Mukhyamantri Udyami & Laghu Udyami Yojana (₹2 Lakh – ₹10 Lakh)",
+        "title":  "Bihar Mukhyamantri Udyami \u0026 Laghu Udyami Yojana (â‚¹2 Lakh â€“ â‚¹10 Lakh)",
         "category":  "bihar_special",
         "biharType":  "schemes",
         "url":  "https://udyami.bihar.gov.in/",
         "badge":  "Bihar Udyami",
         "pinned":  true,
         "source":  "Bihar Industries",
-        "summary":  "Naye business aur rozgar ke liye ₹2 Lakh (Laghu Udyami) aur ₹10 Lakh (50% Grant + Interest-Free Loan) Bihar govt scheme.",
+        "summary":  "Naye business aur rozgar ke liye â‚¹2 Lakh (Laghu Udyami) aur â‚¹10 Lakh (50% Grant + Interest-Free Loan) Bihar govt scheme.",
         "fee":  "100% Free Online Apply",
         "eligibility":  "Bihar Niwasi (18-50 Years), 10th/12th/ITI/Diploma (Scheme-Wise)",
         "docs":  "Aadhaar, PAN, Bank Passbook/Cancelled Cheque, Niwas, Jaati, Aay"
     },
     {
         "id":  "bih-7nishchay",
-        "title":  "Bihar 7 Nishchay (MNSSBY) — Student Credit Card (₹4 Lakh), Bhatta & KYP",
+        "title":  "Bihar 7 Nishchay (MNSSBY) â€” Student Credit Card (â‚¹4 Lakh), Bhatta \u0026 KYP",
         "category":  "bihar_special",
         "biharType":  "schemes",
         "url":  "https://www.7nishchay-yuvaupmission.bihar.gov.in/",
         "badge":  "Student Loan / KYP",
         "pinned":  true,
         "source":  "Bihar Govt",
-        "summary":  "Bihar Student Credit Card (BSCC ₹4 Lakh Education Loan), Mukhyamantri Nishchay Swayam Sahayata Bhatta aur Kushal Yuva Program.",
+        "summary":  "Bihar Student Credit Card (BSCC â‚¹4 Lakh Education Loan), Mukhyamantri Nishchay Swayam Sahayata Bhatta aur Kushal Yuva Program.",
         "fee":  "100% Free Online Apply",
         "eligibility":  "Bihar Niwasi 12th Pass Students (BSCC / Bhatta / KYP)",
         "docs":  "10th/12th Marksheet, Aadhaar, Bank Passbook, Niwas, College Admission Letter"
     },
     {
         "id":  "bih-dbtagri",
-        "title":  "DBT Agriculture Bihar — Kisan Registration, Fasal Sahayata & Anudan",
+        "title":  "DBT Agriculture Bihar â€” Kisan Registration, Fasal Sahayata \u0026 Anudan",
         "category":  "bihar_special",
         "biharType":  "schemes",
         "url":  "https://dbtagriculture.bihar.gov.in/",
@@ -807,7 +822,7 @@
     },
     {
         "id":  "bih-elabharthi",
-        "title":  "e-Labharthi / SSPMIS Bihar — Vridhjan, Vidhwa & Divyang Pension e-KYC",
+        "title":  "e-Labharthi / SSPMIS Bihar â€” Vridhjan, Vidhwa \u0026 Divyang Pension e-KYC",
         "category":  "bihar_special",
         "biharType":  "schemes",
         "url":  "https://elabharthi.bihar.gov.in/",
@@ -816,12 +831,12 @@
         "source":  "Bihar Social Welfare",
         "summary":  "Bihar Mukhyamantri Vridhjan Pension, Laxmibai Vidhwa Pension aur Divyang Pension e-KYC, Beneficiary Status aur Jeevan Pramaan.",
         "fee":  "CSC / Biometric e-KYC",
-        "eligibility":  "Bihar Senior Citizens (60+), Widows & Divyangjans",
+        "eligibility":  "Bihar Senior Citizens (60+), Widows \u0026 Divyangjans",
         "docs":  "Aadhaar Card, Bank Account, Beneficiary ID / Voter ID, Biometric Finger"
     },
     {
         "id":  "bih-nbpdcl",
-        "title":  "NBPDCL North Bihar Bijli — Bill Payment, Smart Meter & New Connection",
+        "title":  "NBPDCL North Bihar Bijli â€” Bill Payment, Smart Meter \u0026 New Connection",
         "category":  "bihar_special",
         "biharType":  "services",
         "url":  "https://www.nbpdcl.co.in/",
@@ -835,7 +850,7 @@
     },
     {
         "id":  "bih-sbpdcl",
-        "title":  "SBPDCL South Bihar Bijli — Bill Payment, Smart Meter & New Connection",
+        "title":  "SBPDCL South Bihar Bijli â€” Bill Payment, Smart Meter \u0026 New Connection",
         "category":  "bihar_special",
         "biharType":  "services",
         "url":  "https://www.sbpdcl.co.in/",

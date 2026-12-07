@@ -54,7 +54,7 @@
         </div>
       </div>
 
-      <a class="btn btn-outline" id="docScannerLink" href="./doc-scanner.html" target="_blank" rel="noopener">📑 Doc &amp; ID Scanner</a>
+      <a class="btn btn-outline hidden" id="docScannerLink" href="./doc-scanner.html" target="_blank" rel="noopener">📑 Doc &amp; ID Scanner</a>
       <button class="btn btn-outline hidden" id="btnAddItem">+ Add Link</button>
       <button class="btn btn-primary hidden" id="btnCafeSettings">⚙️ Admin Panel</button>
       <button class="btn btn-outline" id="btnAdminAuth" title="Admin Login">🔒 Admin</button>
@@ -71,15 +71,15 @@
 
       <div class="hero-top">
         <div class="hero-copy">
-          <span class="hero-pill"><span class="pulse-dot"></span> 24×7 AUTO-UPDATED • BIHAR &amp; ALL INDIA</span>
-          <h2 class="hero-title">Sarkari Forms, Universities &amp; Digital Studio — Ek Jagah</h2>
-          <p class="hero-sub">Qualification, Last Date, Category Fee &amp; Direct Links 1 click me dekhein — ya neeche studio tools kholein.</p>
+          <span class="hero-pill"><span class="pulse-dot"></span> 100% OFFICIAL VERIFIED • BIHAR &amp; ALL INDIA</span>
+          <h2 class="hero-title" id="heroTitle">Verified Sarkari Forms, Bihar Portals &amp; Direct Apply Links</h2>
+          <p class="hero-sub" id="heroSub">Har post par Official Website + Direct Apply Link, Qualification, Last Date aur Category Fee — 100% verified portals.</p>
         </div>
-        <div class="hero-studio-dock" id="heroStudioDock">
-          <a class="hero-studio-btn" id="heroScannerBtn" href="./doc-scanner.html" target="_blank" rel="noopener"><span>📑</span> Doc &amp; ID Scanner</a>
-          <button type="button" class="hero-studio-btn" id="heroAiPhotoBtn"><span>📸</span> AI Passport Photo</button>
-          <a class="hero-studio-btn" href="./resume.html" target="_blank" rel="noopener"><span>📄</span> Resume Maker</a>
-          <a class="hero-studio-btn" href="./biodata.html" target="_blank" rel="noopener"><span>🪪</span> Vivah Biodata</a>
+        <div class="hero-studio-dock hidden" id="heroStudioDock">
+          <a class="hero-studio-btn hidden" id="heroScannerBtn" href="./doc-scanner.html" target="_blank" rel="noopener"><span>📑</span> Doc &amp; ID Scanner</a>
+          <button type="button" class="hero-studio-btn hidden" id="heroAiPhotoBtn"><span>📸</span> AI Passport Photo</button>
+          <a class="hero-studio-btn hidden" id="heroResumeBtn" href="./resume.html" target="_blank" rel="noopener"><span>📄</span> Resume Maker</a>
+          <a class="hero-studio-btn hidden" id="heroBiodataBtn" href="./biodata.html" target="_blank" rel="noopener"><span>🪪</span> Vivah Biodata</a>
         </div>
       </div>
 
@@ -109,11 +109,11 @@
           </div>
           <span class="stat-arrow">→</span>
         </button>
-        <button type="button" class="stat-card stat-tools" data-hero-cat="resume_tools">
+        <button type="button" class="stat-card stat-tools hidden" id="heroStatTools" data-hero-cat="resume_tools">
           <div class="stat-icon">✨</div>
           <div class="stat-info">
             <span class="stat-num" id="statTools">0</span>
-            <span class="stat-lbl">Free AI &amp; Print Tools</span>
+            <span class="stat-lbl">Admin AI &amp; Print Tools</span>
           </div>
           <span class="stat-arrow">→</span>
         </button>
@@ -134,8 +134,8 @@
         <button class="tab" data-cat="offline_forms">📝 Offline Forms <span class="tab-cnt" id="countOffline">0</span></button>
         <button class="tab" data-cat="schemes">🏛️ Govt Schemes <span class="tab-cnt" id="countSchemes">0</span></button>
         <button class="tab" data-cat="results">📊 Results <span class="tab-cnt" id="countResults">0</span></button>
-        <button class="tab tab-studio" data-cat="resume_tools">📄 Resume, Biodata &amp; AI Photo <span class="tab-cnt" id="countResumeTools">0</span></button>
-        <button class="tab tab-bg" data-cat="bg_remover">✂️ HD BG Remover <span class="tab-cnt" id="countBgRemover">0</span></button>
+        <button class="tab tab-studio hidden" data-cat="resume_tools">📄 Resume, Biodata &amp; AI Photo <span class="tab-cnt" id="countResumeTools">0</span></button>
+        <button class="tab tab-bg hidden" data-cat="bg_remover">✂️ HD BG Remover <span class="tab-cnt" id="countBgRemover">0</span></button>
         <button class="tab" data-cat="pinned">★ Pinned <span class="tab-cnt" id="countPinned">0</span></button>
       </div>
 
@@ -184,14 +184,36 @@
         <button type="button" class="qchip" data-q="Ration">Ration Card</button>
         <button type="button" class="qchip" data-q="Magadh">Magadh Univ</button>
         <button type="button" class="qchip" data-q="PPU">PPU</button>
-        <button type="button" class="qchip" data-q="Passport">AI Passport Photo</button>
-        <button type="button" class="qchip" data-q="Resume">Free Resume</button>
+        <button type="button" class="qchip" data-q="BPSC">BPSC / BSSC</button>
+        <button type="button" class="qchip hidden" id="qchipPassport" data-q="Passport">AI Passport Photo</button>
+        <button type="button" class="qchip hidden" id="qchipResume" data-q="Resume">Free Resume</button>
         <button type="button" class="qchip" data-q="Scholarship">Scholarship</button>
+      </div>
+
+      <!-- Interactive Qualification, Sort, Bookmark & View Controls -->
+      <div class="interactive-toolbar" id="interactiveToolbar">
+        <div class="qual-filter-chips" id="qualFilterChips">
+          <span class="qchip-label">🎓 Eligibility:</span>
+          <button type="button" class="tool-pill active" data-qual="all">All</button>
+          <button type="button" class="tool-pill" data-qual="10th">10th</button>
+          <button type="button" class="tool-pill" data-qual="12th">12th</button>
+          <button type="button" class="tool-pill" data-qual="grad">Graduate</button>
+          <button type="button" class="tool-pill" data-qual="iti">ITI / Diploma</button>
+        </div>
+        <div class="toolbar-right">
+          <button type="button" class="tool-pill" id="btnFilterSaved" title="Show Bookmarked / Saved Forms">🔖 Saved (<span id="savedCount">0</span>)</button>
+          <select class="tool-select" id="sortSelect" aria-label="Sort Updates">
+            <option value="latest">🆕 Latest First</option>
+            <option value="closing">⏰ Closing Soonest</option>
+          </select>
+          <button type="button" class="tool-pill" id="btnToggleView" title="Switch Grid / Compact List View">☰ List View</button>
+        </div>
       </div>
     </section>
 
     <div class="meta-bar">
       <span id="metaInfo">Click any card to read details, documents &amp; official links • Auto-sync every 1 hour</span>
+      <span class="verified-counter-chip" id="verifiedCounterChip">🛡️ Checking verified official portals...</span>
       <span id="cafeContactDisplay"></span>
     </div>
 
@@ -205,9 +227,10 @@
   <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Mobile Quick Navigation">
     <button type="button" class="mb-btn active" data-mb-cat="all"><span>🏠</span><small>All</small></button>
     <button type="button" class="mb-btn" data-mb-cat="closing_soon"><span>⏰</span><small>Urgent</small></button>
+    <button type="button" class="mb-btn" data-mb-cat="bihar_special"><span>🗺️</span><small>Bihar</small></button>
     <button type="button" class="mb-btn" data-mb-cat="universities"><span>🏫</span><small>Univ</small></button>
     <button type="button" class="mb-btn" data-mb-action="search"><span>🔍</span><small>Search</small></button>
-    <button type="button" class="mb-btn" data-mb-cat="resume_tools"><span>✨</span><small>Studio</small></button>
+    <button type="button" class="mb-btn hidden" id="mbStudioBtn" data-mb-cat="resume_tools"><span>✨</span><small>Studio</small></button>
   </nav>
 
   <!-- Detail Modal -->
@@ -333,10 +356,26 @@
           <label for="inputTickerNote">Scrolling Notice</label>
           <input type="text" id="inputTickerNote" />
         </div>
+        <div class="admin-cred-box admin-ai-box" id="adminAiToolsBox">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <h4>🤖 Admin-Only AI &amp; Digital Studio Tools</h4>
+            <span class="admin-only-pill">Sirf Admin ke liye</span>
+          </div>
+          <div class="admin-ai-launch-grid">
+            <a class="btn btn-outline" href="./doc-scanner.html" target="_blank" rel="noopener">📑 Doc &amp; ID Scanner</a>
+            <button type="button" class="btn btn-outline" id="adminBtnAiPhoto">📸 AI Passport Photo</button>
+            <a class="btn btn-outline" href="./photo-sheet.html" target="_blank" rel="noopener">🖨️ Passport Print Sheet</a>
+            <a class="btn btn-outline" href="./resume.html" target="_blank" rel="noopener">📄 Resume Maker</a>
+            <a class="btn btn-outline" href="./biodata.html" target="_blank" rel="noopener">🪪 Vivah Biodata</a>
+            <button type="button" class="btn btn-outline" id="adminBtnBgRemover">✂️ BG Remover Tab</button>
+          </div>
+          <p class="hint" style="margin-top:6px">Neeche AI sections uncheck rakhne par Normal users ko koi bhi AI tool nahi dikhega, par aap Admin Panel se seedhe chala sakte hain.</p>
+        </div>
         <div class="admin-cred-box">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <h4>👁️ Normal Panel Sections (Uncheck = Sirf Admin Panel me dikhega)</h4>
             <div style="display:flex;gap:6px">
+              <button type="button" class="mini-btn" id="btnLockAiOnly">🔒 Lock AI Admin-Only</button>
               <button type="button" class="mini-btn" id="btnAllSectionsOn">Show All</button>
             </div>
           </div>

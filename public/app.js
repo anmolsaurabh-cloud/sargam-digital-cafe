@@ -13,6 +13,12 @@ const state = {
   univFilter: 'all',
   univPurpose: 'all',
   biharFilter: 'all',
+  qualFilter: 'all',
+  sortBy: 'latest',
+  onlySaved: false,
+  viewMode: localStorage.getItem('sdc_view') || 'grid',
+  bookmarks: new Set(JSON.parse(localStorage.getItem('sdc_bookmarks') || '[]')),
+  docChecks: JSON.parse(localStorage.getItem('sdc_doc_checks') || '{}'),
   query: '',
   expiredHidden: 0,
   seenIds: new Set(JSON.parse(localStorage.getItem('sdc_seen_ids') || '[]')),
@@ -122,14 +128,22 @@ const SECTION_TOGGLES = [
   { id: 'doc_scanner', label: '📑 Doc & ID Scanner' }
 ];
 
+const DEFAULT_LOCKED_AI = ['resume_tools', 'bg_remover', 'doc_scanner'];
+
 function getHiddenSet() {
-  return new Set(Array.isArray(state.config.hiddenSections) ? state.config.hiddenSections : []);
+  if (Array.isArray(state.config.hiddenSections)) {
+    return new Set(state.config.hiddenSections);
+  }
+  return new Set(DEFAULT_LOCKED_AI);
 }
 
 function isItemHiddenForVisitor(it, hidden) {
   if (it.adminOnly) return true;
   if (hidden.has(it.category)) return true;
   if (hidden.has('doc_scanner') && it.url === './doc-scanner.html') return true;
+  if ((hidden.has('resume_tools') || hidden.has('doc_scanner')) && /(?:#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html)/i.test(String(it.url || ''))) {
+    return true;
+  }
   return false;
 }
 
@@ -489,9 +503,14 @@ function buildWhatsAppPost(item, det) {
     lines.push('');
   }
 
-  const bestLink = (det && det.applyUrl) ? det.applyUrl : item.url;
-  lines.push(`🔗 *Apply / Official Link:*`);
-  lines.push(bestLink);
+  const applyLink = item.applyUrl || (det && det.applyUrl) || item.url;
+  const officialSiteLink = item.officialUrl || (det && det.officialUrl) || '';
+  lines.push(`🔗 *Direct Apply / Portal Link:*`);
+  lines.push(applyLink);
+  if (officialSiteLink && officialSiteLink !== applyLink) {
+    lines.push(`🏛️ *Official Website:*`);
+    lines.push(officialSiteLink);
+  }
   lines.push('');
   lines.push(`━━━━━━━━━━━━━━━━━━━━`);
   lines.push(`🏪 *${cafe}*`);
@@ -509,6 +528,33 @@ function formatDaysLeft(days) {
   return `${days} Days Left`;
 }
 
+function getOfficialDomainLabel(it) {
+  if (it.officialDomain) return it.officialDomain;
+  const u = it.officialUrl || it.url || '';
+  const m = String(u).match(/^https?:\/\/([^/:?#]+)/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+function getActionCtaLabel(it) {
+  const applyU = it.applyUrl || it.url || '';
+  if (applyU === '#ai-photo-maker' || /^\.\//.test(applyU)) return 'Open Tool ↗';
+  if (it.category === 'admit_cards' || /admit|hall-?ticket/i.test(it.title || '')) return 'Admit Card ↗';
+  if (it.category === 'results' || /result|merit|score/i.test(it.title || '')) return 'Check Result ↗';
+  if (/\.pdf(\?|$)/i.test(applyU)) return 'Notice PDF ↗';
+  if (['forms', 'admission', 'scholarships', 'schemes'].includes(it.category)) return 'Apply Online ↗';
+  return 'Official Link ↗';
+}
+
+function matchesQualFilter(it) {
+  if (state.qualFilter === 'all') return true;
+  const qText = `${getCardQualification(it)} ${it.title || ''} ${it.eligibility || ''}`.toLowerCase();
+  if (state.qualFilter === '10th') return /\b10th\b|matric/i.test(qText);
+  if (state.qualFilter === '12th') return /\b12th\b|10\+2|inter\b|intermediate/i.test(qText);
+  if (state.qualFilter === 'grad') return /graduat|bachelor|\bb\.?a\b|\bb\.?sc\b|\bb\.?com\b|degree|upsc|bpsc|cgl|b\.?ed/i.test(qText);
+  if (state.qualFilter === 'iti') return /\biti\b|diploma|polytechnic|b\.?tech|engineering|trade/i.test(qText);
+  return true;
+}
+
 function renderCards() {
   const all = getAllItems();
   updateCounts(all);
@@ -517,8 +563,12 @@ function renderCards() {
   const bihRow = document.getElementById('biharFilterRow');
   if (bihRow) bihRow.classList.toggle('hidden', state.category !== 'bihar_special');
 
+  const savedCntEl = document.getElementById('savedCount');
+  if (savedCntEl) savedCntEl.textContent = all.filter(it => state.bookmarks.has(it.id)).length;
+
   const q = state.query.trim().toLowerCase();
   renderedList = all.filter(it => {
+    if (state.onlySaved && !state.bookmarks.has(it.id)) return false;
     if (state.category === 'pinned' && !it.pinned) return false;
     else if (state.category === 'closing_soon' && !it.closingSoon) return false;
     else if (state.category === 'bihar_special') {
@@ -534,16 +584,17 @@ function renderCards() {
       const pHay = `${it.uPurpose || ''} ${it.title || ''}`.toLowerCase();
       if (!pHay.includes(state.univPurpose.toLowerCase())) return false;
     }
+    if (!matchesQualFilter(it)) return false;
 
     if (q) {
-      const hay = `${it.title} ${it.summary || ''} ${it.docs || ''} ${it.source || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
+      const hay = `${it.title} ${it.summary || ''} ${it.docs || ''} ${it.officialDomain || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
-  if (state.category === 'closing_soon') {
-    renderedList.sort((a, b) => (a.daysLeft ?? 99) - (b.daysLeft ?? 99));
+  if (state.category === 'closing_soon' || state.sortBy === 'closing') {
+    renderedList.sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999) || getItemSortTs(b) - getItemSortTs(a));
   } else if (!['pinned', 'jaruri_services', 'resume_tools', 'bg_remover', 'offline_forms'].includes(state.category)) {
     renderedList.sort((a, b) => {
       const tb = getItemSortTs(b);
@@ -553,14 +604,28 @@ function renderCards() {
     });
   }
 
+  const vBadge = document.getElementById('verifiedCounterChip');
+  if (vBadge) {
+    vBadge.textContent = `🛡️ ${renderedList.length} Verified Official Links`;
+  }
+
   const grid = document.getElementById('cardsGrid');
+  grid.classList.toggle('list-view', state.viewMode === 'list');
   if (renderedList.length === 0) {
-    grid.innerHTML = `<div class="empty-state">Is section me abhi koi matching item nahi hai. Search clear karein${state.isAdmin ? ' ya "+ Add Link" se add karein' : ''}.</div>`;
+    grid.innerHTML = `<div class="empty-state">Is filter me koi matching item nahi mila. Search / Qualification filter clear karein${state.isAdmin ? ' ya "+ Add Link" se add karein' : ''}.</div>`;
     return;
   }
 
   grid.innerHTML = renderedList.map((it, idx) => {
     const qual = getCardQualification(it);
+    const applyHref = it.applyUrl || it.url;
+    const officialHref = it.officialUrl || '';
+    const domLabel = getOfficialDomainLabel(it);
+    const isGovtDom = /\.(?:gov|nic|ac|edu|res|mil|bank)\.in$/i.test(domLabel) || it.verifiedLevel === 'govt';
+    const showDualOfficial = Boolean(officialHref && applyHref && officialHref !== applyHref);
+    const isSaved = state.bookmarks.has(it.id);
+    const ctaText = getActionCtaLabel(it);
+
     return `
     <article class="item-card" data-idx="${idx}" data-cat="${esc(it.category)}" style="--stagger:${Math.min(idx, 12)}">
       <div>
@@ -570,8 +635,10 @@ function renderCards() {
             ${it.closingSoon ? `<span class="urgent-tag">${esc(formatDaysLeft(it.daysLeft))}</span>` : ''}
             ${it.isNew && !it.closingSoon ? '<span class="new-tag">NEW</span>' : ''}
           </div>
+          <button type="button" class="mini-btn btn-bm ${isSaved ? 'saved' : ''}" data-bm="${esc(it.id)}" title="${isSaved ? 'Remove from Saved' : 'Bookmark / Save Form'}">${isSaved ? '🔖' : '☆'}</button>
         </div>
         <h3 class="card-title">${esc(it.title)}</h3>
+        ${domLabel ? `<div class="verified-bar"><span>${isGovtDom ? '🛡️ Govt Verified' : '✓ Official Verified'}</span><code>${esc(domLabel)}</code></div>` : ''}
         ${qual && (!it.isCustom || it.category === 'bihar_special') ? `<div class="qual-pill">🎓 <span><b>Qualification:</b> ${esc(qual)}</span></div>` : ''}
         ${it.category === 'universities' && (it.uPurpose || it.uCourse || it.uSem || it.uSession) ? `
           <div class="univ-meta-chips">
@@ -594,8 +661,9 @@ function renderCards() {
             <button class="mini-btn ${it.pinned ? 'pinned' : ''}" data-pin="${esc(it.id)}" title="Pin / Unpin">★</button>
             <button class="mini-btn del" data-del="${esc(it.id)}" title="Delete">🗑</button>
           ` : ''}
-          <button class="mini-btn wa" data-wa="${idx}" title="Copy Beautiful WhatsApp Post">📲 WhatsApp</button>
-          <a class="mini-btn" href="${esc(it.url)}" target="_blank" rel="noopener" title="Direct Open" data-direct="1">Open ↗</a>
+          <button class="mini-btn wa" data-wa="${idx}" title="Copy WhatsApp Post">📲 WA</button>
+          ${showDualOfficial ? `<a class="mini-btn btn-official" href="${esc(officialHref)}" target="_blank" rel="noopener" title="Verified Official Website" data-direct="1">🏛️ Site ↗</a>` : ''}
+          <a class="mini-btn btn-apply" href="${esc(applyHref)}" target="_blank" rel="noopener" title="Direct Apply / Portal Link" data-direct="1">${esc(ctaText)}</a>
         </div>
       </div>
     </article>`;
@@ -634,19 +702,88 @@ function wireWhatsAppBox(body) {
   }
 }
 
+function buildInteractiveDocChecklist(itemId, docsArr) {
+  if (!docsArr || !docsArr.length) return '';
+  const saved = Array.isArray(state.docChecks[itemId]) ? state.docChecks[itemId] : [];
+  const checkedSet = new Set(saved);
+  const doneCount = docsArr.filter(d => checkedSet.has(d)).length;
+  return `
+    <div class="det-box" id="detDocChecklistBox" data-item-id="${esc(itemId)}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <h4 style="margin:0">📄 Zaruri Documents (Tick to Check Customer Docs)</h4>
+        <span class="doc-progress-pill" id="docReadyCounter">${doneCount} / ${docsArr.length} Ready ${doneCount === docsArr.length ? '✅' : ''}</span>
+      </div>
+      <div class="doc-checklist">
+        ${docsArr.map(d => {
+          const isCh = checkedSet.has(d);
+          return `<label class="doc-check-item ${isCh ? 'checked' : ''}"><input type="checkbox" value="${esc(d)}" ${isCh ? 'checked' : ''} /><span>${esc(d)}</span></label>`;
+        }).join('')}
+      </div>
+    </div>`;
+}
+
+function wireInteractiveDocChecklist(body, itemId) {
+  const box = body.querySelector('#detDocChecklistBox');
+  if (!box) return;
+  const counter = box.querySelector('#docReadyCounter');
+  const cbs = [...box.querySelectorAll('input[type="checkbox"]')];
+  cbs.forEach(cb => {
+    cb.addEventListener('change', () => {
+      cb.closest('.doc-check-item').classList.toggle('checked', cb.checked);
+      const checkedVals = cbs.filter(x => x.checked).map(x => x.value);
+      state.docChecks[itemId] = checkedVals;
+      localStorage.setItem('sdc_doc_checks', JSON.stringify(state.docChecks));
+      if (counter) {
+        counter.textContent = `${checkedVals.length} / ${cbs.length} Ready ${checkedVals.length === cbs.length ? '✅' : ''}`;
+      }
+    });
+  });
+}
+
+function buildOfficialLinksBanner(item, det) {
+  const applyHref = (det && det.applyUrl) || item.applyUrl || item.url;
+  const officialHref = (det && det.officialUrl) || item.officialUrl || '';
+  const notifHref = (det && det.notificationUrl) || item.notifUrl || '';
+  const dom = getOfficialDomainLabel(item) || (officialHref.match(/^https?:\/\/([^/:?#]+)/i)?.[1] || '');
+  return `
+    <div class="det-official-banner">
+      <div>
+        <div style="font-size:12px;font-weight:700;color:var(--green)">🛡️ Verified Official Government / Institutional Source</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${dom ? `Official Host: <b>${esc(dom)}</b>` : 'Direct Official Portal'}${item.pubDate ? ` • Verified: ${esc(item.pubDate)}` : ''}</div>
+      </div>
+      <div class="det-official-btns">
+        <a class="btn btn-primary" href="${esc(applyHref)}" target="_blank" rel="noopener">🚀 ${esc(getActionCtaLabel(item))}</a>
+        ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">🏛️ Official Website ↗</a>` : ''}
+        ${notifHref && notifHref !== applyHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">📄 Notice PDF ↗</a>` : ''}
+        <button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 Copy Link</button>
+      </div>
+    </div>`;
+}
+
+function wireCopyDirectUrl(body) {
+  const btn = body.querySelector('#btnCopyDirectUrl');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const ok = await copyText(btn.dataset.copyUrl);
+    showToast(ok ? '✅ Direct Official Link copy ho gaya!' : 'Copy failed.');
+  });
+}
+
 async function openItemDetails(item) {
   const badge = document.getElementById('detBadge');
   badge.className = `cat-badge cat-${item.category}`;
   badge.textContent = CAT_LABELS[item.category] || item.category;
   document.getElementById('detTitle').textContent = item.title;
-  document.getElementById('detSourceLink').href = item.url;
+  document.getElementById('detSourceLink').href = item.applyUrl || item.url;
 
   const body = document.getElementById('detBody');
   openModal('modalDetails');
 
   if (item.isCustom) {
     const waText = buildWhatsAppPost(item, null);
+    const customDocs = item.docs ? item.docs.split(',').map(x => x.trim()).filter(Boolean) : [];
     body.innerHTML = `
+      ${buildOfficialLinksBanner(item, null)}
       <div class="det-grid">
         ${item.lastDate ? `<div class="det-box"><h4>📅 Last Date</h4><p><b style="color:#dc2626">${esc(item.lastDate)}</b> ${item.closingSoon ? `(${esc(formatDaysLeft(item.daysLeft))})` : ''}</p></div>` : ''}
         ${item.fee ? `<div class="det-box"><h4>💰 Fee Details</h4><p>${esc(item.fee)}</p></div>` : ''}
@@ -656,15 +793,11 @@ async function openItemDetails(item) {
         ${item.eligibility ? `<div class="det-box"><h4>🎓 Kon Apply Kar Sakta Hai</h4><p>${esc(item.eligibility)}</p></div>` : ''}
         ${item.ageLimit ? `<div class="det-box"><h4>🎂 Age Limit</h4><p>${esc(item.ageLimit)}</p></div>` : ''}
       </div>
-      ${item.docs ? `<div class="det-box"><h4>📄 Zaruri Documents (Kagazat)</h4><p>${esc(item.docs)}</p></div>` : ''}
-      <div class="det-box">
-        <h4>🔗 Direct Official Portal</h4>
-        <div class="det-actions">
-          <a class="btn btn-primary" href="${esc(item.url)}" target="_blank" rel="noopener">Open Official Portal / Notice ↗</a>
-        </div>
-      </div>
+      ${buildInteractiveDocChecklist(item.id, customDocs)}
       ${renderWhatsAppBox(waText)}
     `;
+    wireInteractiveDocChecklist(body, item.id);
+    wireCopyDirectUrl(body);
     wireWhatsAppBox(body);
     return;
   }
@@ -672,6 +805,7 @@ async function openItemDetails(item) {
   body.innerHTML = `<div class="det-loading">📅 Start/Last Date • 💰 Category Fee • 💺 Category Seats • 📄 Documents load ho rahe hain...</div>`;
   try {
     const det = await getItemDetailsData(item);
+    document.getElementById('detSourceLink').href = det.applyUrl || item.applyUrl || item.url;
     const datesArr = (det.dates && det.dates.length) ? det.dates : (item.lastDate ? [`Last Date: ${item.lastDate}`] : []);
     const feesArr = det.fees || [];
     const tables = det.vacancyTables || [];
@@ -709,11 +843,9 @@ async function openItemDetails(item) {
         </div>
       </div>
     `).join('');
-    const docsHtml = docsArr.length
-      ? `<div class="det-box"><h4>📄 Zaruri Documents (Documents Required)</h4><ul class="det-bullets">${docsArr.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`
-      : '';
+    const docsHtml = buildInteractiveDocChecklist(item.id, docsArr);
     const actionsHtml = (det.actions && det.actions.length)
-      ? `<div class="det-box"><h4>🔗 Direct Official Links (1-Click)</h4><div class="det-actions">${det.actions.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)} ↗</a>`).join('')}</div></div>`
+      ? `<div class="det-box"><h4>🔗 All Verified Official Portal Links</h4><div class="det-actions">${det.actions.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)} ↗</a>`).join('')}</div></div>`
       : '';
     const extraHtml = (!datesArr.length && !feesArr.length && !tables.length && det.highlights && det.highlights.length)
       ? `<div class="det-box"><h4>📌 Important Points</h4><ul class="det-bullets">${det.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>`
@@ -721,6 +853,7 @@ async function openItemDetails(item) {
 
     const waText = buildWhatsAppPost(item, det);
     body.innerHTML = `
+      ${buildOfficialLinksBanner(item, det)}
       ${det.shortInfo ? `<div class="det-box"><h4>ℹ️ Short Information ${det.totalPost ? `• Total: ${esc(det.totalPost)}` : ''}</h4><p>${esc(det.shortInfo)}</p></div>` : ''}
       ${eligHtml}
       ${(datesHtml || feesHtml) ? `<div class="det-grid">${datesHtml}${feesHtml}</div>` : ''}
@@ -730,13 +863,17 @@ async function openItemDetails(item) {
       ${actionsHtml}
       ${renderWhatsAppBox(waText)}
     `;
+    wireInteractiveDocChecklist(body, item.id);
+    wireCopyDirectUrl(body);
     wireWhatsAppBox(body);
   } catch {
     const waText = buildWhatsAppPost(item, null);
     body.innerHTML = `
-      <div class="det-box"><p>Live details page slow respond kar rahi hai — aap neeche <b>Open Page</b> ya ready WhatsApp post use kar sakte hain.</p></div>
+      ${buildOfficialLinksBanner(item, null)}
+      <div class="det-box"><p>Live details page slow respond kar rahi hai — aap upar <b>Official Website / Direct Apply</b> ya neeche ready WhatsApp post use kar sakte hain.</p></div>
       ${renderWhatsAppBox(waText)}
     `;
+    wireCopyDirectUrl(body);
     wireWhatsAppBox(body);
   }
 }
@@ -763,13 +900,54 @@ function syncAdminUI() {
   document.getElementById('logoTrigger').classList.toggle('is-admin', isAdm);
   document.getElementById('logoTrigger').title = isAdm ? 'Click to upload Cafe Logo' : (state.config.cafeName || 'Sargam Digital Cafe');
 
+  const hideDoc = !isAdm && hidden.has('doc_scanner');
+  const hideAiStudio = !isAdm && hidden.has('resume_tools');
+
   const docBtn = document.getElementById('docScannerLink');
   if (docBtn) {
-    docBtn.classList.toggle('hidden', !isAdm && hidden.has('doc_scanner'));
+    docBtn.classList.toggle('hidden', hideDoc);
     docBtn.classList.toggle('tab-admin-hidden', isAdm && hidden.has('doc_scanner'));
   }
+
   const heroScanBtn = document.getElementById('heroScannerBtn');
-  if (heroScanBtn) heroScanBtn.classList.toggle('hidden', !isAdm && hidden.has('doc_scanner'));
+  if (heroScanBtn) heroScanBtn.classList.toggle('hidden', hideDoc);
+  const heroAiBtn = document.getElementById('heroAiPhotoBtn');
+  if (heroAiBtn) heroAiBtn.classList.toggle('hidden', hideAiStudio);
+  const heroResBtn = document.getElementById('heroResumeBtn');
+  if (heroResBtn) heroResBtn.classList.toggle('hidden', hideAiStudio);
+  const heroBioBtn = document.getElementById('heroBiodataBtn');
+  if (heroBioBtn) heroBioBtn.classList.toggle('hidden', hideAiStudio);
+
+  const heroDock = document.getElementById('heroStudioDock');
+  if (heroDock) {
+    const anyStudioBtnVisible = !hideDoc || !hideAiStudio;
+    heroDock.classList.toggle('hidden', !anyStudioBtnVisible);
+  }
+
+  const hTitle = document.getElementById('heroTitle');
+  const hSub = document.getElementById('heroSub');
+  if (hTitle && hSub) {
+    if (!hideAiStudio || !hideDoc) {
+      hTitle.textContent = 'Sarkari Forms, Universities & Digital Studio — Ek Jagah';
+      hSub.textContent = 'Har post par Verified Official Website + Direct Apply Link — aur Admin Studio Tools.';
+    } else {
+      hTitle.textContent = 'Verified Sarkari Forms, Bihar Portals & Direct Apply Links';
+      hSub.textContent = 'Har post par Official Website + Direct Apply Link, Qualification, Last Date aur Category Fee — 100% verified portals.';
+    }
+  }
+
+  const heroStatTools = document.getElementById('heroStatTools');
+  if (heroStatTools) heroStatTools.classList.toggle('hidden', hideAiStudio);
+
+  const qPass = document.getElementById('qchipPassport');
+  if (qPass) qPass.classList.toggle('hidden', hideAiStudio);
+  const qRes = document.getElementById('qchipResume');
+  if (qRes) qRes.classList.toggle('hidden', hideAiStudio);
+
+  document.querySelectorAll('#mobileBottomNav [data-mb-cat]').forEach(btn => {
+    const cat = btn.dataset.mbCat;
+    btn.classList.toggle('hidden', !isAdm && hidden.has(cat));
+  });
 
   document.querySelectorAll('.tab[data-cat]').forEach(btn => {
     const cat = btn.dataset.cat;
@@ -958,6 +1136,60 @@ document.querySelectorAll('#quickChips [data-q]').forEach(chip => {
 
 const heroAiPhotoBtn = document.getElementById('heroAiPhotoBtn');
 if (heroAiPhotoBtn) heroAiPhotoBtn.addEventListener('click', () => openAiPhotoMakerModal());
+
+// Interactive Qualification, Bookmark, Sort & List/Grid View Controls
+document.querySelectorAll('#qualFilterChips [data-qual]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.qualFilter = btn.dataset.qual;
+    document.querySelectorAll('#qualFilterChips [data-qual]').forEach(b => b.classList.toggle('active', b.dataset.qual === state.qualFilter));
+    renderCards();
+  });
+});
+
+const btnFilterSaved = document.getElementById('btnFilterSaved');
+if (btnFilterSaved) {
+  btnFilterSaved.addEventListener('click', () => {
+    state.onlySaved = !state.onlySaved;
+    btnFilterSaved.classList.toggle('active', state.onlySaved);
+    renderCards();
+  });
+}
+
+const sortSelect = document.getElementById('sortSelect');
+if (sortSelect) {
+  sortSelect.addEventListener('change', () => {
+    state.sortBy = sortSelect.value;
+    renderCards();
+  });
+}
+
+const btnToggleView = document.getElementById('btnToggleView');
+if (btnToggleView) {
+  btnToggleView.textContent = state.viewMode === 'list' ? '⊞ Grid View' : '☰ List View';
+  btnToggleView.classList.toggle('active', state.viewMode === 'list');
+  btnToggleView.addEventListener('click', () => {
+    state.viewMode = state.viewMode === 'list' ? 'grid' : 'list';
+    localStorage.setItem('sdc_view', state.viewMode);
+    btnToggleView.textContent = state.viewMode === 'list' ? '⊞ Grid View' : '☰ List View';
+    btnToggleView.classList.toggle('active', state.viewMode === 'list');
+    renderCards();
+  });
+}
+
+const adminBtnAiPhoto = document.getElementById('adminBtnAiPhoto');
+if (adminBtnAiPhoto) {
+  adminBtnAiPhoto.addEventListener('click', () => {
+    closeModal('modalSettings');
+    openAiPhotoMakerModal();
+  });
+}
+const adminBtnBgRemover = document.getElementById('adminBtnBgRemover');
+if (adminBtnBgRemover) {
+  adminBtnBgRemover.addEventListener('click', () => {
+    closeModal('modalSettings');
+    selectCategory('bg_remover', true);
+  });
+}
 
 const scrollTopBtn = document.getElementById('btnScrollTop');
 const scrollProgBar = document.getElementById('scrollProgressBar');
@@ -1247,6 +1479,17 @@ function renderSectionToggleGrid() {
 document.getElementById('btnAllSectionsOn').addEventListener('click', () => {
   document.querySelectorAll('#secToggleGrid input[data-sec-toggle]').forEach(cb => { cb.checked = true; });
 });
+const btnLockAiOnly = document.getElementById('btnLockAiOnly');
+if (btnLockAiOnly) {
+  btnLockAiOnly.addEventListener('click', () => {
+    document.querySelectorAll('#secToggleGrid input[data-sec-toggle]').forEach(cb => {
+      if (['resume_tools', 'bg_remover', 'doc_scanner'].includes(cb.dataset.secToggle)) {
+        cb.checked = false;
+      }
+    });
+    showToast('🔒 AI sections uncheck ho gaye — "Save" dabakar lock karein!');
+  });
+}
 
 function openCafeSettings() {
   if (!state.isAdmin) return openAdminModal();
@@ -1405,6 +1648,10 @@ STRICT RULES (DO NOT VIOLATE):
 }
 
 function openAiPhotoMakerModal() {
+  if (!state.isAdmin && getHiddenSet().has('resume_tools')) {
+    showToast('🔒 AI Photo Maker sirf Admin Panel me available hai.');
+    return openAdminModal();
+  }
   document.getElementById('aiPromptPreview').value = buildAiPassportPrompt();
   openModal('modalAiPhoto');
 }
@@ -1443,6 +1690,21 @@ document.getElementById('cardsGrid').addEventListener('click', async e => {
       e.preventDefault();
       openAiPhotoMakerModal();
     }
+    return;
+  }
+  const bmBtn = e.target.closest('[data-bm]');
+  if (bmBtn) {
+    e.stopPropagation();
+    const id = bmBtn.dataset.bm;
+    if (state.bookmarks.has(id)) {
+      state.bookmarks.delete(id);
+      showToast('Bookmark hataya gaya.');
+    } else {
+      state.bookmarks.add(id);
+      showToast('🔖 Form Saved shortlist me add ho gaya!');
+    }
+    localStorage.setItem('sdc_bookmarks', JSON.stringify([...state.bookmarks]));
+    renderCards();
     return;
   }
   const waBtn = e.target.closest('[data-wa]');
@@ -1524,6 +1786,7 @@ document.getElementById('cardsGrid').addEventListener('click', async e => {
   }
 });
 
+syncAdminUI();
 updateClock();
 setInterval(updateClock, 1000);
 loadAll().then(() => checkUrlResetToken());

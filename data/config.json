@@ -4,5 +4,10 @@
     "phone":  "",
     "tickerNote":  "Welcome to Sargam Digital Cafe — Sabhi Sarkari Forms, Admit Cards aur Yojanaayein ek click me!",
     "logoFile":  "logo.jpg",
-    "address":  ""
+    "address":  "",
+    "hiddenSections":  [
+                           "resume_tools",
+                           "bg_remover",
+                           "doc_scanner"
+                       ]
 }
