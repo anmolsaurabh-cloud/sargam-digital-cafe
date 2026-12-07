@@ -133,6 +133,7 @@
         <button class="tab" data-cat="scholarships">🎓 Scholarships <span class="tab-cnt" id="countScholarships">0</span></button>
         <button class="tab" data-cat="offline_forms">📝 Offline Forms <span class="tab-cnt" id="countOffline">0</span></button>
         <button class="tab" data-cat="schemes">🏛️ Govt Schemes <span class="tab-cnt" id="countSchemes">0</span></button>
+        <button class="tab tab-portals" data-cat="govt_portals">🏢 Govt Portals &amp; Budget/PLI <span class="tab-cnt" id="countPortals">0</span></button>
         <button class="tab" data-cat="results">📊 Results <span class="tab-cnt" id="countResults">0</span></button>
         <button class="tab tab-studio hidden" data-cat="resume_tools">📄 Resume, Biodata &amp; AI Photo <span class="tab-cnt" id="countResumeTools">0</span></button>
         <button class="tab tab-bg hidden" data-cat="bg_remover">✂️ HD BG Remover <span class="tab-cnt" id="countBgRemover">0</span></button>
@@ -173,6 +174,18 @@
         </div>
       </div>
 
+      <!-- Govt Portals, Spending & Tech/PLI Sub-Filter (Isolated from All Feed) -->
+      <div class="hidden" id="portalFilterRow">
+        <div class="subfilter-row">
+          <span class="subfilter-label">🏢 Portals &amp; Budget/PLI:</span>
+          <button class="subpill active" data-ptype="all">All Portals &amp; Reports</button>
+          <button class="subpill" data-ptype="bihar_portal">🗺️ Bihar Portals</button>
+          <button class="subpill" data-ptype="citizen_portal">🌐 Central Citizen Portals</button>
+          <button class="subpill" data-ptype="budget">💰 Govt Spending &amp; Budget (₹ Cr)</button>
+          <button class="subpill" data-ptype="tech_pli">🚀 Tech &amp; PLI Schemes</button>
+        </div>
+      </div>
+
       <div class="search-wrap">
         <span class="search-icon">🔍</span>
         <input type="text" id="searchInput" placeholder="Search Magadh, PPU, Patna Univ, RTPS, EPDS 2.0, PAN, Aadhaar, Scholarship... (Ctrl+K)" autocomplete="off" />
@@ -208,7 +221,8 @@
           </div>
           <button type="button" class="tool-pill" id="btnFilterSaved" title="Show Bookmarked / Saved Forms">🔖 Saved (<span id="savedCount">0</span>)</button>
           <select class="tool-select" id="sortSelect" aria-label="Sort Updates">
-            <option value="latest">🆕 Latest First</option>
+            <option value="bihar_latest" selected>🇮🇳 Bihar First (Latest)</option>
+            <option value="latest">🆕 Latest All-India</option>
             <option value="closing">⏰ Closing Soonest</option>
           </select>
           <button type="button" class="tool-pill" id="btnToggleView" title="Switch Grid / Compact List View">☰ List View</button>
@@ -533,6 +547,7 @@
               <option value="scholarships">Scholarships</option>
               <option value="offline_forms">Offline Forms</option>
               <option value="schemes">Govt Schemes</option>
+              <option value="govt_portals">Govt Portals / Budget / PLI</option>
               <option value="results">Results</option>
               <option value="resume_tools">Resume / Biodata / AI Photo</option>
               <option value="bg_remover">HD BG Remover</option>

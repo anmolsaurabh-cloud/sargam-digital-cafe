@@ -555,7 +555,17 @@ $script:ParentOfficialMap = @(
   @{ re = '(?i)upsconline\.nic\.in'; url = 'https://upsc.gov.in/' },
   @{ re = '(?i)exams\.nta\.nic\.in'; url = 'https://www.nta.ac.in/' },
   @{ re = '(?i)deledregistration\.cbrt|bsebdeled\.com|biharboardonline'; url = 'https://biharboardonline.com/' },
-  @{ re = '(?i)sletregistration\.cbrt'; url = 'https://biharslet.com/' }
+  @{ re = '(?i)sletregistration\.cbrt'; url = 'https://biharslet.com/' },
+  @{ re = '(?i)pmsonline\.bihar\.gov\.in|scstpmsonline\.bihar\.gov\.in'; url = 'https://pmsonline.bihar.gov.in/' },
+  @{ re = '(?i)medhasoft\.bihar\.gov\.in'; url = 'https://medhasoft.bihar.gov.in/' },
+  @{ re = '(?i)udyami\.bihar\.gov\.in'; url = 'https://udyami.bihar.gov.in/' },
+  @{ re = '(?i)7nishchay-yuvaupmission\.bihar\.gov\.in'; url = 'https://www.7nishchay-yuvaupmission.bihar.gov.in/' },
+  @{ re = '(?i)dbtagriculture\.bihar\.gov\.in'; url = 'https://dbtagriculture.bihar.gov.in/' },
+  @{ re = '(?i)elabharthi\.bihar\.gov\.in'; url = 'https://elabharthi.bihar.gov.in/' },
+  @{ re = '(?i)scholarships\.gov\.in'; url = 'https://scholarships.gov.in/' },
+  @{ re = '(?i)pmkisan\.gov\.in'; url = 'https://pmkisan.gov.in/' },
+  @{ re = '(?i)pmsuryaghar\.gov\.in'; url = 'https://pmsuryaghar.gov.in/' },
+  @{ re = '(?i)pmvishwakarma\.gov\.in'; url = 'https://pmvishwakarma.gov.in/' }
 )
 
 function Get-OfficialSiteUrl([string]$applyU, $actions = $null, [string]$explicitOfficial = "", [string]$title = "") {
@@ -571,6 +581,7 @@ function Get-OfficialSiteUrl([string]$applyU, $actions = $null, [string]$explici
   $bestSite = ""
   $bestS = -1
   $nonBankTitle = ($title -match '(?i)\b(bpsc|bssc|csbc|bpssc|bseb|deled|ssc|upsc|rrb|nta|police|bihar)\b')
+  $schTitle = ($title -match '(?i)scholarship|nsp|pms|medhasoft|yojana|scheme|protsahan|kanya\s*utthan|udyami|kisan|awas') -and ($title -notmatch '(?i)aadhaar|uidai|digilocker')
   if ($actions) {
     foreach ($a in $actions) {
       $u = Clean-OfficialUrl "$($a.url)"
@@ -578,6 +589,7 @@ function Get-OfficialSiteUrl([string]$applyU, $actions = $null, [string]$explici
       if (-not $u -or -not (Test-OfficialUrl $u)) { continue }
       $h = Get-UrlHost $u
       if ($nonBankTitle -and ($h -match '(?i)\.bank\.in$')) { continue }
+      if ($schTitle -and ($h -match '(?i)uidai\.gov\.in|digilocker\.gov\.in')) { continue }
       $s = 0
       if ($lbl -match '(?i)official\s*(?:website|site|portal|home)|home\s*page') { $s += 70 }
       if ($h -match $script:OfficialGovTldRe) { $s += 50 }
@@ -614,7 +626,8 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
     $daysLeft = [int][Math]::Floor(($dt - $today).TotalDays)
     $finalDateStr = $dt.ToString("dd MMM yyyy")
     if ($daysLeft -lt 0) {
-      $isExpired = $true
+      if (($cat -in @('scholarships','schemes')) -and $daysLeft -ge -60) { $isExpired = $false }
+      else { $isExpired = $true }
     } elseif ($daysLeft -le 5) {
       $closingSoon = $true
     }
@@ -624,7 +637,7 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
   $sortTs = Get-PubTimestamp $pubDate $rankIdx $stepHours
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $computedNew = ($sortTs -gt 0 -and ($nowMs - $sortTs) -le (3 * 24 * 3600 * 1000) -and ($isNew -or $pubDate))
-  $isBihar = ($cat -eq "bihar_special") -or ($source -match '(?i)FastJob\s*Bihar|BiharHelp|Bihar') -or ("$title $url" -match '(?i)\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in')
+  $isBihar = ($cat -eq "bihar_special") -or ($source -match '(?i)FastJob\s*Bihar|BiharHelp|Bihar') -or ("$title $url" -match '(?i)\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\budyami\b|\bmnssby\b|\belabharthi\b|\bkarpoori\b|\bjeevika\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in')
   $cleanSource = if ($univ) { $univ } else { "Official Portal" }
   $cleanUrl = Clean-OfficialUrl $url
   if (-not $cleanUrl) { $cleanUrl = $url }
@@ -729,25 +742,36 @@ function Parse-FastJobSearchers([int]$limit = 34) {
 
 function Parse-BiharHelp([int]$limit = 16) {
   $items = New-Object System.Collections.Generic.List[object]
-  $raw = Fetch-Text "https://biharhelp.in/wp-json/wp/v2/posts?per_page=$limit&_fields=id,date,link,title,excerpt"
-  if (-not $raw) { return $items }
-  try {
-    $posts = $raw | ConvertFrom-Json
-    $list = if ($posts -is [System.Array]) { $posts } else { @($posts) }
-    foreach ($p in $list) {
-      $title = Clean-Text "$($p.title.rendered)"
-      $link = "$($p.link)".Trim()
-      if (-not $title -or -not $link) { continue }
-      if ($title -match '(?i)demanding\s*skills|best\s*laptop|smartphone|recharge\s*plan|share\s*price') { continue }
-      $cat = Classify-Title $title "forms"
-      $desc = Clean-Text "$($p.excerpt.rendered)"
-      if ($desc.Length -gt 190) { $desc = $desc.Substring(0, 187) + "..." }
-      $pub = ""
-      try { $pub = ([DateTime]::Parse("$($p.date)")).ToString("dd MMM yyyy, hh:mm tt") } catch {}
-      $it = Make-FeedItem ("bh-$($p.id)") $title $cat $link "BiharHelp" "" $pub ($items.Count -lt 6) "" $desc "" $items.Count 3.0
-      $items.Add($it)
-    }
-  } catch {}
+  $seenIds = @{}
+  $eps = @(
+    @{ url = "https://biharhelp.in/wp-json/wp/v2/posts?per_page=$limit&_fields=id,date,link,title,excerpt"; def = "forms" },
+    @{ url = "https://biharhelp.in/wp-json/wp/v2/posts?categories=10&per_page=12&_fields=id,date,link,title,excerpt"; def = "scholarships" },
+    @{ url = "https://biharhelp.in/wp-json/wp/v2/posts?categories=5674&per_page=15&_fields=id,date,link,title,excerpt"; def = "schemes" }
+  )
+  foreach ($ep in $eps) {
+    $raw = Fetch-Text $ep.url
+    if (-not $raw) { continue }
+    try {
+      $posts = $raw | ConvertFrom-Json
+      $list = if ($posts -is [System.Array]) { $posts } else { @($posts) }
+      foreach ($p in $list) {
+        $postId = "$($p.id)"
+        if (-not $postId -or $seenIds.ContainsKey($postId)) { continue }
+        $title = Clean-Text "$($p.title.rendered)"
+        $link = "$($p.link)".Trim()
+        if (-not $title -or -not $link) { continue }
+        if ($title -match '(?i)demanding\s*skills|best\s*laptop|smartphone|recharge\s*plan|share\s*price|gold\s*rate|petrol') { continue }
+        $seenIds[$postId] = $true
+        $cat = Classify-Title $title $ep.def
+        $desc = Clean-Text "$($p.excerpt.rendered)"
+        if ($desc.Length -gt 190) { $desc = $desc.Substring(0, 187) + "..." }
+        $pub = ""
+        try { $pub = ([DateTime]::Parse("$($p.date)")).ToString("dd MMM yyyy, hh:mm tt") } catch {}
+        $it = Make-FeedItem ("bh-$postId") $title $cat $link "BiharHelp" "" $pub ($items.Count -lt 6) "" $desc "" $items.Count 3.0
+        $items.Add($it)
+      }
+    } catch {}
+  }
   return $items
 }
 
@@ -1157,7 +1181,9 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     }
 
     if ($cells.Count -eq 2 -and $cellTexts[0].Length -ge 3 -and $cellTexts[0].Length -le 60 -and $cellTexts[1].Length -ge 1 -and $cellTexts[1].Length -le 600 -and ($cells[0].Groups[1].Value -notmatch '<li')) {
-      $k = $cellTexts[0]; $v = $cellTexts[1]; $kv = "${k}: ${v}"
+      $k = $cellTexts[0]; $v = $cellTexts[1]
+      if ($k.Trim(' ', ':').ToLowerInvariant() -eq $v.Trim(' ', ':').ToLowerInvariant()) { continue }
+      $kv = "${k}: ${v}"
       if ($k -match '(?i)Short\s*Information' -and -not $shortInfo -and $v.Length -gt 20) {
         $shortInfo = if ($v.Length -gt 320) { $v.Substring(0, 317) + "..." } else { $v }
         continue
@@ -1371,10 +1397,10 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   $toResolve = @($candidates | Where-Object { $_.category -ne 'universities' -and -not (Test-OfficialUrl $_.url) -and $_.url -notmatch '(?i)\.(pdf|jpg|jpeg|png)(\?|$)' })
   $rawHtmlMap = @{}
   $fastHttp = New-Object System.Net.Http.HttpClient
-  $fastHttp.Timeout = [TimeSpan]::FromSeconds(8)
+  $fastHttp.Timeout = [TimeSpan]::FromSeconds(10)
   $fastHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
   try {
-    $batchSize = 20
+    $batchSize = 8
     for ($off = 0; $off -lt $toResolve.Count; $off += $batchSize) {
       $endIdx = [Math]::Min($toResolve.Count - 1, $off + $batchSize - 1)
       $batch = $toResolve[$off..$endIdx]
@@ -1383,6 +1409,22 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
         try {
           $taskMap += [PSCustomObject]@{ url = $it.url; task = $fastHttp.GetStringAsync($it.url) }
         } catch {}
+      }
+      foreach ($tm in $taskMap) {
+        try {
+          $h = $tm.task.GetAwaiter().GetResult()
+          if ($h) { $rawHtmlMap[$tm.url] = $h }
+        } catch {}
+      }
+    }
+    # Gentle retry for rate-limited Scholarship / Scheme / BiharHelp pages
+    $missed = @($toResolve | Where-Object { -not $rawHtmlMap.ContainsKey($_.url) -and ($_.category -in @('scholarships','schemes') -or $_.url -match 'biharhelp') })
+    for ($off = 0; $off -lt $missed.Count; $off += 4) {
+      Start-Sleep -Milliseconds 350
+      $endIdx = [Math]::Min($missed.Count - 1, $off + 3)
+      $taskMap = @()
+      foreach ($it in $missed[$off..$endIdx]) {
+        try { $taskMap += [PSCustomObject]@{ url = $it.url; task = $fastHttp.GetStringAsync($it.url) } } catch {}
       }
       foreach ($tm in $taskMap) {
         try {
@@ -1663,7 +1705,27 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
           $it.sortTs = $tsDet
           $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
         }
-        break
+      }
+      if (-not $it.PSObject.Properties['startDate'] -and $dLn -match '(?i)Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date') {
+        $sdV = ($dLn -replace '^[^:]{2,35}:\s*', '').Trim()
+        if ($sdV.Length -ge 4 -and $sdV.Length -le 45 -and $sdV -match '\d') {
+          $it | Add-Member -NotePropertyName startDate -NotePropertyValue $sdV -Force
+        }
+      }
+      if (-not $it.lastDate -and $dLn -match '(?i)Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)') {
+        $ldDt = Parse-LastDate $dLn $false
+        if ($ldDt) {
+          $dlD = [int][Math]::Floor(($ldDt - (Get-Date).Date).TotalDays)
+          $it.lastDate = $ldDt.ToString("dd MMM yyyy") + $(if ($dlD -lt 0) { " (Closed)" } else { "" })
+          $it.daysLeft = $dlD
+          $it.closingSoon = ($dlD -ge 0 -and $dlD -le 5)
+        }
+      }
+    }
+    if (($it.category -in @('scholarships','schemes')) -and (-not $it.PSObject.Properties['amount'] -or -not $it.amount)) {
+      $amtSrc = "$($it.title) $mShort"
+      if ($amtSrc -match '(?i)((?:Up\s*to\s*)?(?:₹|Rs\.?\s*)[\d,\.]+\s*(?:Lakh|Crore|K)?(?:\s*(?:Per\s*Year|Per\s*Month|/yr|/month|Subsidy|Scholarship|Anudan|Stipend|Aid))?)') {
+        $it | Add-Member -NotePropertyName amount -NotePropertyValue $Matches[1].Trim() -Force
       }
     }
     $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()

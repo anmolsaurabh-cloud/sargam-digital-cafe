@@ -13,9 +13,10 @@ const state = {
   univFilter: 'all',
   univPurpose: 'all',
   biharFilter: 'all',
+  portalFilter: 'all',
   qualFilter: 'all',
   freshFilter: 'all',
-  sortBy: 'latest',
+  sortBy: 'bihar_latest',
   onlySaved: false,
   viewMode: localStorage.getItem('sdc_view') || 'grid',
   bookmarks: new Set(JSON.parse(localStorage.getItem('sdc_bookmarks') || '[]')),
@@ -36,6 +37,7 @@ const CAT_LABELS = {
   scholarships: 'Scholarship',
   offline_forms: 'Offline Form',
   schemes: 'Govt Scheme',
+  govt_portals: 'Portal / Budget & PLI',
   results: 'Result / Key',
   resume_tools: 'Resume & Photo',
   bg_remover: 'HD BG Remover'
@@ -122,6 +124,7 @@ const SECTION_TOGGLES = [
   { id: 'scholarships', label: '🎓 Scholarships' },
   { id: 'offline_forms', label: '📝 Offline Forms' },
   { id: 'schemes', label: '🏛️ Govt Schemes' },
+  { id: 'govt_portals', label: '🏢 Govt Portals & Budget/PLI' },
   { id: 'results', label: '📊 Results' },
   { id: 'resume_tools', label: '📄 Resume, Biodata & AI Photo' },
   { id: 'bg_remover', label: '✂️ HD BG Remover' },
@@ -207,27 +210,30 @@ function isBiharItem(it) {
   if (!it) return false;
   if (it.isBihar) return true;
   if (it.category === 'bihar_special') return true;
+  if (it.portalType === 'bihar_portal') return true;
+  if (it.isBihar === false) return false;
   if (it.category === 'universities') return false;
   const hay = `${it.title || ''} ${it.url || ''} ${it.summary || ''}`;
-  return /\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\brtps\b|\bepds\b|\bsmartpds\b|\bbhumi\b|\budyami\b|\belabharthi\b|\bnbpdcl\b|\bsbpdcl\b|\bpatna\b|\bdlrs\b|\b7nishchay\b|\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard/i.test(hay);
+  return /\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\brtps\b|\bepds\b|\bsmartpds\b|\bbhumi\b|\budyami\b|\belabharthi\b|\bnbpdcl\b|\bsbpdcl\b|\bpatna\b|\bdlrs\b|\b7nishchay\b|\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|mnssby|jeevika|karpoori/i.test(hay);
 }
 
 function getBiharSubType(it) {
   if (it.biharType) return it.biharType;
-  if (it.category === 'scholarships' || /medhasoft|pms|protsahan|kanya\s*utthan|scholarship/i.test(it.title || '')) return 'scholarships';
-  if (it.category === 'schemes' || /udyami|7nishchay|nishchay|yojana|pension|labharthi|agriculture|kisan/i.test(it.title || '')) return 'schemes';
+  if (it.category === 'scholarships' || /medhasoft|pms|protsahan|kanya\s*utthan|scholarship|credit\s*card/i.test(it.title || '')) return 'scholarships';
+  if (it.category === 'schemes' || /udyami|7nishchay|nishchay|yojana|pension|labharthi|agriculture|kisan|jeevika|karpoori/i.test(it.title || '')) return 'schemes';
   if (it.category === 'jaruri_services' || it.category === 'offline_forms' || /rtps|epds|ration|bhumi|bijli|nbpdcl|sbpdcl|serviceonline|biharone/i.test(`${it.title} ${it.url}`)) return 'services';
   return 'vacancy';
 }
 
 function updateCounts(all) {
-  const cClosing = all.filter(x => x.closingSoon).length;
-  const cBihar = all.filter(isBiharItem).length;
+  const feedVisible = all.filter(x => x.category !== 'govt_portals');
+  const cClosing = feedVisible.filter(x => x.closingSoon).length;
+  const cBihar = feedVisible.filter(isBiharItem).length;
   const cUniv = all.filter(x => x.category === 'universities').length;
   const cForms = all.filter(x => x.category === 'forms').length;
   const cTools = all.filter(x => x.category === 'resume_tools').length;
 
-  document.getElementById('countAll').textContent = all.length;
+  document.getElementById('countAll').textContent = feedVisible.length;
   document.getElementById('countClosing').textContent = cClosing;
   const bEl = document.getElementById('countBihar');
   if (bEl) bEl.textContent = cBihar;
@@ -236,13 +242,15 @@ function updateCounts(all) {
   document.getElementById('countForms').textContent = cForms;
   document.getElementById('countAdmission').textContent = all.filter(x => x.category === 'admission').length;
   document.getElementById('countAdmit').textContent = all.filter(x => x.category === 'admit_cards').length;
-  document.getElementById('countScholarships').textContent = all.filter(x => x.category === 'scholarships').length;
+  document.getElementById('countScholarships').textContent = all.filter(x => x.category === 'scholarships' || (x.category === 'bihar_special' && x.biharType === 'scholarships')).length;
   document.getElementById('countOffline').textContent = all.filter(x => x.category === 'offline_forms').length;
-  document.getElementById('countSchemes').textContent = all.filter(x => x.category === 'schemes').length;
+  document.getElementById('countSchemes').textContent = all.filter(x => x.category === 'schemes' || (x.category === 'bihar_special' && x.biharType === 'schemes')).length;
+  const pEl = document.getElementById('countPortals');
+  if (pEl) pEl.textContent = all.filter(x => x.category === 'govt_portals').length;
   document.getElementById('countResults').textContent = all.filter(x => x.category === 'results').length;
   document.getElementById('countResumeTools').textContent = cTools;
   document.getElementById('countBgRemover').textContent = all.filter(x => x.category === 'bg_remover').length;
-  document.getElementById('countPinned').textContent = all.filter(x => x.pinned).length;
+  document.getElementById('countPinned').textContent = feedVisible.filter(x => x.pinned).length;
 
   animateStatNum('statClosing', cClosing);
   animateStatNum('statUniv', cUniv);
@@ -258,7 +266,7 @@ function updateCounts(all) {
 
 function renderTicker() {
   const hidden = getHiddenSet();
-  const visibleFeeds = state.isAdmin ? state.feeds : state.feeds.filter(x => !isItemHiddenForVisitor(x, hidden));
+  const visibleFeeds = (state.isAdmin ? state.feeds : state.feeds.filter(x => !isItemHiddenForVisitor(x, hidden))).filter(x => x.category !== 'govt_portals');
   const urgent = visibleFeeds.filter(x => x.closingSoon).slice(0, 5);
   const recent = visibleFeeds.slice(0, 10);
   const top = [...urgent, ...recent].slice(0, 14);
@@ -548,6 +556,7 @@ function getActionCtaLabel(it) {
   }
   if (/\.pdf(\?|$)/i.test(applyU)) return 'Notice PDF ↗';
   if (it.category === 'offline_forms') return 'Offline Form ↗';
+  if (it.category === 'govt_portals') return 'Open Portal / Details ↗';
   if (['forms', 'admission', 'scholarships', 'schemes'].includes(it.category)) return 'Apply Online ↗';
   return 'Official Link ↗';
 }
@@ -610,6 +619,8 @@ function renderCards() {
   document.getElementById('univFilterRow').classList.toggle('hidden', state.category !== 'universities');
   const bihRow = document.getElementById('biharFilterRow');
   if (bihRow) bihRow.classList.toggle('hidden', state.category !== 'bihar_special');
+  const porRow = document.getElementById('portalFilterRow');
+  if (porRow) porRow.classList.toggle('hidden', state.category !== 'govt_portals');
 
   const savedCntEl = document.getElementById('savedCount');
   if (savedCntEl) savedCntEl.textContent = all.filter(it => state.bookmarks.has(it.id)).length;
@@ -617,11 +628,22 @@ function renderCards() {
   const q = state.query.trim().toLowerCase();
   renderedList = all.filter(it => {
     if (state.onlySaved && !state.bookmarks.has(it.id)) return false;
-    if (state.category === 'pinned' && !it.pinned) return false;
-    else if (state.category === 'closing_soon' && !it.closingSoon) return false;
+    if (state.category === 'all' && it.category === 'govt_portals') return false;
+    if (state.category === 'pinned' && (!it.pinned || it.category === 'govt_portals')) return false;
+    else if (state.category === 'closing_soon' && (!it.closingSoon || it.category === 'govt_portals')) return false;
     else if (state.category === 'bihar_special') {
-      if (!isBiharItem(it)) return false;
+      if (it.category === 'govt_portals' || !isBiharItem(it)) return false;
       if (state.biharFilter !== 'all' && getBiharSubType(it) !== state.biharFilter) return false;
+    }
+    else if (state.category === 'scholarships') {
+      if (it.category !== 'scholarships' && !(it.category === 'bihar_special' && it.biharType === 'scholarships')) return false;
+    }
+    else if (state.category === 'schemes') {
+      if (it.category !== 'schemes' && !(it.category === 'bihar_special' && it.biharType === 'schemes')) return false;
+    }
+    else if (state.category === 'govt_portals') {
+      if (it.category !== 'govt_portals') return false;
+      if (state.portalFilter !== 'all' && it.portalType !== state.portalFilter) return false;
     }
     else if (state.category !== 'all' && state.category !== 'pinned' && state.category !== 'closing_soon' && it.category !== state.category) return false;
 
@@ -636,16 +658,21 @@ function renderCards() {
     if (!matchesFreshFilter(it)) return false;
 
     if (q) {
-      const hay = `${it.title} ${it.advtNo || ''} ${it.summary || ''} ${it.docs || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
+      const hay = `${it.title} ${it.advtNo || ''} ${it.amount || ''} ${it.startDate || ''} ${it.summary || ''} ${it.docs || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
   if (state.category === 'closing_soon' || state.sortBy === 'closing') {
-    renderedList.sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999) || getItemSortTs(b) - getItemSortTs(a));
-  } else if (!['pinned', 'jaruri_services', 'resume_tools', 'bg_remover', 'offline_forms'].includes(state.category)) {
+    renderedList.sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999) || (isBiharItem(b) ? 1 : 0) - (isBiharItem(a) ? 1 : 0) || getItemSortTs(b) - getItemSortTs(a));
+  } else if (state.sortBy === 'bihar_latest' || !['pinned', 'jaruri_services', 'resume_tools', 'bg_remover', 'offline_forms'].includes(state.category)) {
     renderedList.sort((a, b) => {
+      if (state.sortBy !== 'latest') {
+        const bb = isBiharItem(b) ? 1 : 0;
+        const ba = isBiharItem(a) ? 1 : 0;
+        if (bb !== ba) return bb - ba;
+      }
       const tb = getItemSortTs(b);
       const ta = getItemSortTs(a);
       if (tb !== ta) return tb - ta;
@@ -669,7 +696,10 @@ function renderCards() {
     const qual = getCardQualification(it);
     const isSaved = state.bookmarks.has(it.id);
     const advtTxt = it.advtNo || '';
-    const notifDateTxt = it.pubDate || '';
+    const notifDateTxt = it.pubDate && !/^(Active\s*Portal|Portal|Recent)$/i.test(it.pubDate) ? it.pubDate : '';
+    const startTxt = it.startDate || '';
+    const lastTxt = it.lastDate || it.dateWindow || '';
+    const amountTxt = String(it.amount || '').replace(/,\s*$/, '');
     const actionPillsHtml = buildCardActionPills(it);
 
     return `
@@ -678,6 +708,7 @@ function renderCards() {
         <div class="card-top">
           <div class="badge-row">
             <span class="cat-badge cat-${esc(it.category)}">${esc(CAT_LABELS[it.category] || it.category)}</span>
+            ${isBiharItem(it) ? '<span class="new-tag" style="background:rgba(249,115,22,.14);color:#c2410c;border-color:rgba(249,115,22,.35)">BIHAR</span>' : ''}
             ${it.closingSoon ? `<span class="urgent-tag">${esc(formatDaysLeft(it.daysLeft))}</span>` : ''}
             ${it.isNew && !it.closingSoon ? '<span class="new-tag">NEW</span>' : ''}
             ${advtTxt ? `<span class="advt-badge" title="Advertisement / Gyapank Number">📋 Advt / ज्ञापांक: ${esc(advtTxt)}</span>` : ''}
@@ -685,13 +716,15 @@ function renderCards() {
           <button type="button" class="mini-btn btn-bm ${isSaved ? 'saved' : ''}" data-bm="${esc(it.id)}" title="${isSaved ? 'Remove from Saved' : 'Bookmark / Save Form'}">${isSaved ? '🔖' : '☆'}</button>
         </div>
         <h3 class="card-title">${esc(it.title)}</h3>
-        ${(notifDateTxt || it.lastDate) ? `
+        ${(startTxt || notifDateTxt || lastTxt || amountTxt) ? `
           <div class="card-dates-row">
-            ${notifDateTxt ? `<span class="cd-pill cd-notif">📅 Notice: <b>${esc(notifDateTxt)}</b></span>` : ''}
-            ${it.lastDate ? `<span class="cd-pill cd-last">⏳ Last Date: <b>${esc(it.lastDate)}</b></span>` : ''}
+            ${startTxt ? `<span class="cd-pill cd-start">🟢 Start: <b>${esc(startTxt)}</b></span>` : ''}
+            ${(!startTxt && notifDateTxt) ? `<span class="cd-pill cd-notif">📅 Notice: <b>${esc(notifDateTxt)}</b></span>` : ''}
+            ${lastTxt ? `<span class="cd-pill cd-last">⏳ Last Date: <b>${esc(lastTxt)}</b></span>` : ''}
+            ${amountTxt ? `<span class="cd-pill cd-amount">💰 <b>${esc(amountTxt)}</b></span>` : ''}
           </div>
         ` : ''}
-        ${qual && (!it.isCustom || it.category === 'bihar_special') ? `<div class="qual-pill">🎓 <span><b>Qualification:</b> ${esc(qual)}</span></div>` : ''}
+        ${qual && (!it.isCustom || ['bihar_special', 'scholarships', 'schemes', 'govt_portals'].includes(it.category)) ? `<div class="qual-pill">🎓 <span><b>${it.category === 'govt_portals' ? 'Ministry / Scope' : 'Eligibility'}:</b> ${esc(qual)}</span></div>` : ''}
         ${it.category === 'universities' && (it.uPurpose || it.uCourse || it.uSem || it.uSession) ? `
           <div class="univ-meta-chips">
             ${it.uPurpose ? `<span class="um-chip um-purpose">📌 ${esc(it.uPurpose)}</span>` : ''}
@@ -840,16 +873,33 @@ async function openItemDetails(item) {
   if (item.isCustom) {
     const waText = buildWhatsAppPost(item, null);
     const customDocs = item.docs ? item.docs.split(',').map(x => x.trim()).filter(Boolean) : [];
+    const budgetHtml = (Array.isArray(item.budgetRows) && item.budgetRows.length) ? `
+      <div class="det-box">
+        <h4>📊 ${esc(item.budgetHeading || 'Kahan Kitna Kharch / Outlay Breakdown (Official Budget Data)')}</h4>
+        <div class="budget-list">
+          ${item.budgetRows.map(b => `
+            <div class="budget-row">
+              <div class="budget-row-top">
+                <span>${esc(b.sector)}</span>
+                <span class="budget-val">${esc(b.amount)}${b.share ? ` (${esc(b.share)})` : ''}</span>
+              </div>
+              <div class="budget-bar-track"><div class="budget-bar-fill" style="width:${Math.min(100, Math.max(4, Number(b.pct) || 10))}%"></div></div>
+              ${b.note ? `<small style="color:var(--text-muted);font-size:11.5px">${esc(b.note)}</small>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </div>` : '';
     body.innerHTML = `
       ${buildOfficialLinksBanner(item, null)}
       <div class="det-grid">
-        ${item.lastDate ? `<div class="det-box"><h4>📅 Last Date</h4><p><b style="color:#dc2626">${esc(item.lastDate)}</b> ${item.closingSoon ? `(${esc(formatDaysLeft(item.daysLeft))})` : ''}</p></div>` : ''}
-        ${item.fee ? `<div class="det-box"><h4>💰 Fee Details</h4><p>${esc(item.fee)}</p></div>` : ''}
+        ${(item.startDate || item.lastDate || item.dateWindow) ? `<div class="det-box"><h4>📅 Application Dates (Kab Se Kab Tak)</h4>${item.startDate ? `<p>🟢 Start Date: <b>${esc(item.startDate)}</b></p>` : ''}${(item.lastDate || item.dateWindow) ? `<p>⏳ Last Date / Window: <b style="color:#dc2626">${esc(item.lastDate || item.dateWindow)}</b> ${item.closingSoon ? `(${esc(formatDaysLeft(item.daysLeft))})` : ''}</p>` : ''}</div>` : ''}
+        ${(item.amount || item.fee) ? `<div class="det-box"><h4>💰 Benefit / Outlay / Fee</h4>${item.amount ? `<p>🎁 Benefit / Budget: <b style="color:var(--primary)">${esc(item.amount)}</b></p>` : ''}${item.fee ? `<p>Fee: ${esc(item.fee)}</p>` : ''}</div>` : ''}
       </div>
-      ${item.summary ? `<div class="det-box"><h4>ℹ️ Kya Hai / Purpose</h4><p>${esc(item.summary)}</p></div>` : ''}
+      ${item.summary ? `<div class="det-box"><h4>ℹ️ Poori Jankari / Purpose</h4><p>${esc(item.summary)}</p></div>` : ''}
+      ${budgetHtml}
       <div class="det-grid">
-        ${item.eligibility ? `<div class="det-box"><h4>🎓 Kon Apply Kar Sakta Hai</h4><p>${esc(item.eligibility)}</p></div>` : ''}
-        ${item.ageLimit ? `<div class="det-box"><h4>🎂 Age Limit</h4><p>${esc(item.ageLimit)}</p></div>` : ''}
+        ${item.eligibility ? `<div class="det-box"><h4>🎓 Kon Apply Kar Sakta Hai (Eligibility)</h4><p>${esc(item.eligibility)}</p></div>` : ''}
+        ${item.ageLimit ? `<div class="det-box"><h4>🎂 Age / Tenure</h4><p>${esc(item.ageLimit)}</p></div>` : ''}
       </div>
       ${buildInteractiveDocChecklist(item.id, customDocs)}
       ${renderWhatsAppBox(waText)}
@@ -1289,6 +1339,14 @@ document.querySelectorAll('.subpill[data-btype]').forEach(btn => {
   btn.addEventListener('click', () => {
     state.biharFilter = btn.dataset.btype;
     document.querySelectorAll('.subpill[data-btype]').forEach(b => b.classList.toggle('active', b.dataset.btype === state.biharFilter));
+    renderCards();
+  });
+});
+
+document.querySelectorAll('.subpill[data-ptype]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.portalFilter = btn.dataset.ptype;
+    document.querySelectorAll('.subpill[data-ptype]').forEach(b => b.classList.toggle('active', b.dataset.ptype === state.portalFilter));
     renderCards();
   });
 });

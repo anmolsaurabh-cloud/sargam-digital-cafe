@@ -301,6 +301,8 @@ body.dark .top-header {
 .tab-urgent:not(.active) { border-color: rgba(220, 38, 38, 0.4); color: #dc2626; background: rgba(220, 38, 38, 0.08); }
 .tab-bihar:not(.active) { border-color: rgba(249, 115, 22, 0.48); color: #c2410c; background: rgba(249, 115, 22, 0.1); }
 body.dark .tab-bihar:not(.active) { color: #fb923c; background: rgba(249, 115, 22, 0.16); }
+.tab-portals:not(.active) { border-color: rgba(14, 116, 144, 0.45); color: #0e7490; background: rgba(6, 182, 212, 0.09); }
+body.dark .tab-portals:not(.active) { color: #22d3ee; background: rgba(6, 182, 212, 0.16); }
 .tab-studio:not(.active) { border-color: rgba(124, 58, 237, 0.4); color: var(--purple); background: var(--purple-soft); }
 .tab-bg:not(.active) { border-color: rgba(13, 148, 136, 0.4); color: var(--teal); background: var(--teal-soft); }
 
@@ -1255,6 +1257,57 @@ body.dark .mini-btn.btn-notif {
 body.dark .mini-btn.btn-bm.saved {
   background: rgba(245, 158, 11, 0.22);
   color: #fcd34d;
+}
+
+.cat-badge.cat-govt_portals {
+  background: rgba(6, 182, 212, 0.13);
+  color: #0e7490;
+}
+body.dark .cat-badge.cat-govt_portals {
+  color: #22d3ee;
+}
+.cd-pill.cd-start {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #047857;
+}
+body.dark .cd-pill.cd-start { color: #6ee7b7; }
+.cd-pill.cd-amount {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #b45309;
+  font-weight: 700;
+}
+body.dark .cd-pill.cd-amount { color: #fcd34d; }
+.budget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.budget-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.budget-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.budget-val { color: var(--primary); font-weight: 700; white-space: nowrap; }
+.budget-bar-track {
+  height: 8px;
+  background: var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.budget-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), #06b6d4);
 }
 
 .cards-grid.list-view {

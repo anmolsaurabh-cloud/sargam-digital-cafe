@@ -391,6 +391,16 @@ PARENT_OFFICIAL_MAP = (
     (re.compile(r"exams\.nta\.nic\.in", re.I), "https://www.nta.ac.in/"),
     (re.compile(r"deledregistration\.cbrt|bsebdeled\.com|biharboardonline", re.I), "https://biharboardonline.com/"),
     (re.compile(r"sletregistration\.cbrt", re.I), "https://biharslet.com/"),
+    (re.compile(r"pmsonline\.bihar\.gov\.in|scstpmsonline\.bihar\.gov\.in", re.I), "https://pmsonline.bihar.gov.in/"),
+    (re.compile(r"medhasoft\.bihar\.gov\.in", re.I), "https://medhasoft.bihar.gov.in/"),
+    (re.compile(r"udyami\.bihar\.gov\.in", re.I), "https://udyami.bihar.gov.in/"),
+    (re.compile(r"7nishchay-yuvaupmission\.bihar\.gov\.in", re.I), "https://www.7nishchay-yuvaupmission.bihar.gov.in/"),
+    (re.compile(r"dbtagriculture\.bihar\.gov\.in", re.I), "https://dbtagriculture.bihar.gov.in/"),
+    (re.compile(r"elabharthi\.bihar\.gov\.in", re.I), "https://elabharthi.bihar.gov.in/"),
+    (re.compile(r"scholarships\.gov\.in", re.I), "https://scholarships.gov.in/"),
+    (re.compile(r"pmkisan\.gov\.in", re.I), "https://pmkisan.gov.in/"),
+    (re.compile(r"pmsuryaghar\.gov\.in", re.I), "https://pmsuryaghar.gov.in/"),
+    (re.compile(r"pmvishwakarma\.gov\.in", re.I), "https://pmvishwakarma.gov.in/"),
 )
 
 
@@ -406,6 +416,7 @@ def derive_official_site(apply_u: str, actions: list[dict] | None = None, explic
     best_site = ""
     best_s = -1
     non_bank_title = bool(re.search(r"\b(bpsc|bssc|csbc|bpssc|bseb|deled|ssc|upsc|rrb|nta|police|bihar)\b", title or "", re.I))
+    sch_title = bool(re.search(r"scholarship|nsp|pms|medhasoft|yojana|scheme|protsahan|kanya\s*utthan|udyami|kisan|awas", title or "", re.I)) and not re.search(r"aadhaar|uidai|digilocker", title or "", re.I)
     for a in acts:
         u = clean_official_url(a.get("url", ""))
         lbl = a.get("label", "")
@@ -413,6 +424,8 @@ def derive_official_site(apply_u: str, actions: list[dict] | None = None, explic
             continue
         h = extract_host(u)
         if non_bank_title and re.search(r"\.bank\.in$", h, re.I):
+            continue
+        if sch_title and re.search(r"uidai\.gov\.in|digilocker\.gov\.in", h, re.I):
             continue
         s = 0
         if re.search(r"official\s*(?:website|site|portal|home)|home\s*page", lbl, re.I):
@@ -725,7 +738,10 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
         days_left = (dt - TODAY).days
         final_date = dt.strftime("%d %b %Y")
         if days_left < 0:
-            is_expired = True
+            if cat in ("scholarships", "schemes") and days_left >= -60:
+                is_expired = False
+            else:
+                is_expired = True
         elif days_left <= 5:
             closing_soon = True
 
@@ -735,7 +751,7 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
     is_bihar = bool(
         cat == "bihar_special"
         or re.search(r"FastJob\s*Bihar|BiharHelp|Bihar", str(source or ""), re.I)
-        or re.search(r"\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in", f"{title} {url}", re.I)
+        or re.search(r"\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\budyami\b|\bmnssby\b|\belabharthi\b|\bkarpoori\b|\bjeevika\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in", f"{title} {url}", re.I)
     )
     clean_source = univ if univ else "Official Portal"
     clean_url = clean_official_url(url) or url
@@ -829,32 +845,43 @@ def parse_fastjobsearchers(limit: int = 34) -> list[dict]:
 
 
 def parse_biharhelp(limit: int = 16) -> list[dict]:
-    raw = fetch_text(f"https://biharhelp.in/wp-json/wp/v2/posts?per_page={limit}&_fields=id,date,link,title,excerpt")
+    endpoints = [
+        (f"https://biharhelp.in/wp-json/wp/v2/posts?per_page={limit}&_fields=id,date,link,title,excerpt", "forms"),
+        ("https://biharhelp.in/wp-json/wp/v2/posts?categories=10&per_page=12&_fields=id,date,link,title,excerpt", "scholarships"),
+        ("https://biharhelp.in/wp-json/wp/v2/posts?categories=5674&per_page=15&_fields=id,date,link,title,excerpt", "schemes"),
+    ]
     items = []
-    if not raw:
-        return items
-    try:
-        posts = json.loads(raw)
-        for p in posts:
-            title = clean_text(p.get("title", {}).get("rendered", ""))
-            link = (p.get("link") or "").strip()
-            if not title or not link or re.search(r"demanding\s*skills|best\s*laptop|smartphone|recharge\s*plan|share\s*price", title, re.I):
-                continue
-            desc = clean_text(p.get("excerpt", {}).get("rendered", ""))
-            if len(desc) > 190:
-                desc = desc[:187] + "..."
-            pub = ""
-            raw_iso = p.get("date") or ""
-            try:
-                pub = datetime.datetime.fromisoformat(raw_iso[:19]).strftime("%d %b %Y, %I:%M %p")
-            except Exception:
-                pass
-            it_obj = make_feed_item(f"bh-{p.get('id')}", title, classify_title(title, "forms"), link, "BiharHelp", "", pub, len(items) < 6, "", desc)
-            if raw_iso:
-                it_obj["sortTs"] = parse_pub_ts(raw_iso)
-            items.append(it_obj)
-    except Exception:
-        pass
+    seen_ids = set()
+    for ep_url, def_cat in endpoints:
+        raw = fetch_text(ep_url)
+        if not raw:
+            continue
+        try:
+            posts = json.loads(raw)
+            for p in posts:
+                pid = p.get("id")
+                if not pid or pid in seen_ids:
+                    continue
+                title = clean_text(p.get("title", {}).get("rendered", ""))
+                link = (p.get("link") or "").strip()
+                if not title or not link or re.search(r"demanding\s*skills|best\s*laptop|smartphone|recharge\s*plan|share\s*price|gold\s*rate|petrol", title, re.I):
+                    continue
+                seen_ids.add(pid)
+                desc = clean_text(p.get("excerpt", {}).get("rendered", ""))
+                if len(desc) > 190:
+                    desc = desc[:187] + "..."
+                pub = ""
+                raw_iso = p.get("date") or ""
+                try:
+                    pub = datetime.datetime.fromisoformat(raw_iso[:19]).strftime("%d %b %Y, %I:%M %p")
+                except Exception:
+                    pass
+                it_obj = make_feed_item(f"bh-{pid}", title, classify_title(title, def_cat), link, "BiharHelp", "", pub, len(items) < 6, "", desc)
+                if raw_iso:
+                    it_obj["sortTs"] = parse_pub_ts(raw_iso)
+                items.append(it_obj)
+        except Exception:
+            pass
     return items
 
 
@@ -1219,6 +1246,8 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
 
         if len(cells) == 2 and 3 <= len(cell_texts[0]) <= 60 and 1 <= len(cell_texts[1]) <= 600 and "<li" not in cells[0].lower():
             k, v = cell_texts[0], cell_texts[1]
+            if k.strip(" :").lower() == v.strip(" :").lower():
+                continue
             kv = f"{k}: {v}"
             if re.search(r"Short\s*Information", k, re.I) and not short_info and len(v) > 20:
                 short_info = (v[:317] + "...") if len(v) > 320 else v
@@ -1393,16 +1422,28 @@ def main():
     ]
 
     raw_details = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=18) as ex:
-        futs = {ex.submit(get_post_details, u, cat): u for (u, cat) in to_resolve}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+        futs = {ex.submit(get_post_details, u, cat): (u, cat) for (u, cat) in to_resolve}
         for fut in concurrent.futures.as_completed(futs):
-            u = futs[fut]
+            u, _cat = futs[fut]
             try:
                 res = fut.result()
                 if res:
                     raw_details[u] = res
             except Exception:
                 pass
+    missed_resolve = [(u, cat) for (u, cat) in to_resolve if u not in raw_details and (cat in ("scholarships", "schemes") or "biharhelp" in u)]
+    if missed_resolve:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            futs2 = {ex.submit(get_post_details, u, cat): u for (u, cat) in missed_resolve}
+            for fut in concurrent.futures.as_completed(futs2):
+                u = futs2[fut]
+                try:
+                    res = fut.result()
+                    if res:
+                        raw_details[u] = res
+                except Exception:
+                    pass
 
     # Cross-source merge + 1-hop official portal deep check & session validation
     # First attach detail metadata and pool actions for canonical duplicates across sources
@@ -1644,7 +1685,22 @@ def main():
                 if ts_det > it.get("sortTs", 0):
                     it["sortTs"] = ts_det
                     it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
-                break
+            if not it.get("startDate") and re.search(r"Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date", d_ln, re.I):
+                sd_v = re.sub(r"^[^:]{2,35}:\s*", "", d_ln).strip()
+                if 4 <= len(sd_v) <= 45 and re.search(r"\d", sd_v):
+                    it["startDate"] = sd_v
+            if not it.get("lastDate") and re.search(r"Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)", d_ln, re.I):
+                ld_dt = parse_last_date(d_ln, False)
+                if ld_dt:
+                    dl_d = (ld_dt - TODAY).days
+                    it["lastDate"] = ld_dt.strftime("%d %b %Y") + (" (Closed)" if dl_d < 0 else "")
+                    it["daysLeft"] = dl_d
+                    it["closingSoon"] = (0 <= dl_d <= 5)
+        if it["category"] in ("scholarships", "schemes") and not it.get("amount"):
+            amt_src = f"{it.get('title', '')} {merged_det.get('shortInfo', '')}"
+            m_amt = re.search(r"((?:Up\s*to\s*)?(?:₹|Rs\.?\s*)[\d,\.]+\s*(?:Lakh|Crore|K)?(?:\s*(?:Per\s*Year|Per\s*Month|/yr|/month|Subsidy|Scholarship|Anudan|Stipend|Aid))?)", amt_src, re.I)
+            if m_amt:
+                it["amount"] = m_amt.group(1).strip()
         it["isNew"] = (int(NOW_IST.timestamp() * 1000) - it.get("sortTs", 0)) <= 4 * 86400 * 1000
 
         qual = ""
