@@ -11,7 +11,7 @@
   <header class="top-header">
     <div class="brand-wrap">
       <a href="/" class="logo-box" id="logoBox" aria-label="Home">
-        <span id="logoFallback">SC</span>
+        <span id="logoFallback" class="logo-fallback">SC</span>
       </a>
       <div class="brand-text">
         <a href="/" class="brand-link"><span class="brand-name-span" id="cafeNameEl">Sargam Digital Cafe</span></a>
@@ -20,15 +20,16 @@
     </div>
     <div class="header-actions">
       <a class="btn btn-outline" href="/">← Public Homepage</a>
-      <button class="btn hidden" id="btnAdminLogout">Logout</button>
+      <button class="btn hidden" id="btnAdminLogout">🚪 Logout</button>
     </div>
   </header>
 
-  <main class="container" style="max-width:960px">
+  <main class="container" style="max-width:960px;padding-bottom:48px">
     <!-- Login View -->
     <section id="adminLoginCard" class="legal-card">
-      <h1>Admin Login</h1>
-      <p class="legal-meta" id="adminAuthHint">Sign in with your Admin User ID &amp; Password to manage settings, analytics, AI lockdown, and custom links.</p>
+      <h1>🔒 Admin Login</h1>
+      <p class="legal-meta" id="adminAuthHint">Apna Admin User ID aur Password enter karein — settings, live analytics, AI lockdown aur custom links manage karne ke liye.</p>
+
       <form id="formAdminLogin" style="display:flex;flex-direction:column;gap:12px;max-width:420px">
         <div class="form-group">
           <label for="adminUserIdInput">Admin User ID</label>
@@ -38,11 +39,39 @@
           <label for="adminPasswordInput">Password</label>
           <div class="pass-wrap">
             <input type="password" id="adminPasswordInput" required placeholder="Enter admin password" autocomplete="current-password" />
-            <button type="button" class="btn" id="btnToggleAdminPass">👁️</button>
+            <button type="button" class="btn" id="btnToggleAdminPass" title="Show/Hide Password">👁️</button>
           </div>
         </div>
         <div id="adminLoginError" class="auth-err hidden"></div>
-        <button type="submit" class="btn btn-primary" id="btnSubmitAdminLogin">Unlock Admin Panel</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button type="submit" class="btn btn-primary" id="btnSubmitAdminLogin">🔓 Unlock Admin Panel</button>
+          <button type="button" class="btn btn-outline" id="btnShowForgot">Forgot Password?</button>
+        </div>
+      </form>
+
+      <!-- Forgot Password Pane -->
+      <form id="formForgotReset" class="hidden" style="display:flex;flex-direction:column;gap:10px;max-width:420px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)">
+        <h3 style="margin:0;font-size:15px">📧 Reset Password via Email</h3>
+        <div class="form-group">
+          <label for="resetEmailInput">Registered Admin Email</label>
+          <input type="email" id="resetEmailInput" required placeholder="sargamdigitalcafe@gmail.com" />
+        </div>
+        <div id="forgotError" class="auth-err hidden"></div>
+        <div id="forgotSuccess" class="auth-ok hidden" style="color:var(--green);font-size:12.5px;font-weight:600"></div>
+        <div style="display:flex;gap:8px">
+          <button type="submit" class="btn btn-primary" id="btnSendResetLink">Send Reset Link</button>
+          <button type="button" class="btn" id="btnHideForgot">Cancel</button>
+        </div>
+      </form>
+
+      <!-- Complete Reset Token Pane -->
+      <form id="formCompleteReset" class="hidden" style="display:flex;flex-direction:column;gap:10px;max-width:420px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)">
+        <h3 style="margin:0;font-size:15px">🔑 Set New Admin Password</h3>
+        <div class="form-group"><label>New User ID</label><input type="text" id="resetNewUserId" required minlength="3" /></div>
+        <div class="form-group"><label>New Password</label><input type="password" id="resetNewPass" required minlength="6" /></div>
+        <div class="form-group"><label>Confirm Password</label><input type="password" id="resetConfirmPass" required minlength="6" /></div>
+        <div id="completeResetErr" class="auth-err hidden"></div>
+        <button type="submit" class="btn btn-primary">Save &amp; Unlock Admin</button>
       </form>
     </section>
 
@@ -51,7 +80,7 @@
       <div class="legal-card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
           <div>
-            <h1 style="margin:0;font-size:21px">Admin Control Center</h1>
+            <h1 style="margin:0;font-size:21px">⚙️ Admin Control Center</h1>
             <p class="legal-meta" style="margin:4px 0 0" id="adminWelcomeLine">Logged in as Admin</p>
           </div>
           <button class="btn btn-primary" id="btnOpenAddCustom">+ Add Custom Link / Post</button>
@@ -60,7 +89,7 @@
         <!-- Live Visitor Analytics -->
         <div class="admin-cred-box admin-analytics-box">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-            <h4>Live Visitor Analytics &amp; Traffic Graph <span class="admin-only-pill">ADMIN ONLY</span></h4>
+            <h4>📊 Live Visitor Analytics &amp; Traffic Graph <span class="admin-only-pill">ADMIN ONLY</span></h4>
             <div class="an-range-btns" style="display:flex;gap:4px">
               <button type="button" class="mini-btn active" data-an-range="daily">30 Days</button>
               <button type="button" class="mini-btn" data-an-range="monthly">12 Months</button>
@@ -85,7 +114,7 @@
       <div class="legal-card" style="display:flex;flex-direction:column;gap:12px">
         <h2 style="margin:0;font-size:18px">Cafe Branding &amp; Section Visibility</h2>
         <div class="logo-upload-area">
-          <div class="logo-preview" id="logoPreview"><span>SC</span></div>
+          <div class="logo-preview" id="logoPreview"><span class="logo-fallback">SC</span></div>
           <div>
             <label class="btn btn-outline" for="logoFileInput">Upload Cafe Logo</label>
             <input type="file" id="logoFileInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
@@ -104,13 +133,13 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
             <h4>Public Tab Visibility &amp; AI Tools Control</h4>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="mini-btn" id="btnLockAiOnly">Lock All AI Tools</button>
+              <button type="button" class="mini-btn" id="btnLockAiOnly">🔒 Lock All AI Tools</button>
               <button type="button" class="mini-btn" id="btnAllSectionsOn">Show All</button>
             </div>
           </div>
           <div class="sec-toggle-grid" id="secToggleGrid"></div>
         </div>
-        <button class="btn btn-primary" id="btnSaveSettings" style="align-self:flex-start">Save Settings Globally</button>
+        <button class="btn btn-primary" id="btnSaveSettings" style="align-self:flex-start">💾 Save Settings Globally</button>
       </div>
 
       <!-- Admin Credentials & Password Update -->
@@ -175,6 +204,7 @@
       if (localStorage.getItem('sdc_theme') === 'dark') document.body.classList.add('dark');
       var anRange = 'daily';
       var anData = null;
+      var pendingResetTok = '';
       var SECTIONS = [
         { id: 'forms', label: 'Online Forms' },
         { id: 'offline_forms', label: 'Offline Forms' },
@@ -198,7 +228,7 @@
         c.appendChild(d); setTimeout(function(){ d.remove(); }, 3000);
       }
       async function api(url, opts) {
-        var r = await fetch(url, opts);
+        var r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
         var j = await r.json();
         if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
         return j;
@@ -207,6 +237,34 @@
       document.getElementById('btnToggleAdminPass').addEventListener('click', function(){
         var inp = document.getElementById('adminPasswordInput');
         inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+      document.getElementById('btnShowForgot').addEventListener('click', function(){
+        document.getElementById('formForgotReset').classList.remove('hidden');
+      });
+      document.getElementById('btnHideForgot').addEventListener('click', function(){
+        document.getElementById('formForgotReset').classList.add('hidden');
+      });
+
+      document.getElementById('formForgotReset').addEventListener('submit', async function(e){
+        e.preventDefault();
+        var err = document.getElementById('forgotError'), ok = document.getElementById('forgotSuccess');
+        err.classList.add('hidden'); ok.classList.add('hidden');
+        try {
+          var res = await api('/api/auth/request-reset', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email: document.getElementById('resetEmailInput').value.trim() }) });
+          ok.textContent = res.message || 'Reset link sent to registered email.';
+          ok.classList.remove('hidden');
+        } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); }
+      });
+
+      document.getElementById('formCompleteReset').addEventListener('submit', async function(e){
+        e.preventDefault();
+        var err = document.getElementById('completeResetErr'); err.classList.add('hidden');
+        var np = document.getElementById('resetNewPass').value, cp = document.getElementById('resetConfirmPass').value;
+        if (np !== cp) { err.textContent = 'Passwords do not match.'; err.classList.remove('hidden'); return; }
+        try {
+          var res = await api('/api/auth/reset-password', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token: pendingResetTok, newUserId: document.getElementById('resetNewUserId').value.trim(), newPassword: np }) });
+          if (res.ok) { await loadDashboard(); toast('Password reset! Admin unlocked.'); }
+        } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); }
       });
 
       function renderChart(data) {
@@ -236,14 +294,14 @@
         document.getElementById('adminDashWrap').classList.remove('hidden');
         document.getElementById('btnAdminLogout').classList.remove('hidden');
 
-        var cfg = await api('./api/config');
+        var cfg = await api('/api/config');
         document.getElementById('cafeNameEl').textContent = cfg.cafeName || 'Sargam Digital Cafe';
         document.getElementById('inputCafeName').value = cfg.cafeName || '';
         document.getElementById('inputTagline').value = cfg.tagline || '';
         document.getElementById('inputPhone').value = cfg.phone || '';
         document.getElementById('inputAddress').value = cfg.address || '';
         document.getElementById('inputTickerNote').value = cfg.tickerNote || '';
-        var logoSrc = cfg.logoUrl || (cfg.logoFile ? ('./logo/' + cfg.logoFile) : '');
+        var logoSrc = cfg.logoUrl ? (cfg.logoUrl.startsWith('./') ? '/' + cfg.logoUrl.slice(2) : cfg.logoUrl) : (cfg.logoFile ? ('/logo/' + cfg.logoFile) : '');
         if (logoSrc) {
           document.getElementById('logoBox').innerHTML = '<img src="' + esc(logoSrc) + '" alt="Logo" width="52" height="52" />';
           document.getElementById('logoPreview').innerHTML = '<img src="' + esc(logoSrc) + '" alt="Logo" />';
@@ -254,7 +312,7 @@
         }).join('');
 
         try {
-          anData = await api('./api/analytics');
+          anData = await api('/api/analytics');
           document.getElementById('anLiveNow').textContent = anData.liveVisitors ?? 0;
           document.getElementById('anToday').textContent = anData.todayVisitors ?? 0;
           document.getElementById('anDailyAvg').textContent = anData.dailyAvg ?? 0;
@@ -269,7 +327,7 @@
       }
 
       async function loadCustomList() {
-        var res = await api('./api/custom');
+        var res = await api('/api/custom');
         var list = res.items || [];
         document.getElementById('customCountSpan').textContent = list.length;
         document.getElementById('customListWrap').innerHTML = list.map(function(it){
@@ -280,13 +338,13 @@
       document.getElementById('customListWrap').addEventListener('click', async function(e){
         var tog = e.target.closest('[data-toggle-adm]');
         if (tog) {
-          await api('./api/custom', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'toggleAdminOnly', id: tog.dataset.toggleAdm }) });
+          await api('/api/custom', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'toggleAdminOnly', id: tog.dataset.toggleAdm }) });
           await loadCustomList();
           toast('Visibility updated!');
         }
         var del = e.target.closest('[data-del-cust]');
         if (del) {
-          await api('./api/custom?id=' + encodeURIComponent(del.dataset.delCust), { method:'DELETE' });
+          await api('/api/custom?id=' + encodeURIComponent(del.dataset.delCust), { method:'DELETE' });
           await loadCustomList();
           toast('Custom link removed.');
         }
@@ -314,7 +372,7 @@
         var hiddenSections = [];
         document.querySelectorAll('#secToggleGrid input').forEach(function(cb){ if (!cb.checked) hiddenSections.push(cb.dataset.secToggle); });
         try {
-          await api('./api/config', {
+          await api('/api/config', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               cafeName: document.getElementById('inputCafeName').value,
@@ -334,8 +392,9 @@
         var reader = new FileReader();
         reader.onload = async function(){
           try {
-            var res = await api('./api/logo', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ filename: file.name, dataUrl: reader.result }) });
-            document.getElementById('logoPreview').innerHTML = '<img src="' + esc(res.logoUrl) + '" />';
+            var res = await api('/api/logo', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ filename: file.name, dataUrl: reader.result }) });
+            var ls = res.logoUrl && res.logoUrl.startsWith('./') ? '/' + res.logoUrl.slice(2) : res.logoUrl;
+            document.getElementById('logoPreview').innerHTML = '<img src="' + esc(ls) + '" />';
             toast('Logo uploaded!');
           } catch (err) { toast(err.message); }
         };
@@ -344,7 +403,7 @@
 
       document.getElementById('btnChangePassword').addEventListener('click', async function(){
         try {
-          await api('./api/auth/change-password', {
+          await api('/api/auth/change-password', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({
               currentPassword: document.getElementById('curAdminPass').value,
@@ -364,7 +423,7 @@
       });
       document.getElementById('btnSaveItem').addEventListener('click', async function(){
         try {
-          await api('./api/custom', {
+          await api('/api/custom', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({
               title: document.getElementById('itemTitle').value,
@@ -390,7 +449,7 @@
         var errEl = document.getElementById('adminLoginError');
         errEl.classList.add('hidden');
         try {
-          await api('./api/auth/login', {
+          await api('/api/auth/login', {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({ userId: document.getElementById('adminUserIdInput').value.trim(), password: document.getElementById('adminPasswordInput').value })
           });
@@ -402,11 +461,18 @@
       });
 
       document.getElementById('btnAdminLogout').addEventListener('click', async function(){
-        try { await api('./api/auth/logout', { method:'POST' }); } catch {}
+        try { await api('/api/auth/logout', { method:'POST' }); } catch {}
         window.location.reload();
       });
 
-      api('./api/auth/status').then(function(st){
+      var params = new URLSearchParams(window.location.search);
+      var rt = params.get('reset_token');
+      if (rt) {
+        pendingResetTok = rt;
+        document.getElementById('formCompleteReset').classList.remove('hidden');
+      }
+
+      api('/api/auth/status').then(function(st){
         if (st && st.authenticated) {
           document.getElementById('adminWelcomeLine').textContent = 'Signed in as: ' + (st.userId || 'Admin');
           loadDashboard();

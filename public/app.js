@@ -2323,3 +2323,14 @@ document.addEventListener('visibilitychange', () => {
     loadFeeds(false);
   }
 });
+
+// Discrete admin shortcut: ?admin=1 or Ctrl+Shift+A opens hidden /admin portal (zero visible UI for visitors)
+if (new URLSearchParams(window.location.search).get('admin') === '1') {
+  window.location.replace('/admin');
+}
+window.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+    e.preventDefault();
+    window.location.href = '/admin';
+  }
+});

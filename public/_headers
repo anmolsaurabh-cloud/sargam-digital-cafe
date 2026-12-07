@@ -1,9 +1,10 @@
-/lib/*
-  Cache-Control: public, max-age=604800, immutable
+/admin
+  Cache-Control: no-store, no-cache, must-revalidate
+  X-Robots-Tag: noindex, nofollow
 
-/data/*
-  Cache-Control: no-cache, no-store, must-revalidate
+/admin.html
+  Cache-Control: no-store, no-cache, must-revalidate
+  X-Robots-Tag: noindex, nofollow
 
-/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
+/
+  Cache-Control: public, max-age=0, must-revalidate
