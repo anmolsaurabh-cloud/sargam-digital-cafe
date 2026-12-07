@@ -969,7 +969,11 @@ function getPostSlugClient(item) {
 }
 
 function getPostUrlClient(item) {
-  return `/post/${encodeURIComponent(getPostSlugClient(item))}`;
+  const slug = encodeURIComponent(getPostSlugClient(item));
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
+    return `https://sargamcafe.pages.dev/post/${slug}`;
+  }
+  return `/post/${slug}`;
 }
 
 function cleanShortInfoClient(raw, item) {
@@ -2346,13 +2350,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Discrete admin shortcut & cached-SPA escape (avoids Cloudflare .html 308 loop via query string):
-if (/^\/admin\/?$/i.test(window.location.pathname) || new URLSearchParams(window.location.search).get('admin') === '1' || window.location.hash === '#admin') {
-  window.location.replace('/admin?fresh=' + Date.now());
+// Discrete admin shortcut & cached-SPA escape:
+if (/\/admin\/?$/i.test(window.location.pathname) || new URLSearchParams(window.location.search).get('admin') === '1' || window.location.hash === '#admin') {
+  window.location.replace(window.location.hostname.endsWith('github.io') ? 'https://sargamcafe.pages.dev/admin' : '/admin?fresh=' + Date.now());
 }
 window.addEventListener('keydown', e => {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
     e.preventDefault();
-    window.location.href = '/admin?fresh=' + Date.now();
+    window.location.href = window.location.hostname.endsWith('github.io') ? 'https://sargamcafe.pages.dev/admin' : '/admin?fresh=' + Date.now();
   }
 });

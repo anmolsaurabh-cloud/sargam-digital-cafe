@@ -4,13 +4,12 @@ on:
   push:
     branches: ["main", "master"]
   schedule:
-    # Off-peak minutes avoid GitHub Actions :00 congestion & keep <= 1-2h sync 24x7
+    # Autonomous 1-hour sync 24x7 on GitHub (No AI / Antigravity needed)
     - cron: "17 * * * *"
-    - cron: "47 */2 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -27,6 +26,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -35,6 +36,20 @@ jobs:
 
       - name: Run 1-hour Bihar & Govt Portal Scraper
         run: python scripts/update_feeds.py
+
+      - name: Save updated feeds & sitemap to repo on scheduled sync
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "sargam-sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          git add public/data/feeds.json public/data/details_cache.json public/data/custom_items.json public/sitemap.xml data/custom_items.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Hourly auto-sync feeds [skip ci]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+          else
+            echo "No feed changes to push."
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -51,16 +66,11 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: Trigger Cloudflare Pages / Netlify Hourly Rebuild (Optional Secrets)
+      - name: Trigger Cloudflare Pages Rebuild (if CF_DEPLOY_HOOK set)
         env:
           CF_DEPLOY_HOOK: ${{ secrets.CF_DEPLOY_HOOK }}
-          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
         run: |
           if [ -n "$CF_DEPLOY_HOOK" ]; then
             curl -fsSL -X POST "$CF_DEPLOY_HOOK" >/dev/null
             echo "Triggered Cloudflare Pages rebuild"
-          fi
-          if [ -n "$NETLIFY_BUILD_HOOK" ]; then
-            curl -fsSL -X POST -d "{}" "$NETLIFY_BUILD_HOOK" >/dev/null
-            echo "Triggered Netlify rebuild"
           fi

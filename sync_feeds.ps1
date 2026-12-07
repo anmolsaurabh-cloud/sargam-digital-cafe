@@ -1,6 +1,9 @@
 $ErrorActionPreference = 'Continue'
-# Background 1-hour auto-sync script for Sargam Digital Cafe
-# Ensures server is running and runs non-blocking -ScrapeOnly refresh (no HTTP timeout)
+# Autonomous 1-hour auto-sync script for Sargam Digital Cafe (No AI / Antigravity required)
+# 1. Ensures local server is running cleanly
+# 2. Scrapes latest feeds, updates feeds.json, details_cache.json, custom_items.json & sitemap.xml
+# 3. Auto-commits and pushes updated feed JSON/sitemap to GitHub (triggers GitHub Pages & Cloudflare Pages)
+
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DataDir = Join-Path $RootDir "data"
 $LogPath = Join-Path $DataDir "sync.log"
@@ -27,9 +30,37 @@ if (-not $running) {
 $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
 try {
   $out = & (Join-Path $RootDir "server.ps1") -ScrapeOnly 2>&1 | Out-String
-  $line = "[$ts] OK: $($out.Trim())"
+  $line = "[$ts] SCRAPE OK: $($out.Trim())"
 } catch {
-  $line = "[$ts] ERR: $($_.Exception.Message)"
+  $line = "[$ts] SCRAPE ERR: $($_.Exception.Message)"
+}
+
+# Auto-commit & push updated public data to GitHub if changed
+try {
+  $gitCandidates = @(
+    "git",
+    "$env:LOCALAPPDATA\GitHubDesktop\app-3.7.1\resources\app\git\cmd\git.exe",
+    "C:\Program Files\Git\cmd\git.exe"
+  )
+  $gitExe = $null
+  foreach ($gc in $gitCandidates) {
+    if (Get-Command $gc -ErrorAction SilentlyContinue) { $gitExe = $gc; break }
+    elseif (Test-Path $gc) { $gitExe = $gc; break }
+  }
+  if ($gitExe) {
+    Set-Location $RootDir
+    $diff = & $gitExe status --porcelain public/data/feeds.json public/data/details_cache.json public/data/custom_items.json public/sitemap.xml 2>$null
+    if ($diff) {
+      & $gitExe add public/data/feeds.json public/data/details_cache.json public/data/custom_items.json public/sitemap.xml data/details_cache.json data/custom_items.json 2>$null
+      & $gitExe commit -m "Auto-sync feeds ($ts IST)" 2>$null | Out-Null
+      $pushOut = & $gitExe push origin main 2>&1 | Out-String
+      $line += " | GIT_PUSH: $($pushOut.Trim() -replace '\r?\n', ' ')"
+    } else {
+      $line += " | GIT: no feed changes"
+    }
+  }
+} catch {
+  $line += " | GIT ERR: $($_.Exception.Message)"
 }
 
 try {

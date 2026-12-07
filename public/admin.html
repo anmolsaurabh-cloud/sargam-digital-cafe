@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Admin Portal — Sargam Digital Cafe</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header class="top-header">
     <div class="brand-wrap">
-      <a href="/" class="logo-box" id="logoBox" aria-label="Home">
+      <a href="./" class="logo-box" id="logoBox" aria-label="Home">
         <span id="logoFallback" class="logo-fallback">SC</span>
       </a>
       <div class="brand-text">
-        <a href="/" class="brand-link"><span class="brand-name-span" id="cafeNameEl">Sargam Digital Cafe</span></a>
+        <a href="./" class="brand-link"><span class="brand-name-span" id="cafeNameEl">Sargam Digital Cafe</span></a>
         <p class="brand-sub">Hidden Admin Control Panel &amp; Live Analytics</p>
       </div>
     </div>
     <div class="header-actions">
-      <a class="btn btn-outline" href="/">← Public Homepage</a>
+      <a class="btn btn-outline" href="./">← Public Homepage</a>
       <button class="btn hidden" id="btnAdminLogout">🚪 Logout</button>
     </div>
   </header>
@@ -470,6 +470,13 @@
       if (rt) {
         pendingResetTok = rt;
         document.getElementById('formCompleteReset').classList.remove('hidden');
+      }
+
+      if (window.location.hostname.endsWith('github.io')) {
+        var hint = document.getElementById('adminAuthHint');
+        if (hint) {
+          hint.innerHTML = '⚠️ <b>GitHub Pages par Admin Backend API nahi chalta.</b> Admin login, live analytics aur settings ke liye Cloudflare Pages ya Local Server kholein: <br/><a class="btn btn-primary" style="margin-top:8px" href="https://sargamcafe.pages.dev/admin">🔐 Open Live Admin Panel (sargamcafe.pages.dev/admin)</a>';
+        }
       }
 
       api('/api/auth/status').then(function(st){
