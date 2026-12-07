@@ -102,25 +102,42 @@ def html_to_lines(frag: str) -> list[str]:
 def parse_last_date(text: str, strict_only: bool = False) -> datetime.date | None:
     if not text:
         return None
+    norm = re.sub(r"\s+", " ", str(text)).strip()
     patterns = [
-        r"Last\s*Date[^0-9A-Za-z]{0,8}([0-9]{1,2}[/\-][0-9]{1,2}[/\-][0-9]{2,4})",
-        r"Last\s*Date[^0-9A-Za-z]{0,8}([0-9]{1,2}[\s\-][A-Za-z]{3,9}[\s\-][0-9]{2,4})",
+        r"(?:Last|Walk-in)\s*Date[^0-9A-Za-z]{0,12}([0-9]{1,2}[/\-\.][0-9]{1,2}[/\-\.][0-9]{2,4})",
+        r"(?:Last|Walk-in)\s*Date[^0-9A-Za-z]{0,12}([0-9]{1,2}[\s\-][A-Za-z]{3,9}[\s\-][0-9]{2,4})",
     ]
     if not strict_only:
         patterns += [
-            r"\b([0-9]{1,2}/[0-9]{1,2}/20[0-9]{2})\b",
-            r"\b([0-9]{1,2}-[0-9]{1,2}-20[0-9]{2})\b",
+            r"\b([0-9]{1,2}[/\-\.][0-9]{1,2}[/\-\.]20[0-9]{2})\b",
+            r"\b(20[0-9]{2}-[0-9]{1,2}-[0-9]{1,2})\b",
+            r"\b([0-9]{1,2}\s+[A-Za-z]{3,9}\s+20[0-9]{2})\b",
+            r"\b([0-9]{1,2}-[A-Za-z]{3,9}-20[0-9]{2})\b",
         ]
-    fmts = ["%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y", "%d %B %Y"]
+    fmts = [
+        "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y",
+        "%d/%m/%y", "%d-%m-%y", "%Y-%m-%d",
+        "%d-%b-%Y", "%d %b %Y", "%d-%b-%y",
+        "%d %B %Y", "%d-%B-%Y",
+    ]
+    found_dates: list[datetime.date] = []
     for pat in patterns:
-        m = re.search(pat, text, re.I)
-        if m:
-            raw = m.group(1).strip()
+        for m in re.finditer(pat, norm, re.I):
+            raw = re.sub(r"\s+", " ", m.group(1).strip())
+            # Also try normalized spacing around slash if OCR/scraper left space like "09 /12/2026"
             for fmt in fmts:
                 try:
-                    return datetime.datetime.strptime(raw, fmt).date()
+                    found_dates.append(datetime.datetime.strptime(raw, fmt).date())
+                    break
                 except ValueError:
                     pass
+    if found_dates:
+        return max(found_dates)
+    # Handle "09 /12/2026" spaced slashes when strict_only is False
+    if not strict_only:
+        compact = re.sub(r"\s*([/\-\.])\s*", r"\1", norm)
+        if compact != norm:
+            return parse_last_date(compact, strict_only=False)
     return None
 
 
@@ -2061,6 +2078,10 @@ def main():
         merged_det["highlights"] = merged_det["highlights"][:12]
 
         max_detail_dt = None
+        max_exam_dt = None
+        max_admit_dt = None
+        has_result_or_key_already = False
+        is_open_cat = it["category"] in ("forms", "offline_forms", "admission", "scholarships", "schemes")
         for d_ln in merged_det["dates"]:
             if re.search(r"Post\s*Date|Update", d_ln, re.I):
                 ts_det = parse_pub_ts(d_ln)
@@ -2071,29 +2092,43 @@ def main():
                     if ts_det > it.get("sortTs", 0):
                         it["sortTs"] = ts_det
                         it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
-            if not it.get("startDate") and re.search(r"Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date", d_ln, re.I):
+            if not it.get("startDate") and re.search(r"Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date|Admit\s*Card\s*Available", d_ln, re.I):
                 sd_v = re.sub(r"^[^:]{2,35}:\s*", "", d_ln).strip()
                 if 4 <= len(sd_v) <= 45 and re.search(r"\d", sd_v):
                     it["startDate"] = sd_v
-            # Track the latest real event date in Important Dates
             d_val_txt = re.sub(r"^[^:]{2,45}:\s*", "", d_ln).strip()
             ev_dt = parse_last_date(d_val_txt, False)
-            if ev_dt and (max_detail_dt is None or ev_dt > max_detail_dt):
+            if ev_dt and not re.search(r"Post\s*Date|Update", d_ln, re.I) and (max_detail_dt is None or ev_dt > max_detail_dt):
                 max_detail_dt = ev_dt
 
-            # Category-aware Last Date extraction (never label an old 2024/2025 Apply Last Date as Closed on a new Admit Card / Result)
-            is_open_cat = it["category"] in ("forms", "offline_forms", "admission", "scholarships", "schemes")
+            if it["category"] == "admit_cards":
+                if re.search(r"(?:Result|Score\s*Card|Answer\s*Key).*[:\s]+[0-9]{1,2}[/\-\.]", d_ln, re.I) and ev_dt and ev_dt < TODAY:
+                    has_result_or_key_already = True
+                if re.search(r"Exam\s*Date|Mains?\s*Exam|Re-?Exam|Interview\s*Date|Walk-?in\s*Date", d_ln, re.I) and not re.search(r"Application|Apply|Result|Answer|Admit|City", d_ln, re.I):
+                    if ev_dt and (max_exam_dt is None or ev_dt > max_exam_dt):
+                        max_exam_dt = ev_dt
+                elif re.search(r"Admit\s*Card|Exam\s*City|Call\s*Letter|Hall\s*Ticket", d_ln, re.I):
+                    if ev_dt and (max_admit_dt is None or ev_dt > max_admit_dt):
+                        max_admit_dt = ev_dt
+
             is_ak_obj = it["category"] == "answer_keys" and re.search(r"Objection|Challenge|Last\s*Date", d_ln, re.I) and not re.search(r"Application|Apply", d_ln, re.I)
-            is_adm_ex = it["category"] == "admit_cards" and re.search(r"Exam\s*Date|Interview\s*Date|Admit\s*Card", d_ln, re.I) and not re.search(r"Application|Apply", d_ln, re.I)
-            if (is_open_cat and re.search(r"Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)", d_ln, re.I)) or is_ak_obj or is_adm_ex:
-                ld_dt = parse_last_date(d_val_txt, False)
-                if ld_dt:
-                    dl_d = (ld_dt - TODAY).days
-                    it["lastDate"] = ld_dt.strftime("%d %b %Y") + (" (Closed)" if dl_d < 0 else "")
+            if (is_open_cat and re.search(r"Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)|Walk-?in\s*Date", d_ln, re.I) and not re.search(r"Fee\s*Payment|Correction|Age\s*Calc", d_ln, re.I)) or is_ak_obj:
+                if ev_dt:
+                    dl_d = (ev_dt - TODAY).days
+                    it["lastDate"] = ev_dt.strftime("%d %b %Y") + (" (Closed)" if dl_d < 0 else "")
                     it["daysLeft"] = dl_d
                     it["closingSoon"] = (0 <= dl_d <= 5)
 
-        # Clean post-detail expiry check: hide closed forms/admissions and stale old exam/result notices
+        if it["category"] == "admit_cards":
+            if max_exam_dt:
+                dl_ex = (max_exam_dt - TODAY).days
+                it["lastDate"] = ("Exam: " + max_exam_dt.strftime("%d %b %Y")) + (" (Closed)" if dl_ex < 0 else "")
+                it["daysLeft"] = dl_ex
+                it["closingSoon"] = (0 <= dl_ex <= 5)
+            elif max_admit_dt:
+                it["startDate"] = it.get("startDate") or ("Admit Card: " + max_admit_dt.strftime("%d %b %Y"))
+
+        # Strict post-detail expiry check across ALL categories
         cat_now = it.get("category", "forms")
         if cat_now in ("forms", "offline_forms", "admission", "scholarships", "schemes"):
             if it.get("daysLeft") is not None and it["daysLeft"] < 0:
@@ -2104,7 +2139,16 @@ def main():
                 expired_hidden += 1
                 continue
         elif cat_now == "admit_cards":
-            if max_detail_dt and (max_detail_dt - TODAY).days < -14:
+            if has_result_or_key_already:
+                expired_hidden += 1
+                continue
+            if max_exam_dt and (max_exam_dt - TODAY).days < -4:
+                expired_hidden += 1
+                continue
+            if not max_exam_dt and max_admit_dt and (max_admit_dt - TODAY).days < -21:
+                expired_hidden += 1
+                continue
+            if not max_exam_dt and not max_admit_dt and max_detail_dt and (max_detail_dt - TODAY).days < -21:
                 expired_hidden += 1
                 continue
         elif cat_now == "results":
@@ -2113,11 +2157,12 @@ def main():
                 continue
 
         # Never let old notices masquerade at the top with TODAY's fallback sortTs
-        if max_detail_dt and max_detail_dt < TODAY and (TODAY - max_detail_dt).days > 10:
-            real_ms = int(datetime.datetime.combine(max_detail_dt, datetime.time(12, 0), tzinfo=IST).timestamp() * 1000)
+        ref_dt = max_exam_dt or max_detail_dt
+        if ref_dt and ref_dt < TODAY and (TODAY - ref_dt).days > 10:
+            real_ms = int(datetime.datetime.combine(ref_dt, datetime.time(12, 0), tzinfo=IST).timestamp() * 1000)
             if real_ms < it.get("sortTs", 0):
                 it["sortTs"] = real_ms
-                it["pubDate"] = max_detail_dt.strftime("%d %b %Y")
+                it["pubDate"] = ref_dt.strftime("%d %b %Y")
 
         if it["category"] in ("scholarships", "schemes") and not it.get("amount"):
             amt_src = f"{it.get('title', '')} {merged_det.get('shortInfo', '')}"

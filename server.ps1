@@ -121,28 +121,44 @@ function Html-ToLines($htmlFrag) {
 
 function Parse-LastDate([string]$text, [bool]$strictLastDateOnly = $false) {
   if (-not $text) { return $null }
-  $formats = @('dd/MM/yyyy','d/M/yyyy','dd-MM-yyyy','d-M-yyyy','dd/MM/yy','d/M/yy','dd-MMM-yyyy','d-MMM-yyyy','dd MMM yyyy','d MMM yyyy','dd-MMM-yy')
+  $norm = ($text -replace '\s+', ' ').Trim()
+  $formats = @('dd/MM/yyyy','d/M/yyyy','dd-MM-yyyy','d-M-yyyy','dd.MM.yyyy','d.M.yyyy','yyyy-MM-dd','dd/MM/yy','d/M/yy','dd-MMM-yyyy','d-MMM-yyyy','dd MMM yyyy','d MMM yyyy','dd-MMM-yy','dd MMMM yyyy','d MMMM yyyy','dd-MMMM-yyyy','d-MMMM-yyyy')
   $cultures = [System.Globalization.CultureInfo]::InvariantCulture
 
   $patterns = New-Object System.Collections.Generic.List[string]
-  $patterns.Add('Last\s*Date[^0-9A-Za-z]{0,8}([0-9]{1,2}[/\-][0-9]{1,2}[/\-][0-9]{2,4})')
-  $patterns.Add('Last\s*Date[^0-9A-Za-z]{0,8}([0-9]{1,2}[\s\-][A-Za-z]{3,9}[\s\-][0-9]{2,4})')
+  $patterns.Add('(?:Last|Walk-in)\s*Date[^0-9A-Za-z]{0,12}([0-9]{1,2}[/\-\.][0-9]{1,2}[/\-\.][0-9]{2,4})')
+  $patterns.Add('(?:Last|Walk-in)\s*Date[^0-9A-Za-z]{0,12}([0-9]{1,2}[\s\-][A-Za-z]{3,9}[\s\-][0-9]{2,4})')
   if (-not $strictLastDateOnly) {
-    $patterns.Add('\b([0-9]{1,2}/[0-9]{1,2}/20[0-9]{2})\b')
-    $patterns.Add('\b([0-9]{1,2}-[0-9]{1,2}-20[0-9]{2})\b')
+    $patterns.Add('\b([0-9]{1,2}[/\-\.][0-9]{1,2}[/\-\.]20[0-9]{2})\b')
+    $patterns.Add('\b(20[0-9]{2}-[0-9]{1,2}-[0-9]{1,2})\b')
+    $patterns.Add('\b([0-9]{1,2}\s+[A-Za-z]{3,9}\s+20[0-9]{2})\b')
+    $patterns.Add('\b([0-9]{1,2}-[A-Za-z]{3,9}-20[0-9]{2})\b')
   }
 
+  $found = New-Object System.Collections.Generic.List[DateTime]
   foreach ($pat in $patterns) {
-    if ($text -match $pat) {
-      $raw = $Matches[1].Trim()
+    foreach ($m in [regex]::Matches($norm, $pat, 'IgnoreCase')) {
+      $raw = ($m.Groups[1].Value -replace '\s+', ' ').Trim()
+      $parsed = $false
       foreach ($fmt in $formats) {
         $dt = [DateTime]::MinValue
         if ([DateTime]::TryParseExact($raw, $fmt, $cultures, [System.Globalization.DateTimeStyles]::None, [ref]$dt)) {
-          return $dt.Date
+          $found.Add($dt.Date)
+          $parsed = $true
+          break
         }
       }
-      try { return ([DateTime]::Parse($raw, $cultures)).Date } catch {}
+      if (-not $parsed) {
+        try { $found.Add(([DateTime]::Parse($raw, $cultures)).Date) } catch {}
+      }
     }
+  }
+  if ($found.Count -gt 0) {
+    return ($found | Sort-Object -Descending | Select-Object -First 1)
+  }
+  if (-not $strictLastDateOnly) {
+    $compact = $norm -replace '\s*([/\-\.])\s*', '$1'
+    if ($compact -ne $norm) { return Parse-LastDate $compact $false }
   }
   return $null
 }
@@ -2036,6 +2052,9 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     }
 
     $maxDetailDt = $null
+    $maxExamDt = $null
+    $maxAdmitDt = $null
+    $hasResultOrKeyAlready = $false
     $isOpenCat = $it.category -in @('forms', 'offline_forms', 'admission', 'scholarships', 'schemes')
     $todayDate = (Get-Date).Date
     foreach ($dLn in $mergedDates) {
@@ -2051,7 +2070,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
           }
         }
       }
-      if (-not $it.PSObject.Properties['startDate'] -and $dLn -match '(?i)Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date') {
+      if (-not $it.PSObject.Properties['startDate'] -and $dLn -match '(?i)Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date|Admit\s*Card\s*Available') {
         $sdV = ($dLn -replace '^[^:]{2,35}:\s*', '').Trim()
         if ($sdV.Length -ge 4 -and $sdV.Length -le 45 -and $sdV -match '\d') {
           $it | Add-Member -NotePropertyName startDate -NotePropertyValue $sdV -Force
@@ -2059,36 +2078,62 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       }
       $dValTxt = ($dLn -replace '^[^:]{2,45}:\s*', '').Trim()
       $evDt = Parse-LastDate $dValTxt $false
-      if ($evDt -and ($null -eq $maxDetailDt -or $evDt -gt $maxDetailDt)) { $maxDetailDt = $evDt }
+      if ($evDt -and ($dLn -notmatch '(?i)Post\s*Date|Update') -and ($null -eq $maxDetailDt -or $evDt -gt $maxDetailDt)) { $maxDetailDt = $evDt }
+
+      if ($it.category -eq 'admit_cards') {
+        if ($dLn -match '(?i)(?:Result|Score\s*Card|Answer\s*Key).*[:\s]+[0-9]{1,2}[/\-\.]' -and $evDt -and $evDt -lt $todayDate) {
+          $hasResultOrKeyAlready = $true
+        }
+        if ($dLn -match '(?i)Exam\s*Date|Mains?\s*Exam|Re-?Exam|Interview\s*Date|Walk-?in\s*Date' -and $dLn -notmatch '(?i)Application|Apply|Result|Answer|Admit|City') {
+          if ($evDt -and ($null -eq $maxExamDt -or $evDt -gt $maxExamDt)) { $maxExamDt = $evDt }
+        } elseif ($dLn -match '(?i)Admit\s*Card|Exam\s*City|Call\s*Letter|Hall\s*Ticket') {
+          if ($evDt -and ($null -eq $maxAdmitDt -or $evDt -gt $maxAdmitDt)) { $maxAdmitDt = $evDt }
+        }
+      }
 
       $isAkObj = ($it.category -eq 'answer_keys') -and ($dLn -match '(?i)Objection|Challenge|Last\s*Date') -and ($dLn -notmatch '(?i)Application|Apply')
-      $isAdmEx = ($it.category -eq 'admit_cards') -and ($dLn -match '(?i)Exam\s*Date|Interview\s*Date|Admit\s*Card') -and ($dLn -notmatch '(?i)Application|Apply')
-      if (($isOpenCat -and $dLn -match '(?i)Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)') -or $isAkObj -or $isAdmEx) {
-        $ldDt = Parse-LastDate $dValTxt $false
-        if ($ldDt) {
-          $dlD = [int][Math]::Floor(($ldDt - $todayDate).TotalDays)
-          $it.lastDate = $ldDt.ToString("dd MMM yyyy") + $(if ($dlD -lt 0) { " (Closed)" } else { "" })
+      if (($isOpenCat -and $dLn -match '(?i)Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)|Walk-?in\s*Date' -and $dLn -notmatch '(?i)Fee\s*Payment|Correction|Age\s*Calc') -or $isAkObj) {
+        if ($evDt) {
+          $dlD = [int][Math]::Floor(($evDt - $todayDate).TotalDays)
+          $it.lastDate = $evDt.ToString("dd MMM yyyy") + $(if ($dlD -lt 0) { " (Closed)" } else { "" })
           $it.daysLeft = $dlD
           $it.closingSoon = ($dlD -ge 0 -and $dlD -le 5)
         }
       }
     }
 
+    if ($it.category -eq 'admit_cards') {
+      if ($maxExamDt) {
+        $dlEx = [int][Math]::Floor(($maxExamDt - $todayDate).TotalDays)
+        $it.lastDate = "Exam: " + $maxExamDt.ToString("dd MMM yyyy") + $(if ($dlEx -lt 0) { " (Closed)" } else { "" })
+        $it.daysLeft = $dlEx
+        $it.closingSoon = ($dlEx -ge 0 -and $dlEx -le 5)
+      } elseif ($maxAdmitDt -and (-not $it.PSObject.Properties['startDate'] -or -not $it.startDate)) {
+        $it | Add-Member -NotePropertyName startDate -NotePropertyValue ("Admit Card: " + $maxAdmitDt.ToString("dd MMM yyyy")) -Force
+      }
+    }
+
     $skipExpired = $false
     if ($isOpenCat -and $null -ne $it.daysLeft -and [int]$it.daysLeft -lt 0) { $skipExpired = $true }
     elseif ($it.category -eq 'answer_keys' -and $null -ne $it.daysLeft -and [int]$it.daysLeft -lt -7) { $skipExpired = $true }
-    elseif ($it.category -eq 'admit_cards' -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -14) { $skipExpired = $true }
+    elseif ($it.category -eq 'admit_cards') {
+      if ($hasResultOrKeyAlready) { $skipExpired = $true }
+      elseif ($maxExamDt -and [int]($maxExamDt - $todayDate).TotalDays -lt -4) { $skipExpired = $true }
+      elseif (-not $maxExamDt -and $maxAdmitDt -and [int]($maxAdmitDt - $todayDate).TotalDays -lt -21) { $skipExpired = $true }
+      elseif (-not $maxExamDt -and -not $maxAdmitDt -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -21) { $skipExpired = $true }
+    }
     elseif ($it.category -eq 'results' -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -45) { $skipExpired = $true }
     if ($skipExpired) {
       $expiredHidden++
       continue
     }
 
-    if ($null -ne $maxDetailDt -and $maxDetailDt -lt $todayDate -and [int]($todayDate - $maxDetailDt).TotalDays -gt 10) {
-      $realMs = [DateTimeOffset]::new($maxDetailDt.Year, $maxDetailDt.Month, $maxDetailDt.Day, 12, 0, 0, [TimeSpan]::FromHours(5.5)).ToUnixTimeMilliseconds()
+    $refDt = if ($maxExamDt) { $maxExamDt } else { $maxDetailDt }
+    if ($null -ne $refDt -and $refDt -lt $todayDate -and [int]($todayDate - $refDt).TotalDays -gt 10) {
+      $realMs = [DateTimeOffset]::new($refDt.Year, $refDt.Month, $refDt.Day, 12, 0, 0, [TimeSpan]::FromHours(5.5)).ToUnixTimeMilliseconds()
       if ($realMs -lt [long]$it.sortTs) {
         $it.sortTs = $realMs
-        $it.pubDate = $maxDetailDt.ToString("dd MMM yyyy")
+        $it.pubDate = $refDt.ToString("dd MMM yyyy")
       }
     }
 
