@@ -301,22 +301,30 @@ def score_official_link(url: str, label: str, cat: str = "forms") -> int:
         score += 15
     combo = f"{label} {url}"
     if cat == "results":
-        if re.search(r"result|score\s*card|merit\s*list|answer\s*key|cut\s*off", combo, re.I):
-            score += 45
+        if re.search(r"check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select", combo, re.I):
+            score += 75
+        elif re.search(r"\bresult\b", combo, re.I):
+            score += 55
         elif re.search(r"notification|notice|pdf", combo, re.I):
             score += 20
         elif re.search(r"official\s*website", combo, re.I):
             score += 15
+        if re.search(r"apply\s*online|registration|new\s*reg|fill\s*form|admit\s*card|hall\s*ticket", combo, re.I):
+            score -= 70
     elif cat == "admit_cards":
-        if re.search(r"admit\s*card|exam\s*city|hall\s*ticket|call\s*letter|exam\s*(?:date|notice|schedule)|dummy", combo, re.I):
-            score += 45
+        if re.search(r"admit\s*card|exam\s*city|hall\s*ticket|call\s*letter|dummy|admitlogin", combo, re.I):
+            score += 75
+        elif re.search(r"exam\s*(?:date|notice|schedule)|mains?\s*exam|pre\s*exam|time\s*table|schedule", combo, re.I):
+            score += 65
         elif re.search(r"notification|notice|pdf", combo, re.I):
             score += 22
         elif re.search(r"official\s*website", combo, re.I):
             score += 15
+        if re.search(r"apply\s*online|registration|new\s*reg|check\s*result|score\s*card", combo, re.I):
+            score -= 70
     else:
-        if re.search(r"apply\s*online|registration|otr|applicant|form|login", combo, re.I):
-            score += 45
+        if re.search(r"apply\s*online|online\s*form|registration|otr|applicant\s*login|login|apply\s*for", combo, re.I):
+            score += 65
         elif re.search(r"notification|advertisement|notice|prospectus|brochure", combo, re.I):
             score += 25
         elif re.search(r"official\s*website", combo, re.I):
@@ -326,6 +334,50 @@ def score_official_link(url: str, label: str, cat: str = "forms") -> int:
     if len(path_part) > 2:
         score += 8
     return score
+
+
+def pick_purpose_and_notif_urls(clean_actions: list[dict], cat: str) -> tuple[str, str]:
+    if not clean_actions:
+        return "", ""
+
+    def match_act(rx: str, exclude_rx: str = "") -> str:
+        for a in clean_actions:
+            txt = f"{a.get('label', '')} {a.get('url', '')}"
+            if exclude_rx and re.search(exclude_rx, txt, re.I):
+                continue
+            if re.search(rx, txt, re.I):
+                return a["url"]
+        return ""
+
+    if cat == "admit_cards":
+        direct = (
+            match_act(r"admit\s*card|hall\s*ticket|exam\s*city|call\s*letter|dummy|admitlogin", r"apply\s*online|registration")
+            or match_act(r"exam\s*(?:date|notice|schedule)|mains?\s*exam|time\s*table|notice", r"apply\s*online|registration|advt")
+            or match_act(r"\.pdf(\?|$)", r"apply\s*online|registration")
+            or next((a["url"] for a in clean_actions if not re.search(r"apply\s*online|registration", f"{a['label']} {a['url']}", re.I)), clean_actions[0]["url"])
+        )
+        notif = (
+            match_act(r"(?:exam|admit|schedule|date).*\.pdf|exam\s*notice|download\s*.*notice", r"apply\s*online|registration")
+            or match_act(r"notification|advertisement|notice|\.pdf(\?|$)", r"apply\s*online|registration")
+        )
+    elif cat == "results":
+        direct = (
+            match_act(r"check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b", r"apply\s*online|registration|admit\s*card")
+            or match_act(r"\.pdf(\?|$)", r"apply\s*online|registration|admit\s*card")
+            or next((a["url"] for a in clean_actions if not re.search(r"apply\s*online|registration|admit\s*card", f"{a['label']} {a['url']}", re.I)), clean_actions[0]["url"])
+        )
+        notif = (
+            match_act(r"(?:result|cutoff|merit|key|select).*\.pdf|result\s*notice|download\s*.*notice", r"apply\s*online|registration")
+            or match_act(r"notification|advertisement|notice|\.pdf(\?|$)", r"apply\s*online|registration")
+        )
+    else:
+        direct = (
+            match_act(r"apply\s*online|online\s*form|registration|otr|applicant|form|login", r"official\s*website")
+            or clean_actions[0]["url"]
+        )
+        notif = match_act(r"notification|advertisement|notice|prospectus|brochure|\.pdf(\?|$)", r"apply\s*online|registration|login")
+
+    return direct, notif
 
 
 PARENT_OFFICIAL_MAP = (
@@ -1056,9 +1108,13 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
     actions.sort(key=lambda a: a.get("_score", 0), reverse=True)
     clean_actions = [{"label": a["label"], "url": a["url"]} for a in actions[:8]]
     best_official_url = clean_actions[0]["url"] if clean_actions else ""
-    if not notif_url:
+    direct_apply, picked_notif = pick_purpose_and_notif_urls(clean_actions, item_cat)
+    if not direct_apply:
+        direct_apply = best_official_url
+    if picked_notif:
+        notif_url = picked_notif
+    elif not notif_url:
         notif_url = next((a["url"] for a in clean_actions if re.search(r"Notification|Notice|\.pdf", f"{a['label']} {a['url']}", re.I)), "")
-    direct_apply = next((a["url"] for a in clean_actions if re.search(r"Apply|Online\s*Form|Registration|OTR|Admit\s*Card|Exam\s*City|Check\s*Result|Score\s*Card|Answer\s*Key|Login", f"{a['label']} {a['url']}", re.I)), "") or best_official_url
     org_official_site = derive_official_site(direct_apply or best_official_url, clean_actions)
 
     return {

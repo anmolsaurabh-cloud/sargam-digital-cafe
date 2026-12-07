@@ -299,21 +299,65 @@ function Get-OfficialLinkScore([string]$url, [string]$label, [string]$cat = "for
   if ($url -match '(?i)\.pdf(\?|$)') { $score += 15 }
   $combo = "$label $url"
   if ($cat -eq "results") {
-    if ($combo -match '(?i)result|score\s*card|merit\s*list|answer\s*key|cut\s*off') { $score += 45 }
+    if ($combo -match '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select') { $score += 75 }
+    elseif ($combo -match '(?i)\bresult\b') { $score += 55 }
     elseif ($combo -match '(?i)notification|notice|pdf') { $score += 20 }
     elseif ($combo -match '(?i)official\s*website') { $score += 15 }
+    if ($combo -match '(?i)apply\s*online|registration|new\s*reg|fill\s*form|admit\s*card|hall\s*ticket') { $score -= 70 }
   } elseif ($cat -eq "admit_cards") {
-    if ($combo -match '(?i)admit\s*card|exam\s*city|hall\s*ticket|call\s*letter|exam\s*(?:date|notice|schedule)|dummy') { $score += 45 }
+    if ($combo -match '(?i)admit\s*card|exam\s*city|hall\s*ticket|call\s*letter|dummy|admitlogin') { $score += 75 }
+    elseif ($combo -match '(?i)exam\s*(?:date|notice|schedule)|mains?\s*exam|pre\s*exam|time\s*table|schedule') { $score += 65 }
     elseif ($combo -match '(?i)notification|notice|pdf') { $score += 22 }
     elseif ($combo -match '(?i)official\s*website') { $score += 15 }
+    if ($combo -match '(?i)apply\s*online|registration|new\s*reg|check\s*result|score\s*card') { $score -= 70 }
   } else {
-    if ($combo -match '(?i)apply\s*online|registration|otr|applicant|form|login') { $score += 45 }
+    if ($combo -match '(?i)apply\s*online|online\s*form|registration|otr|applicant\s*login|login|apply\s*for') { $score += 65 }
     elseif ($combo -match '(?i)notification|advertisement|notice|prospectus|brochure') { $score += 25 }
     elseif ($combo -match '(?i)official\s*website') { $score += 15 }
   }
   $pathPart = ($url -replace '^https?://[^/]+', '').Trim('/')
   if ($pathPart.Length -gt 2) { $score += 8 }
   return $score
+}
+
+function Pick-PurposeAndNotifUrls($cleanActs, [string]$cat) {
+  if (-not $cleanActs -or $cleanActs.Count -eq 0) { return @{ direct = ""; notif = "" } }
+  $matchFn = {
+    param([string]$rx, [string]$exRx = "")
+    foreach ($a in $cleanActs) {
+      $txt = "$($a.label) $($a.url)"
+      if ($exRx -and ($txt -match $exRx)) { continue }
+      if ($txt -match $rx) { return "$($a.url)" }
+    }
+    return ""
+  }
+  $direct = ""
+  $notif = ""
+  if ($cat -eq "admit_cards") {
+    $direct = & $matchFn '(?i)admit\s*card|hall\s*ticket|exam\s*city|call\s*letter|dummy|admitlogin' '(?i)apply\s*online|registration'
+    if (-not $direct) { $direct = & $matchFn '(?i)exam\s*(?:date|notice|schedule)|mains?\s*exam|time\s*table|notice' '(?i)apply\s*online|registration|advt' }
+    if (-not $direct) { $direct = & $matchFn '(?i)\.pdf(\?|$)' '(?i)apply\s*online|registration' }
+    if (-not $direct) {
+      $fallback = $cleanActs | Where-Object { "$($_.label) $($_.url)" -notmatch '(?i)apply\s*online|registration' } | Select-Object -First 1
+      $direct = if ($fallback) { "$($fallback.url)" } else { "$($cleanActs[0].url)" }
+    }
+    $notif = & $matchFn '(?i)(?:exam|admit|schedule|date).*\.pdf|exam\s*notice|download\s*.*notice' '(?i)apply\s*online|registration'
+    if (-not $notif) { $notif = & $matchFn '(?i)notification|advertisement|notice|\.pdf(\?|$)' '(?i)apply\s*online|registration' }
+  } elseif ($cat -eq "results") {
+    $direct = & $matchFn '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b' '(?i)apply\s*online|registration|admit\s*card'
+    if (-not $direct) { $direct = & $matchFn '(?i)\.pdf(\?|$)' '(?i)apply\s*online|registration|admit\s*card' }
+    if (-not $direct) {
+      $fallback = $cleanActs | Where-Object { "$($_.label) $($_.url)" -notmatch '(?i)apply\s*online|registration|admit\s*card' } | Select-Object -First 1
+      $direct = if ($fallback) { "$($fallback.url)" } else { "$($cleanActs[0].url)" }
+    }
+    $notif = & $matchFn '(?i)(?:result|cutoff|merit|key|select).*\.pdf|result\s*notice|download\s*.*notice' '(?i)apply\s*online|registration'
+    if (-not $notif) { $notif = & $matchFn '(?i)notification|advertisement|notice|\.pdf(\?|$)' '(?i)apply\s*online|registration' }
+  } else {
+    $direct = & $matchFn '(?i)apply\s*online|online\s*form|registration|otr|applicant|form|login' '(?i)official\s*website'
+    if (-not $direct) { $direct = "$($cleanActs[0].url)" }
+    $notif = & $matchFn '(?i)notification|advertisement|notice|prospectus|brochure|\.pdf(\?|$)' '(?i)apply\s*online|registration|login'
+  }
+  return @{ direct = $direct; notif = $notif }
 }
 
 $script:ParentOfficialMap = @(
@@ -1055,12 +1099,14 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
   $sortedActs = @($actions | Sort-Object -Property score -Descending | Select-Object -First 8)
   $cleanActs = @($sortedActs | ForEach-Object { [PSCustomObject]@{ label = $_.label; url = $_.url } })
   $bestUrl = if ($cleanActs.Count -gt 0) { $cleanActs[0].url } else { "" }
-  if (-not $notificationUrl) {
+  $picked = Pick-PurposeAndNotifUrls $cleanActs $itemCat
+  $directApply = if ($picked.direct) { $picked.direct } else { $bestUrl }
+  if ($picked.notif) {
+    $notificationUrl = $picked.notif
+  } elseif (-not $notificationUrl) {
     $notifObj = $cleanActs | Where-Object { "$($_.label) $($_.url)" -match '(?i)Notification|Notice|\.pdf' } | Select-Object -First 1
     if ($notifObj) { $notificationUrl = $notifObj.url }
   }
-  $directObj = $cleanActs | Where-Object { "$($_.label) $($_.url)" -match '(?i)Apply|Online\s*Form|Registration|OTR|Admit\s*Card|Exam\s*City|Check\s*Result|Score\s*Card|Answer\s*Key|Login' } | Select-Object -First 1
-  $directApply = if ($directObj) { $directObj.url } else { $bestUrl }
   $orgOfficialSite = Get-OfficialSiteUrl $directApply $cleanActs
 
   $result = [PSCustomObject]@{

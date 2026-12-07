@@ -538,9 +538,15 @@ function getOfficialDomainLabel(it) {
 function getActionCtaLabel(it) {
   const applyU = it.applyUrl || it.url || '';
   if (applyU === '#ai-photo-maker' || /^\.\//.test(applyU)) return 'Open Tool ↗';
-  if (it.category === 'admit_cards' || /admit|hall-?ticket/i.test(it.title || '')) return 'Admit Card ↗';
-  if (it.category === 'results' || /result|merit|score/i.test(it.title || '')) return 'Check Result ↗';
+  if (it.category === 'admit_cards' || /admit|hall-?ticket|exam\s*date|exam\s*city/i.test(it.title || '')) {
+    return /\.pdf(\?|$)/i.test(applyU) ? 'Exam Notice ↗' : 'Admit Card ↗';
+  }
+  if (it.category === 'results' || /result|merit|score|answer\s*key|cut\s*off/i.test(it.title || '')) {
+    if (/answer\s*key/i.test(it.title || '')) return 'Answer Key ↗';
+    return /\.pdf(\?|$)/i.test(applyU) ? 'Result PDF ↗' : 'Check Result ↗';
+  }
   if (/\.pdf(\?|$)/i.test(applyU)) return 'Notice PDF ↗';
+  if (it.category === 'offline_forms') return 'Offline Form ↗';
   if (['forms', 'admission', 'scholarships', 'schemes'].includes(it.category)) return 'Apply Online ↗';
   return 'Official Link ↗';
 }
@@ -620,9 +626,11 @@ function renderCards() {
     const qual = getCardQualification(it);
     const applyHref = it.applyUrl || it.url;
     const officialHref = it.officialUrl || '';
+    const notifHref = it.notifUrl || '';
     const domLabel = getOfficialDomainLabel(it);
     const isGovtDom = /\.(?:gov|nic|ac|edu|res|mil|bank)\.in$/i.test(domLabel) || it.verifiedLevel === 'govt';
     const showDualOfficial = Boolean(officialHref && applyHref && officialHref !== applyHref);
+    const showNotifBtn = Boolean(notifHref && notifHref !== applyHref && notifHref !== officialHref);
     const isSaved = state.bookmarks.has(it.id);
     const ctaText = getActionCtaLabel(it);
 
@@ -662,8 +670,9 @@ function renderCards() {
             <button class="mini-btn del" data-del="${esc(it.id)}" title="Delete">🗑</button>
           ` : ''}
           <button class="mini-btn wa" data-wa="${idx}" title="Copy WhatsApp Post">📲 WA</button>
-          ${showDualOfficial ? `<a class="mini-btn btn-official" href="${esc(officialHref)}" target="_blank" rel="noopener" title="Verified Official Website" data-direct="1">🏛️ Site ↗</a>` : ''}
-          <a class="mini-btn btn-apply" href="${esc(applyHref)}" target="_blank" rel="noopener" title="Direct Apply / Portal Link" data-direct="1">${esc(ctaText)}</a>
+          ${showNotifBtn ? `<a class="mini-btn" href="${esc(notifHref)}" target="_blank" rel="noopener" title="Download Notification PDF" data-direct="1">📄 Notice ↗</a>` : ''}
+          ${showDualOfficial ? `<a class="mini-btn btn-official" href="${esc(officialHref)}" target="_blank" rel="noopener" title="Verified Official Website" data-direct="1">🏛️ Official ↗</a>` : ''}
+          <a class="mini-btn btn-apply" href="${esc(applyHref)}" target="_blank" rel="noopener" title="Direct Related Link" data-direct="1">${esc(ctaText)}</a>
         </div>
       </div>
     </article>`;
