@@ -37,6 +37,8 @@
 
     <div class="header-actions">
       <div class="live-clock" id="liveClock">--:--</div>
+      <button class="btn" id="btnLangToggle" title="Switch Language (English / हिंदी)">🌐 हिंदी</button>
+      <button class="btn" id="btnSimpleMode" title="Toggle Ultra-Fast Simple Mode">⚡ Simple</button>
       <button class="btn" id="btnThemeToggle" title="Switch Light / Dark mode">🌙</button>
       <button class="btn" id="btnDesktopNotify" title="Enable Desktop Notifications">🔔 <span id="notifyBtnText">Alerts</span></button>
 
@@ -130,6 +132,7 @@
         <button class="tab" data-cat="forms">📋 Forms &amp; Jobs <span class="tab-cnt" id="countForms">0</span></button>
         <button class="tab" data-cat="admission">🎓 Admission <span class="tab-cnt" id="countAdmission">0</span></button>
         <button class="tab" data-cat="admit_cards">🎫 Admit Cards <span class="tab-cnt" id="countAdmit">0</span></button>
+        <button class="tab" data-cat="answer_keys">🔑 Answer Keys <span class="tab-cnt" id="countAnswerKeys">0</span></button>
         <button class="tab" data-cat="scholarships">🎓 Scholarships <span class="tab-cnt" id="countScholarships">0</span></button>
         <button class="tab" data-cat="offline_forms">📝 Offline Forms <span class="tab-cnt" id="countOffline">0</span></button>
         <button class="tab" data-cat="schemes">🏛️ Govt Schemes <span class="tab-cnt" id="countSchemes">0</span></button>
@@ -375,6 +378,33 @@
           <label for="inputTickerNote">Scrolling Notice</label>
           <input type="text" id="inputTickerNote" />
         </div>
+        <div class="admin-cred-box admin-analytics-box hidden" id="adminAnalyticsBox">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <h4 style="margin:0">📊 Smart Visitor Analytics (Sirf Admin)</h4>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <div class="an-range-btns" id="anRangeBtns">
+                <button type="button" class="mini-btn active" data-an-range="daily">30 Days</button>
+                <button type="button" class="mini-btn" data-an-range="monthly">12 Months</button>
+                <button type="button" class="mini-btn" data-an-range="yearly">Yearly</button>
+              </div>
+              <button type="button" class="mini-btn" id="btnRefreshAnalytics" title="Refresh Stats">↻</button>
+            </div>
+          </div>
+          <div class="analytics-kpis">
+            <div class="an-kpi an-live"><span class="an-kpi-lbl"><span class="an-live-dot"></span> Live Now</span><strong id="anLive">0</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">📅 Today</span><strong id="anToday">0</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">📊 Daily Avg</span><strong id="anDailyAvg">0</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">🗓️ Monthly</span><strong id="anMonthly">0</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">🏆 Yearly</span><strong id="anYearly">0</strong></div>
+          </div>
+          <div class="analytics-chart-wrap" id="analyticsChartWrap">
+            <div class="hint" style="padding:18px;text-align:center">Analytics load ho raha hai...</div>
+          </div>
+          <div class="an-footer-meta">
+            <span id="anDevicesSplit">📱 Mobile: 0 • 💻 Desktop: 0</span>
+            <span id="anPeakInfo">⚡ Auto-updating live visitor heartbeat</span>
+          </div>
+        </div>
         <div class="admin-cred-box admin-ai-box" id="adminAiToolsBox">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
             <h4>🤖 Admin-Only AI &amp; Digital Studio Tools</h4>
@@ -544,6 +574,7 @@
               <option value="forms">Forms &amp; Vacancies</option>
               <option value="admission">Admission</option>
               <option value="admit_cards">Admit Cards</option>
+              <option value="answer_keys">Answer Keys</option>
               <option value="scholarships">Scholarships</option>
               <option value="offline_forms">Offline Forms</option>
               <option value="schemes">Govt Schemes</option>

@@ -132,7 +132,9 @@ def classify_title(title: str, default_cat: str = "forms") -> str:
         return "scholarships"
     if re.search(r"admit\s*card|hall\s*ticket|call\s*letter|exam\s*date|exam\s*city|city\s*slip|pet/pst|interview\s*letter|dummy\s*admit", t):
         return "admit_cards"
-    if re.search(r"\bresult\b|merit\s*list|answer\s*key|cut\s*off|score\s*card|marksheet|allotment\s*result", t):
+    if re.search(r"answer\s*key|provisional\s*key|final\s*key|response\s*sheet|objection\s*tracker|raise\s*objection|omr\s*sheet|question\s*paper.*key", t):
+        return "answer_keys"
+    if re.search(r"\bresult\b|merit\s*list|cut\s*off|score\s*card|marksheet|allotment\s*result", t):
         return "results"
     if re.search(r"\badmission\b|counselling|jeecup|deled|d\.el\.ed|b\.ed|cuet|neet|jee\s*main|cmat|polytechnic|ofss|iticat|spot\s*admission", t):
         return "admission"
@@ -222,7 +224,8 @@ BLOCKED_PORTAL_HOSTS_RE = re.compile(
     r"dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|"
     r"livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|"
     r"prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|"
-    r"adda247|oliveboard|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|"
+    r"adda247|oliveboard|buddy4study|unstop|indeed|prepp\.in|getmyuni|aglasem|careerpower|bankersadda|studyiq|gradeup|"
+    r"facebook|twitter|telegram|whatsapp|youtube|youtu\.be|"
     r"instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|"
     r"play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|"
     r"linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|"
@@ -301,8 +304,17 @@ def score_official_link(url: str, label: str, cat: str = "forms") -> int:
     if re.search(r"\.pdf(\?|$)", url, re.I):
         score += 15
     combo = f"{label} {url}"
-    if cat == "results":
-        if re.search(r"check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select", combo, re.I):
+    if cat == "answer_keys":
+        if re.search(r"answer\s*key|response\s*sheet|objection|omr|question\s*paper|provisional\s*key", combo, re.I):
+            score += 75
+        elif re.search(r"notification|notice|pdf", combo, re.I):
+            score += 22
+        elif re.search(r"official\s*website", combo, re.I):
+            score += 15
+        if re.search(r"apply\s*online|registration|new\s*reg|fill\s*form|admit\s*card|hall\s*ticket", combo, re.I):
+            score -= 70
+    elif cat == "results":
+        if re.search(r"check\s*result|download\s*result|score\s*card|merit\s*list|cut\s*off|final\s*select", combo, re.I):
             score += 75
         elif re.search(r"\bresult\b", combo, re.I):
             score += 55
@@ -508,6 +520,8 @@ def extract_role_links(clean_actions: list[dict], cat: str, title: str = "") -> 
     payment_u = pick(r"pay\s*(?:exam\s*)?fee|fee\s*payment|make\s*payment|payment\s*receipt|re-?payment|online\s*fee", r"\.pdf(\?|$)")
     exam_city_u = pick(r"exam\s*city|city\s*intimation|advance\s*city|city\s*slip", f"{ex_bad_for_admit}|\\.pdf(\\?|$)")
 
+    answer_key_u = ""
+    objection_u = ""
     if cat == "admit_cards" or re.search(r"admit\s*card|hall\s*ticket|exam\s*date|exam\s*city", title, re.I):
         admit_u = (
             pick(r"admit\s*card|hall\s*ticket|call\s*letter|dummy|admitlogin", f"{ex_bad_for_admit}|\\.pdf(\\?|$)")
@@ -522,7 +536,21 @@ def extract_role_links(clean_actions: list[dict], cat: str, title: str = "") -> 
         apply_u = ""
         result_u = ""
         primary_u = admit_u or exam_city_u or notif_u or login_u or (acts[0]["url"] if acts else "")
-    elif cat == "results" or re.search(r"\bresult\b|score\s*card|merit\s*list|answer\s*key|cut\s*off", title, re.I):
+    elif cat == "answer_keys" or re.search(r"answer\s*key|response\s*sheet|provisional\s*key|objection\s*tracker", title, re.I):
+        answer_key_u = (
+            pick(r"answer\s*key|response\s*sheet|provisional\s*key|final\s*key|omr|question\s*paper", r"apply\s*online|new\s*registration|/register\b|\.pdf(\?|$)")
+            or pick(r"answer\s*key|response\s*sheet|provisional\s*key|final\s*key|\.pdf(\?|$)", ex_bad_for_result)
+        )
+        objection_u = pick(r"objection|raise\s*objection|challenge|representation", r"\.pdf(\?|$)")
+        notif_u = (
+            pick(r"(?:answer|key|objection|notice).*\.pdf|key\s*notice|press\s*note", ex_bad_for_result)
+            or pick(r"notification|advertisement|notice|\.pdf(\?|$)", ex_bad_for_result)
+        )
+        apply_u = ""
+        admit_u = ""
+        result_u = ""
+        primary_u = answer_key_u or objection_u or notif_u or login_u or (acts[0]["url"] if acts else "")
+    elif cat == "results" or re.search(r"\bresult\b|score\s*card|merit\s*list|cut\s*off", title, re.I):
         result_u = (
             pick(r"check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card", f"{ex_bad_for_result}|\\.pdf(\\?|$)")
             or pick(r"check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card", ex_bad_for_result)
@@ -557,6 +585,8 @@ def extract_role_links(clean_actions: list[dict], cat: str, title: str = "") -> 
         "applyUrl": apply_u,
         "admitCardUrl": admit_u,
         "examCityUrl": exam_city_u,
+        "answerKeyUrl": answer_key_u,
+        "objectionUrl": objection_u,
         "resultUrl": result_u,
         "loginUrl": login_u if login_u != primary_u else "",
         "paymentUrl": payment_u,
@@ -634,11 +664,13 @@ def core_exam_tokens(title: str) -> tuple[str, list[str], str]:
     full_t = title or ""
     if re.search(r"admit\s*card|hall\s*ticket|exam\s*date|exam\s*city|dummy", full_t, re.I):
         stage = "admit"
-    elif re.search(r"\bresult\b|score\s*card|merit\s*list|answer\s*key", full_t, re.I):
+    elif re.search(r"answer\s*key|response\s*sheet|provisional\s*key|objection", full_t, re.I):
+        stage = "anskey"
+    elif re.search(r"\bresult\b|score\s*card|merit\s*list|cut\s*off", full_t, re.I):
         stage = "result"
     elif re.search(r"\badmission\b|entrance|counselling|deled", full_t, re.I):
         stage = "adm"
-    org_m = re.search(r"\b(bpsc|bssc|csbc|bpssc|ssc|upsc|rrb|ibps|sbi|nta|rpsc|upsssc|uppsc|hssc)\b", full_t, re.I) or re.search(r"\b(bseb|bihar)\b", full_t, re.I)
+    org_m = re.search(r"\b(bpsc|bssc|csbc|bpssc|btsc|ssc|upsc|rrb|ibps|sbi|nta|rpsc|upsssc|uppsc|hssc)\b", full_t, re.I) or re.search(r"\b(bseb|bihar)\b", full_t, re.I)
     org = org_m.group(1).lower() if org_m else ""
     if org == "bseb":
         org = "bihar"
@@ -655,6 +687,8 @@ def canonical_exam_key(title: str, cat: str, advt_no: str = "") -> str:
     stage = stage_t
     if cat == "admit_cards":
         stage = "admit"
+    elif cat == "answer_keys":
+        stage = "anskey"
     elif cat == "results":
         stage = "result"
     elif cat == "admission":
@@ -1036,6 +1070,55 @@ def parse_direct_official_govt() -> list[dict]:
             if len(seen_csbc) >= 8:
                 break
 
+    # 4. BPSSC Official (https://bpssc.bihar.gov.in/)
+    bpssc_h = fetch_text("https://bpssc.bihar.gov.in/", timeout=12)
+    if bpssc_h:
+        seen_bpssc = set()
+        for idx, (href, raw_t) in enumerate(re.findall(r'<a[^>]+href="([^"]*Notices[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', bpssc_h, re.I)):
+            txt = clean_text(raw_t)
+            if len(txt) < 12:
+                continue
+            if not href.startswith("http"):
+                href = "https://bpssc.bihar.gov.in/" + href.lstrip("/")
+            if href in seen_bpssc:
+                continue
+            seen_bpssc.add(href)
+            cat = classify_title(txt, "forms")
+            apply_u = "https://apply-bpssc.com/" if re.search(r"apply|online\s*application|registration", txt, re.I) else href
+            it = make_feed_item("bpssc-" + stable_hash(href), f"BPSSC Official: {txt[:150]}", cat, apply_u, "BPSSC Bihar", "", "", len(seen_bpssc) <= 4, "", "Official Bihar Police SI / Sub-Ordinate Services notice verified directly from bpssc.bihar.gov.in.", "", idx, 10.0)
+            it["officialUrl"] = "https://bpssc.bihar.gov.in/"
+            it["applyUrl"] = apply_u
+            it["notifUrl"] = href
+            it["officialDomain"] = "bpssc.bihar.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_bpssc) >= 8:
+                break
+
+    # 5. BTSC Official (https://btsc.bihar.gov.in/)
+    btsc_h = fetch_text("https://btsc.bihar.gov.in/", timeout=12)
+    if btsc_h:
+        seen_btsc = set()
+        for idx, (href, raw_t) in enumerate(re.findall(r'<a[^>]+href="(/node/\d+|[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', btsc_h, re.I)):
+            txt = clean_text(raw_t)
+            if len(txt) < 12:
+                continue
+            if not href.startswith("http"):
+                href = "https://btsc.bihar.gov.in/" + href.lstrip("/")
+            if href in seen_btsc:
+                continue
+            seen_btsc.add(href)
+            cat = classify_title(txt, "forms")
+            it = make_feed_item("btsc-" + stable_hash(href), f"BTSC Official: {txt[:150]}", cat, href, "BTSC Bihar", "", "", len(seen_btsc) <= 5, "", "Official Bihar Technical Service Commission (BTSC) notice verified directly from btsc.bihar.gov.in.", "", idx, 10.0)
+            it["officialUrl"] = "https://btsc.bihar.gov.in/"
+            it["applyUrl"] = href
+            it["notifUrl"] = href if href.lower().endswith(".pdf") else ""
+            it["officialDomain"] = "btsc.bihar.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_btsc) >= 8:
+                break
+
     return items
 
 
@@ -1145,6 +1228,85 @@ def add_unique(lst: list[str], line: str) -> None:
         return
     if t not in lst:
         lst.append(t)
+
+
+def split_docs_required_optional(raw_docs: list[str], title: str = "", cat: str = "forms") -> tuple[list[str], list[dict]]:
+    opt_rx = re.compile(r"caste|category|sc/st|\bobc\b|\bncl\b|non-?creamy|\bews\b|income|domicile|niwas|residence|divyang|\bpwd\b|udid|ex-?serviceman|experience|\bnoc\b|\bncc\b|sports|marriage|affidavit|depend|applicable|if\s*any|optional", re.I)
+    req, opt = [], []
+    seen_req, seen_opt = set(), set()
+
+    def infer_reason(txt: str) -> str:
+        t = txt.lower()
+        if "ews" in t:
+            return "Sirf General-EWS 10% reservation aur fee chhoot claim karne par chahiye."
+        if "ncl" in t or "non-creamy" in t:
+            return "BC/OBC Non-Creamy Layer reservation aur age relaxation ke liye zaruri."
+        if "caste" in t or "sc/st" in t or "obc" in t or "category" in t:
+            return "Sirf Reserved Category (BC/EBC/SC/ST) quota, fee chhoot ya PMS scholarship ke liye."
+        if "domicile" in t or "niwas" in t or "residence" in t:
+            return "Bihar / State niwasi reservation, female quota ya scholarship eligibility ke liye."
+        if "income" in t:
+            return "Scholarship income limit prove karne, EWS ya OBC-NCL certificate ke liye."
+        if "pwd" in t or "divyang" in t or "udid" in t or "disab" in t:
+            return "Sirf 40%+ Divyang reservation ya extra time/scribe lene par zaruri."
+        if "noc" in t or "experience" in t or "serviceman" in t or "ncc" in t:
+            return "Sirf tab chahiye jab post me experience manga ho, ya aap govt employee/Ex-Serviceman hon."
+        return "Sirf laagu hone (reservation / special category / scholarship) par chahiye — sabhi ke liye compulsory nahi."
+
+    for d in (raw_docs or []):
+        c = re.sub(r"\s+", " ", str(d or "")).strip()
+        if len(c) < 3:
+            continue
+        if opt_rx.search(c):
+            key = c.lower()
+            if key not in seen_opt:
+                seen_opt.add(key)
+                opt.append({"name": c, "reason": infer_reason(c)})
+        else:
+            key = c.lower()
+            if key not in seen_req:
+                seen_req.add(key)
+                req.append(c)
+
+    if cat in ("admit_cards", "results", "answer_keys"):
+        defaults_req = [
+            "Registration Number / Application ID / Roll Number",
+            "Date of Birth / Candidate Login Password",
+            "Original Valid Photo ID Proof (Aadhaar Card / PAN / Voter ID)",
+        ]
+        if cat == "admit_cards":
+            defaults_req.append("Printed Admit Card + 2 Recent Color Photos (Exam Center)")
+        defaults_opt = [
+            {"name": "Scribe / PwD Medical Certificate (Exam Day)", "reason": "Sirf unhi Divyang abhyarthiyon ke liye jinhone extra time ya scribe opt kiya hai."},
+        ]
+    else:
+        defaults_req = [
+            "Passport Size Recent Color Photo & Hindi/English Signature",
+            "Aadhaar Card / Valid Govt Photo ID Proof",
+            "10th / 12th / Required Academic Marksheet & Certificate",
+            "Active Personal Mobile Number & Email ID (OTP Verification)",
+        ]
+        if cat in ("scholarships", "schemes"):
+            defaults_req.append("Aadhaar-Seeded (NPCI Link) Bank Passbook")
+        defaults_opt = [
+            {"name": "Caste / EWS / OBC-NCL Certificate (RTPS)", "reason": "Sirf Reserved Category (BC/EBC/SC/ST/EWS) quota ya kam application fee lene par chahiye."},
+            {"name": "Bihar Niwas / Domicile Certificate", "reason": "State reservation, female relaxation ya Bihar scholarship/yojana claim karne par zaruri."},
+            {"name": "Income Certificate (आय प्रमाण पत्र)", "reason": "Scholarship income criteria ya OBC-NCL / EWS banana ho tabhi zaruri."},
+            {"name": "PwD / Experience / NOC Certificate", "reason": "Sirf Divyang reservation, maange gaye experience ya pehle se govt service NOC ke liye."},
+        ]
+
+    for dr in defaults_req:
+        if len(req) >= 5:
+            break
+        if not any(dr.split()[0].lower() in x.lower() for x in req):
+            req.append(dr)
+    for do in defaults_opt:
+        if len(opt) >= 5:
+            break
+        first_kw = do["name"].split()[0].lower()
+        if not any(first_kw in x["name"].lower() for x in opt):
+            opt.append(do)
+    return req[:7], opt[:6]
 
 
 def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
@@ -1322,11 +1484,11 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
                 add_unique(highlights, txt)
 
     if len(documents) <= 1:
-        if re.search(r"admit|exam-city|hall-ticket|result", target_url + " " + short_info, re.I):
-            for d in ["Registration Number / Application ID & Date of Birth / Password", "Original Valid Photo ID Proof (Aadhaar / PAN / Voter ID)", "2 Passport Size Color Photographs"]:
+        if re.search(r"admit|exam-city|hall-ticket|result|answer", target_url + " " + short_info, re.I) or item_cat in ("admit_cards", "results", "answer_keys"):
+            for d in ["Registration Number / Roll Number & Date of Birth / Password", "Original Valid Photo ID Proof (Aadhaar / PAN / Voter ID)", "2 Passport Size Color Photographs (Exam Day)"]:
                 add_unique(documents, d)
         else:
-            for d in ["Passport Size Recent Color Photo & Signature", "Aadhaar Card / Valid Photo ID Proof", "10th / 12th / Graduation Marksheet & Certificate", "Caste / NCL / EWS / Niwas Certificate (If Applicable)", "Active Mobile Number & Email ID"]:
+            for d in ["Passport Size Recent Color Photo & Signature", "Aadhaar Card / Valid Photo ID Proof", "10th / 12th / Graduation Marksheet & Certificate", "Active Mobile Number & Email ID"]:
                 add_unique(documents, d)
 
     # Scan all content anchors (handles WordPress / Blogger posts like BiharHelp, FreeJobAlert, IndGovtJobs)
@@ -1358,6 +1520,7 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
     roles = extract_role_links(clean_actions, item_cat)
     page_advt = extract_advt_no(f"{short_info} {total_post}", f"{roles['notifUrl']} {roles['primaryUrl']}")
 
+    docs_req, docs_opt = split_docs_required_optional(documents[:10], short_info, item_cat)
     return {
         "ok": True,
         "url": roles["primaryUrl"],
@@ -1365,6 +1528,8 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
         "applyUrl": roles["applyUrl"],
         "admitCardUrl": roles["admitCardUrl"],
         "examCityUrl": roles["examCityUrl"],
+        "answerKeyUrl": roles.get("answerKeyUrl", ""),
+        "objectionUrl": roles.get("objectionUrl", ""),
         "resultUrl": roles["resultUrl"],
         "loginUrl": roles["loginUrl"],
         "paymentUrl": roles["paymentUrl"],
@@ -1377,6 +1542,8 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
         "eligibility": eligibility[:10],
         "vacancyTables": [t for t in vacancy_tables if t["rows"]][:3],
         "documents": documents[:8],
+        "documentsRequired": docs_req,
+        "documentsOptional": docs_opt,
         "highlights": highlights[:12],
         "actions": clean_actions[:8],
         "notificationUrl": roles["notifUrl"] or notif_url,
@@ -1391,6 +1558,7 @@ def main():
         lambda: parse_sarkari_page("https://www.sarkariresult.com/latestjob/", "forms", 85),
         lambda: parse_sarkari_page("https://www.sarkariresult.com/admitcard/", "admit_cards", 45),
         lambda: parse_sarkari_page("https://www.sarkariresult.com/admission/", "admission", 30),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/answerkey/", "answer_keys", 30),
         lambda: parse_sarkari_page("https://www.sarkariresult.com/result/", "results", 24),
         lambda: parse_fastjobsearchers(34),
         lambda: parse_biharhelp(16),
@@ -1640,6 +1808,8 @@ def main():
         it["applyUrl"] = roles["applyUrl"]
         it["admitCardUrl"] = roles["admitCardUrl"]
         it["examCityUrl"] = roles["examCityUrl"]
+        it["answerKeyUrl"] = roles.get("answerKeyUrl", "")
+        it["objectionUrl"] = roles.get("objectionUrl", "")
         it["resultUrl"] = roles["resultUrl"]
         it["loginUrl"] = roles["loginUrl"]
         it["paymentUrl"] = roles["paymentUrl"]
@@ -1649,6 +1819,12 @@ def main():
         it["advtNo"] = grp["advt"]
         it["verified"] = True
         it["verifiedLevel"] = "govt" if (OFFICIAL_GOV_TLD_RE.search(extract_host(primary_u)) or OFFICIAL_GOV_TLD_RE.search(it["officialDomain"])) else "official"
+        it["sourceCount"] = len({re.sub(r"-.*", "", x.get("id", "")) for x in grp_items} | {extract_host(x.get("url", "")) for x in grp_items if x.get("url")})
+        it["verificationNote"] = (
+            "🏛️ Direct Govt Verified" + (f" • Cross-Matched ({it['sourceCount']} Sites)" if it["sourceCount"] >= 2 else "")
+            if it["verifiedLevel"] == "govt"
+            else (f"🛡️ Cross-Matched ({it['sourceCount']} Sites)" if it["sourceCount"] >= 2 else "🛡️ Verified Official Portal")
+        )
         if any(x.get("isBihar") for x in grp_items) or re.search(r"\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration|deledregistration", f"{primary_u} {roles['officialUrl']}", re.I):
             it["isBihar"] = True
         # Merge newest publish date & earliest non-empty lastDate across pooled items
@@ -1666,6 +1842,8 @@ def main():
         merged_det["url"] = primary_u
         merged_det["officialUrl"] = roles["officialUrl"]
         merged_det["applyUrl"] = primary_u
+        merged_det["answerKeyUrl"] = roles.get("answerKeyUrl", "")
+        merged_det["objectionUrl"] = roles.get("objectionUrl", "")
         merged_det["loginUrl"] = roles["loginUrl"]
         merged_det["paymentUrl"] = roles["paymentUrl"]
         merged_det["examCityUrl"] = roles["examCityUrl"]
@@ -1676,7 +1854,13 @@ def main():
         merged_det["fees"] = merged_det["fees"][:10]
         merged_det["ageLimit"] = merged_det["ageLimit"][:6]
         merged_det["eligibility"] = merged_det["eligibility"][:10]
-        merged_det["documents"] = merged_det["documents"][:8]
+        raw_docs = merged_det["documents"][:10]
+        req_docs, opt_docs = split_docs_required_optional(raw_docs, it["title"], it["category"])
+        merged_det["documents"] = raw_docs[:8]
+        merged_det["documentsRequired"] = req_docs
+        merged_det["documentsOptional"] = opt_docs
+        merged_det["sourceCount"] = it.get("sourceCount", 1)
+        merged_det["verificationNote"] = it.get("verificationNote", "")
         merged_det["highlights"] = merged_det["highlights"][:12]
 
         for d_ln in merged_det["dates"]:

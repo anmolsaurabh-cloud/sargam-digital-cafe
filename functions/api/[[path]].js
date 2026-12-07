@@ -448,6 +448,91 @@ export async function onRequest(context) {
       return json({ items });
     }
 
+    if (path === '/api/analytics/ping' && method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const vid = String(body.vid || `anon-${crypto.randomUUID().slice(0, 8)}`).slice(0, 40);
+      const dev = body.dev === 'mobile' ? 'mobile' : 'desktop';
+      if (!hasKv) return json({ ok: true, mode: 'no-kv' });
+      const istMs = Date.now() + 5.5 * 3600 * 1000;
+      const ist = new Date(istMs);
+      const dayK = ist.toISOString().slice(0, 10);
+      const monK = dayK.slice(0, 7);
+      const yrK = dayK.slice(0, 4);
+      const cutD = new Date(istMs - 3 * 86400000).toISOString().slice(0, 10);
+      const nowMs = Date.now();
+      const st = (await env.SDC_DATA.get('analytics_v1', 'json')) || { daily: {}, monthly: {}, yearly: {}, devices: { mobile: 0, desktop: 0 }, dayVids: {}, live: {} };
+      const nextLive = {};
+      for (const [k, v] of Object.entries(st.live || {})) {
+        if (v && (nowMs - Number(v.ts || 0)) <= 120000 && k !== vid) nextLive[k] = v;
+      }
+      nextLive[vid] = { ts: nowMs, dev };
+      st.live = nextLive;
+      st.dayVids = st.dayVids || {};
+      const dv = Array.isArray(st.dayVids[dayK]) ? st.dayVids[dayK] : [];
+      if (!dv.includes(vid)) {
+        st.dayVids[dayK] = [...dv.slice(-4999), vid];
+        st.daily[dayK] = Number(st.daily[dayK] || 0) + 1;
+        st.monthly[monK] = Number(st.monthly[monK] || 0) + 1;
+        st.yearly[yrK] = Number(st.yearly[yrK] || 0) + 1;
+        st.devices[dev] = Number((st.devices || {})[dev] || 0) + 1;
+      }
+      const nextDv = {};
+      for (const [dk, arr] of Object.entries(st.dayVids)) {
+        if (dk >= cutD) nextDv[dk] = arr;
+      }
+      st.dayVids = nextDv;
+      await env.SDC_DATA.put('analytics_v1', JSON.stringify(st));
+      return json({ ok: true });
+    }
+
+    if (path === '/api/analytics' && method === 'GET') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      const st = (hasKv ? await env.SDC_DATA.get('analytics_v1', 'json') : null) || { daily: {}, monthly: {}, yearly: {}, devices: { mobile: 0, desktop: 0 }, live: {} };
+      const nowMs = Date.now();
+      const istMs = nowMs + 5.5 * 3600 * 1000;
+      const ist = new Date(istMs);
+      const dayK = ist.toISOString().slice(0, 10);
+      const monK = dayK.slice(0, 7);
+      const yrK = dayK.slice(0, 4);
+      let liveCount = 0;
+      for (const v of Object.values(st.live || {})) {
+        if (v && (nowMs - Number(v.ts || 0)) <= 120000) liveCount++;
+      }
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      const last30Days = [];
+      let sum30 = 0, activeDays = 0;
+      for (let d = 29; d >= 0; d--) {
+        const dt = new Date(istMs - d * 86400000);
+        const k = dt.toISOString().slice(0, 10);
+        const val = Number((st.daily || {})[k] || 0);
+        last30Days.push({ key: k, label: `${String(dt.getUTCDate()).padStart(2, '0')} ${months[dt.getUTCMonth()]}`, count: val });
+        sum30 += val;
+        if (val > 0) activeDays++;
+      }
+      const last12Months = [];
+      for (let m = 11; m >= 0; m--) {
+        const dtm = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() - m, 1));
+        const k = `${dtm.getUTCFullYear()}-${String(dtm.getUTCMonth() + 1).padStart(2, '0')}`;
+        const val = Number((st.monthly || {})[k] || 0);
+        last12Months.push({ key: k, label: `${months[dtm.getUTCMonth()]} ${String(dtm.getUTCFullYear()).slice(2)}`, count: val });
+      }
+      const yearlySeries = Object.keys(st.yearly || {}).sort().map(k => ({ key: k, label: k, count: Number(st.yearly[k] || 0) }));
+      return json({
+        ok: true,
+        liveVisitors: liveCount,
+        todayVisitors: Number((st.daily || {})[dayK] || 0),
+        dailyAvg: activeDays > 0 ? Math.round((sum30 / activeDays) * 10) / 10 : 0,
+        monthlyVisitors: Number((st.monthly || {})[monK] || 0),
+        yearlyVisitors: Number((st.yearly || {})[yrK] || 0),
+        activeDays,
+        devices: st.devices || { mobile: 0, desktop: 0 },
+        last30Days,
+        last12Months,
+        yearlySeries,
+      });
+    }
+
     // All write routes below require authenticated Admin session
     if (path === '/api/config' && method === 'POST') {
       const sess = await verifySession(request, env, adminRec);

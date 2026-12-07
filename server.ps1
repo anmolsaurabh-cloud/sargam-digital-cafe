@@ -15,6 +15,7 @@ $DetailsCachePath = Join-Path $DataDir "details_cache.json"
 $PubDetailsCachePath = Join-Path (Join-Path $PublicDir "data") "details_cache.json"
 $SyncLockPath = Join-Path $DataDir "sync.lock"
 $AdminPath = Join-Path $DataDir "admin.json"
+$AnalyticsPath = Join-Path $DataDir "analytics.json"
 
 if (-not (Test-Path $DataDir)) { New-Item -Path $DataDir -ItemType Directory -Force | Out-Null }
 
@@ -151,7 +152,8 @@ function Classify-Title($title, $defaultCat = "forms") {
   if ($t -match 'apply\s*offline|\boffline\b.*form|\bwalk-?in\b|\boffline\b') { return "offline_forms" }
   if ($t -match 'scholarship|protsahan|fellowship|\bnsp\b|\bpms\b|post[\s-]*matric|pre[\s-]*matric|medhasoft|nmms|student\s*credit\s*card') { return "scholarships" }
   if ($t -match 'admit\s*card|hall\s*ticket|call\s*letter|exam\s*date|exam\s*city|city\s*slip|pet/pst|interview\s*letter|dummy\s*admit') { return "admit_cards" }
-  if ($t -match '\bresult\b|merit\s*list|answer\s*key|cut\s*off|score\s*card|marksheet|allotment\s*result') { return "results" }
+  if ($t -match 'answer\s*key|provisional\s*key|final\s*key|response\s*sheet|objection\s*tracker|raise\s*objection|omr\s*sheet|question\s*paper.*key') { return "answer_keys" }
+  if ($t -match '\bresult\b|merit\s*list|cut\s*off|score\s*card|marksheet|allotment\s*result') { return "results" }
   if ($t -match '\badmission\b|counselling|jeecup|deled|d\.el\.ed|b\.ed|cuet|neet|jee\s*main|cmat|polytechnic|ofss|iticat|spot\s*admission') { return "admission" }
   if ($t -match 'yojana|scheme|\bpension\b|\bration\s*card\b|ayushman|\bpm\s*kisan\b|\bpm\s*awas\b|vishwakarma|eshram|e-shram|fasal\s*sahayata') { return "schemes" }
   return $defaultCat
@@ -256,7 +258,7 @@ function Get-PubTimestamp([string]$pubStr, [int]$rankIdx = 0, [double]$stepHours
   return [long]($now.ToUnixTimeMilliseconds() - $stepMs)
 }
 
-$script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org|(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)'
+$script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|buddy4study|unstop|indeed|prepp\.in|getmyuni|aglasem|careerpower|bankersadda|studyiq|gradeup|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org|(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)'
 $script:OfficialGovTldRe = '(?i)\.(?:gov|nic|ac|edu|res|ernet|bank|mil)\.in$'
 $script:KnownOfficialHostRe = '(?i)(?:ibps|sbi\.bank|sbi\.co\.in|rbi\.org|bhel|ongc|iocl|ntpc|sail|nhpc|gail|licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|ppuponline|rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|sletregistration|bsebdeled|csbc|bpssc|bssc|upsc|ssc|nta)'
 $script:SuspectBlogHostRe = '(?i)(?:sarkari|rojgar|rikti|result|jobalert|fastjob|biharhelp|helping|freshers|naukri|jobportal|jobfind|career|news|times|blog|pdfdownload|coaching|academy|update|vacancy|guide|info)'
@@ -299,8 +301,13 @@ function Get-OfficialLinkScore([string]$url, [string]$label, [string]$cat = "for
   else { $score += 10 }
   if ($url -match '(?i)\.pdf(\?|$)') { $score += 15 }
   $combo = "$label $url"
-  if ($cat -eq "results") {
-    if ($combo -match '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select') { $score += 75 }
+  if ($cat -eq "answer_keys") {
+    if ($combo -match '(?i)answer\s*key|response\s*sheet|objection|omr|question\s*paper|provisional\s*key') { $score += 75 }
+    elseif ($combo -match '(?i)notification|notice|pdf') { $score += 22 }
+    elseif ($combo -match '(?i)official\s*website') { $score += 15 }
+    if ($combo -match '(?i)apply\s*online|registration|new\s*reg|fill\s*form|admit\s*card|hall\s*ticket') { $score -= 70 }
+  } elseif ($cat -eq "results") {
+    if ($combo -match '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|cut\s*off|final\s*select') { $score += 75 }
     elseif ($combo -match '(?i)\bresult\b') { $score += 55 }
     elseif ($combo -match '(?i)notification|notice|pdf') { $score += 20 }
     elseif ($combo -match '(?i)official\s*website') { $score += 15 }
@@ -371,7 +378,7 @@ function Extract-RoleLinks($cleanActs, [string]$cat, [string]$title = "") {
   $loginU = & $pick '(?i)candidate\s*login|applicant\s*login|sign\s*in|\blogin\b|user\s*login|/login\b' '(?i)\.pdf(\?|$)'
   $payU = & $pick '(?i)pay\s*(?:exam\s*)?fee|fee\s*payment|make\s*payment|payment\s*receipt|re-?payment|online\s*fee' '(?i)\.pdf(\?|$)'
   $cityU = & $pick '(?i)exam\s*city|city\s*intimation|advance\s*city|city\s*slip' "$exAdmit|\.pdf(\?|$)"
-  $applyU = ""; $admitU = ""; $resU = ""; $notifU = ""; $primU = ""
+  $applyU = ""; $admitU = ""; $resU = ""; $akU = ""; $objU = ""; $notifU = ""; $primU = ""
   if ($cat -eq "admit_cards" -or $title -match '(?i)admit\s*card|hall\s*ticket|exam\s*date|exam\s*city') {
     $admitU = & $pick '(?i)admit\s*card|hall\s*ticket|call\s*letter|dummy|admitlogin' "$exAdmit|\.pdf(\?|$)"
     if (-not $admitU) { $admitU = & $pick '(?i)admit\s*card|hall\s*ticket|call\s*letter|dummy|admitlogin' $exAdmit }
@@ -380,6 +387,13 @@ function Extract-RoleLinks($cleanActs, [string]$cat, [string]$title = "") {
     $notifU = & $pick '(?i)(?:exam|admit|schedule|date|postpone).*\.pdf|exam\s*notice|download\s*.*notice' $exAdmit
     if (-not $notifU) { $notifU = & $pick '(?i)notification|advertisement|notice|\.pdf(\?|$)' $exAdmit }
     $primU = $(if ($admitU) { $admitU } elseif ($cityU) { $cityU } elseif ($notifU) { $notifU } elseif ($loginU) { $loginU } elseif ($acts.Count -gt 0) { "$($acts[0].url)" } else { "" })
+  } elseif ($cat -eq "answer_keys" -or $title -match '(?i)answer\s*key|response\s*sheet|provisional\s*key|objection\s*tracker') {
+    $akU = & $pick '(?i)answer\s*key|response\s*sheet|provisional\s*key|final\s*key|omr|question\s*paper' "$exRes|\.pdf(\?|$)"
+    if (-not $akU) { $akU = & $pick '(?i)answer\s*key|response\s*sheet|provisional\s*key|final\s*key|\.pdf(\?|$)' $exRes }
+    $objU = & $pick '(?i)objection|raise\s*objection|challenge|representation' '(?i)\.pdf(\?|$)'
+    $notifU = & $pick '(?i)(?:answer|key|objection|notice).*\.pdf|key\s*notice|press\s*note' $exRes
+    if (-not $notifU) { $notifU = & $pick '(?i)notification|advertisement|notice|\.pdf(\?|$)' $exRes }
+    $primU = $(if ($akU) { $akU } elseif ($objU) { $objU } elseif ($notifU) { $notifU } elseif ($loginU) { $loginU } elseif ($acts.Count -gt 0) { "$($acts[0].url)" } else { "" })
   } elseif ($cat -eq "results" -or $title -match '(?i)\bresult\b|score\s*card|merit\s*list|answer\s*key|cut\s*off') {
     $resU = & $pick '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card' "$exRes|\.pdf(\?|$)"
     if (-not $resU) { $resU = & $pick '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card' $exRes }
@@ -405,6 +419,8 @@ function Extract-RoleLinks($cleanActs, [string]$cat, [string]$title = "") {
     applyUrl     = $applyU
     admitCardUrl = $admitU
     examCityUrl  = $cityU
+    answerKeyUrl = $akU
+    objectionUrl = $objU
     resultUrl    = $resU
     loginUrl     = if ($loginU -ne $primU) { $loginU } else { "" }
     paymentUrl   = $payU
@@ -473,10 +489,11 @@ function Get-CoreExamInfo([string]$title) {
   $t = $t -replace '\b(202\d)[\s\-–]+(?:20)?2\d\b', '$1'
   $stage = "form"
   if ($title -match '(?i)admit\s*card|hall\s*ticket|exam\s*date|exam\s*city|dummy') { $stage = "admit" }
-  elseif ($title -match '(?i)\bresult\b|score\s*card|merit\s*list|answer\s*key') { $stage = "result" }
+  elseif ($title -match '(?i)answer\s*key|response\s*sheet|provisional\s*key|objection') { $stage = "anskey" }
+  elseif ($title -match '(?i)\bresult\b|score\s*card|merit\s*list|cut\s*off') { $stage = "result" }
   elseif ($title -match '(?i)\badmission\b|entrance|counselling|deled') { $stage = "adm" }
   $orgKey = ""
-  if ($title -match '(?i)\b(bpsc|bssc|csbc|bpssc|ssc|upsc|rrb|ibps|sbi|nta|rpsc|upsssc|uppsc|hssc)\b') { $orgKey = $Matches[1].ToLowerInvariant() }
+  if ($title -match '(?i)\b(bpsc|bssc|csbc|bpssc|btsc|ssc|upsc|rrb|ibps|sbi|nta|rpsc|upsssc|uppsc|hssc)\b') { $orgKey = $Matches[1].ToLowerInvariant() }
   elseif ($title -match '(?i)\b(bseb|bihar)\b') { $orgKey = "bihar" }
   $stop = @('online','form','recruitment','vacancy','notification','out','apply','start','check','download','link','eligible','eligibility','salary','date','last','important','regarding','post','posts','various','exam','examination','pdf','new','update','official','india','the','for','and','of','in','to','adv','advt','no','admission','admissions','entrance','joint','notice','click','here','integrated','combined','preliminary','competitive','session')
   $tn = $t.ToLowerInvariant() -replace '\bd\.?\s*el\.?\s*ed\b', 'deled' -replace '\bb\.?\s*ed\b', 'bed' -replace '\bbseb\b', 'bihar'
@@ -496,6 +513,7 @@ function Get-CanonicalExamKey([string]$title, [string]$cat, [string]$advtNo = ""
   $info = Get-CoreExamInfo $title
   $stage = $info.stage
   if ($cat -eq "admit_cards") { $stage = "admit" }
+  elseif ($cat -eq "answer_keys") { $stage = "anskey" }
   elseif ($cat -eq "results") { $stage = "result" }
   elseif ($cat -eq "admission") { $stage = "adm" }
   $na = Normalize-AdvtKey $advtNo
@@ -918,6 +936,59 @@ function Parse-DirectOfficialGovt() {
     }
   }
 
+  # 4. BPSSC Official (https://bpssc.bihar.gov.in/)
+  $bpsscH = Fetch-Text "https://bpssc.bihar.gov.in/"
+  if ($bpsscH) {
+    $seenBpssc = @{}
+    $idx = 0
+    foreach ($m in [regex]::Matches($bpsscH, '<a[^>]+href="([^"]*Notices[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $href = $m.Groups[1].Value.Trim()
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 12) { continue }
+      if ($href -notmatch '^http') { $href = "https://bpssc.bihar.gov.in/" + $href.TrimStart('/') }
+      if ($seenBpssc.ContainsKey($href)) { continue }
+      $seenBpssc[$href] = $true
+      $cat = Classify-Title $txt "forms"
+      $titleShort = if ($txt.Length -gt 150) { $txt.Substring(0, 150) } else { $txt }
+      $applyU = if ($txt -match '(?i)apply|online\s*application|registration') { "https://apply-bpssc.com/" } else { $href }
+      $it = Make-FeedItem ("bpssc-" + [Math]::Abs($href.GetHashCode())) "BPSSC Official: $titleShort" $cat $applyU "BPSSC Bihar" "" "" ($seenBpssc.Count -le 4) "" "Official Bihar Police SI / Sub-Ordinate Services notice verified directly from bpssc.bihar.gov.in." "" $idx 10.0
+      $it.officialUrl = "https://bpssc.bihar.gov.in/"
+      $it.applyUrl = $applyU
+      $it.notifUrl = $href
+      $it.officialDomain = "bpssc.bihar.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenBpssc.Count -ge 8) { break }
+    }
+  }
+
+  # 5. BTSC Official (https://btsc.bihar.gov.in/)
+  $btscH = Fetch-Text "https://btsc.bihar.gov.in/"
+  if ($btscH) {
+    $seenBtsc = @{}
+    $idx = 0
+    foreach ($m in [regex]::Matches($btscH, '<a[^>]+href="(/node/\d+|[^"]*\.pdf)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $href = $m.Groups[1].Value.Trim()
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 12) { continue }
+      if ($href -notmatch '^http') { $href = "https://btsc.bihar.gov.in/" + $href.TrimStart('/') }
+      if ($seenBtsc.ContainsKey($href)) { continue }
+      $seenBtsc[$href] = $true
+      $cat = Classify-Title $txt "forms"
+      $titleShort = if ($txt.Length -gt 150) { $txt.Substring(0, 150) } else { $txt }
+      $it = Make-FeedItem ("btsc-" + [Math]::Abs($href.GetHashCode())) "BTSC Official: $titleShort" $cat $href "BTSC Bihar" "" "" ($seenBtsc.Count -le 5) "" "Official Bihar Technical Service Commission (BTSC) notice verified directly from btsc.bihar.gov.in." "" $idx 10.0
+      $it.officialUrl = "https://btsc.bihar.gov.in/"
+      $it.applyUrl = $href
+      $it.notifUrl = if ($href -match '(?i)\.pdf$') { $href } else { "" }
+      $it.officialDomain = "btsc.bihar.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenBtsc.Count -ge 8) { break }
+    }
+  }
+
   return $items
 }
 
@@ -1034,6 +1105,70 @@ function Add-UniqueLine($list, [string]$line) {
   if (-not $t -or $t.Length -lt 3) { return }
   if ($t -match '(?i)^Sarkari\s*Result|^WWW\.|Android\s*App|Apple\s*IOS|Telegram|WhatsApp|Interested\s*Candidates|Pay\s*the\s*Exam\s*Fee\s*Through|adsbygoogle|window\.adsbygoogle|Push\(\{\}\)|^Read\s*the\s*Notification|^Check\s*Your\s*Details') { return }
   if (-not $list.Contains($t)) { $list.Add($t) }
+}
+
+function Split-DocsRequiredOptional($rawDocs, [string]$title = "", [string]$cat = "forms") {
+  $optRx = '(?i)caste|category|sc/st|\bobc\b|\bncl\b|non-?creamy|\bews\b|income|domicile|niwas|residence|divyang|\bpwd\b|udid|ex-?serviceman|experience|\bnoc\b|\bncc\b|sports|marriage|affidavit|depend|applicable|if\s*any|optional'
+  $req = [System.Collections.Generic.List[string]]::new()
+  $opt = [System.Collections.Generic.List[object]]::new()
+  $sReq = @{}; $sOpt = @{}
+  foreach ($d in @($rawDocs)) {
+    $c = ("$d" -replace '\s+', ' ').Trim()
+    if ($c.Length -lt 3) { continue }
+    if ($c -match $optRx) {
+      $k = $c.ToLowerInvariant()
+      if (-not $sOpt.ContainsKey($k)) {
+        $sOpt[$k] = $true
+        $rs = if ($k -match 'ews') { "Sirf General-EWS 10% reservation aur fee chhoot claim karne par chahiye." }
+              elseif ($k -match 'ncl|non-creamy') { "BC/OBC Non-Creamy Layer reservation aur age relaxation ke liye zaruri." }
+              elseif ($k -match 'caste|sc/st|obc|category') { "Sirf Reserved Category (BC/EBC/SC/ST) quota, fee chhoot ya PMS scholarship ke liye." }
+              elseif ($k -match 'domicile|niwas|residence') { "Bihar / State niwasi reservation, female quota ya scholarship eligibility ke liye." }
+              elseif ($k -match 'income') { "Scholarship income limit prove karne, EWS ya OBC-NCL certificate ke liye." }
+              elseif ($k -match 'pwd|divyang|udid|disab') { "Sirf 40%+ Divyang reservation ya extra time/scribe lene par zaruri." }
+              elseif ($k -match 'noc|experience|serviceman|ncc') { "Sirf tab chahiye jab post me experience manga ho, ya aap govt employee/Ex-Serviceman hon." }
+              else { "Sirf laagu hone (reservation / special category / scholarship) par chahiye — sabhi ke liye compulsory nahi." }
+        $opt.Add([PSCustomObject]@{ name = $c; reason = $rs })
+      }
+    } else {
+      $k = $c.ToLowerInvariant()
+      if (-not $sReq.ContainsKey($k)) { $sReq[$k] = $true; $req.Add($c) }
+    }
+  }
+  $defReq = if ($cat -in @('admit_cards','results','answer_keys')) {
+    @(
+      "Registration Number / Application ID / Roll Number",
+      "Date of Birth / Candidate Login Password",
+      "Original Valid Photo ID Proof (Aadhaar Card / PAN / Voter ID)"
+    ) + $(if ($cat -eq 'admit_cards') { @("Printed Admit Card + 2 Recent Color Photos (Exam Center)") } else { @() })
+  } else {
+    @(
+      "Passport Size Recent Color Photo & Hindi/English Signature",
+      "Aadhaar Card / Valid Govt Photo ID Proof",
+      "10th / 12th / Required Academic Marksheet & Certificate",
+      "Active Personal Mobile Number & Email ID (OTP Verification)"
+    ) + $(if ($cat -in @('scholarships','schemes')) { @("Aadhaar-Seeded (NPCI Link) Bank Passbook") } else { @() })
+  }
+  $defOpt = if ($cat -in @('admit_cards','results','answer_keys')) {
+    @([PSCustomObject]@{ name = "Scribe / PwD Medical Certificate (Exam Day)"; reason = "Sirf unhi Divyang abhyarthiyon ke liye jinhone extra time ya scribe opt kiya hai." })
+  } else {
+    @(
+      [PSCustomObject]@{ name = "Caste / EWS / OBC-NCL Certificate (RTPS)"; reason = "Sirf Reserved Category (BC/EBC/SC/ST/EWS) quota ya kam application fee lene par chahiye." },
+      [PSCustomObject]@{ name = "Bihar Niwas / Domicile Certificate"; reason = "State reservation, female relaxation ya Bihar scholarship/yojana claim karne par zaruri." },
+      [PSCustomObject]@{ name = "Income Certificate (आय प्रमाण पत्र)"; reason = "Scholarship income criteria ya OBC-NCL / EWS banana ho tabhi zaruri." },
+      [PSCustomObject]@{ name = "PwD / Experience / NOC Certificate"; reason = "Sirf Divyang reservation, maange gaye experience ya pehle se govt service NOC ke liye." }
+    )
+  }
+  foreach ($dr in $defReq) {
+    if ($req.Count -ge 5) { break }
+    $fw = ($dr -split '\s+')[0].ToLowerInvariant()
+    if (-not (@($req | Where-Object { $_.ToLowerInvariant().Contains($fw) })).Count) { $req.Add($dr) }
+  }
+  foreach ($do in $defOpt) {
+    if ($opt.Count -ge 5) { break }
+    $fw = ($do.name -split '\s+')[0].ToLowerInvariant()
+    if (-not (@($opt | Where-Object { $_.name.ToLowerInvariant().Contains($fw) })).Count) { $opt.Add($do) }
+  }
+  return [PSCustomObject]@{ required = @($req | Select-Object -First 7); optional = @($opt | Select-Object -First 6) }
 }
 
 function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string]$preHtml = "") {
@@ -1276,15 +1411,14 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
   # 4. Standard Cyber Cafe Documents fallback when notification didn't list individual docs cleanly
   if ($documents.Count -le 1) {
     $lowUrl = ($targetUrl + " " + $shortInfo).ToLowerInvariant()
-    if ($lowUrl -match 'admit|exam-city|hall-ticket|result') {
-      Add-UniqueLine $documents "Registration Number / Application ID & Date of Birth / Password"
+    if ($lowUrl -match 'admit|exam-city|hall-ticket|result|answer' -or ($itemCat -in @('admit_cards','results','answer_keys'))) {
+      Add-UniqueLine $documents "Registration Number / Roll Number & Date of Birth / Password"
       Add-UniqueLine $documents "Original Valid Photo ID Proof (Aadhaar Card / Voter ID / PAN / DL)"
-      Add-UniqueLine $documents "2 Passport Size Color Photographs (Same as Form)"
+      Add-UniqueLine $documents "2 Passport Size Color Photographs (Exam Day)"
     } else {
       Add-UniqueLine $documents "Passport Size Recent Color Photo & Signature (Hindi/English)"
       Add-UniqueLine $documents "Aadhaar Card / Valid Photo ID Proof"
       Add-UniqueLine $documents "10th / 12th / Graduation Marksheet & Certificate (As per Eligibility)"
-      Add-UniqueLine $documents "Caste / NCL / EWS / Niwas (Domicile) Certificate (If Category Benefit Claimed)"
       Add-UniqueLine $documents "Active Mobile Number & Email ID (For OTP & Admit Card Alerts)"
     }
   }
@@ -1325,28 +1459,33 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     $roles.notifUrl = $notificationUrl
   }
 
+  $docSplit = Split-DocsRequiredOptional @($documents | Select-Object -First 10) $shortInfo $itemCat
   $result = [PSCustomObject]@{
-    ok              = $true
-    url             = $roles.primaryUrl
-    officialUrl     = $roles.officialUrl
-    applyUrl        = $roles.applyUrl
-    admitCardUrl    = $roles.admitCardUrl
-    examCityUrl     = $roles.examCityUrl
-    resultUrl       = $roles.resultUrl
-    loginUrl        = $roles.loginUrl
-    paymentUrl      = $roles.paymentUrl
-    advtNo          = $pageAdvt
-    shortInfo       = $shortInfo
-    totalPost       = $totalPost
-    dates           = @($dates | Select-Object -First 10)
-    fees            = @($fees | Select-Object -First 10)
-    ageLimit        = @($ageLimit | Select-Object -First 6)
-    eligibility     = @($eligibility | Select-Object -First 10)
-    vacancyTables   = @($vacancyTables | Where-Object { $_.rows.Count -gt 0 } | Select-Object -First 3)
-    documents       = @($documents | Select-Object -First 8)
-    highlights      = @($highlights | Select-Object -First 12)
-    actions         = @($cleanActs | Select-Object -First 8)
-    notificationUrl = $roles.notifUrl
+    ok                = $true
+    url               = $roles.primaryUrl
+    officialUrl       = $roles.officialUrl
+    applyUrl          = $roles.applyUrl
+    admitCardUrl      = $roles.admitCardUrl
+    examCityUrl       = $roles.examCityUrl
+    answerKeyUrl      = $roles.answerKeyUrl
+    objectionUrl      = $roles.objectionUrl
+    resultUrl         = $roles.resultUrl
+    loginUrl          = $roles.loginUrl
+    paymentUrl        = $roles.paymentUrl
+    advtNo            = $pageAdvt
+    shortInfo         = $shortInfo
+    totalPost         = $totalPost
+    dates             = @($dates | Select-Object -First 10)
+    fees              = @($fees | Select-Object -First 10)
+    ageLimit          = @($ageLimit | Select-Object -First 6)
+    eligibility       = @($eligibility | Select-Object -First 10)
+    vacancyTables     = @($vacancyTables | Where-Object { $_.rows.Count -gt 0 } | Select-Object -First 3)
+    documents         = @($documents | Select-Object -First 8)
+    documentsRequired = $docSplit.required
+    documentsOptional = $docSplit.optional
+    highlights        = @($highlights | Select-Object -First 12)
+    actions           = @($cleanActs | Select-Object -First 8)
+    notificationUrl   = $roles.notifUrl
   }
   $script:DetailsCache[$targetUrl] = @{ at = (Get-Date); data = $result }
   if ($roles.primaryUrl -and $roles.primaryUrl -ne $targetUrl) {
@@ -1373,6 +1512,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/latestjob/" "forms" 85)) { $all.Add($x) }
   foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admitcard/" "admit_cards" 45)) { $all.Add($x) }
   foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admission/" "admission" 30)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/answerkey/" "answer_keys" 30)) { $all.Add($x) }
   foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/result/" "results" 24)) { $all.Add($x) }
   foreach ($x in (Parse-FastJobSearchers 34)) { $all.Add($x) }
   foreach ($x in (Parse-BiharHelp 16)) { $all.Add($x) }
@@ -1674,6 +1814,8 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $it | Add-Member -NotePropertyName applyUrl -NotePropertyValue $roles.applyUrl -Force
     $it | Add-Member -NotePropertyName admitCardUrl -NotePropertyValue $roles.admitCardUrl -Force
     $it | Add-Member -NotePropertyName examCityUrl -NotePropertyValue $roles.examCityUrl -Force
+    $it | Add-Member -NotePropertyName answerKeyUrl -NotePropertyValue $roles.answerKeyUrl -Force
+    $it | Add-Member -NotePropertyName objectionUrl -NotePropertyValue $roles.objectionUrl -Force
     $it | Add-Member -NotePropertyName resultUrl -NotePropertyValue $roles.resultUrl -Force
     $it | Add-Member -NotePropertyName loginUrl -NotePropertyValue $roles.loginUrl -Force
     $it | Add-Member -NotePropertyName paymentUrl -NotePropertyValue $roles.paymentUrl -Force
@@ -1684,6 +1826,15 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $it | Add-Member -NotePropertyName advtNo -NotePropertyValue $grp.advt -Force
     $it | Add-Member -NotePropertyName verified -NotePropertyValue $true -Force
     $it.verifiedLevel = if ($dom2 -match $script:OfficialGovTldRe -or $dom1 -match $script:OfficialGovTldRe) { "govt" } else { "official" }
+    $srcSet = @($grpItems | ForEach-Object { ($_.id -replace '-.*$', '') }) + @($grpItems | ForEach-Object { Get-UrlHost $_.url } | Where-Object { $_ }) | Select-Object -Unique
+    $srcCnt = [Math]::Max(1, $srcSet.Count)
+    $vNote = if ($it.verifiedLevel -eq "govt") {
+      if ($srcCnt -ge 2) { "🏛️ Direct Govt Verified • Cross-Matched ($srcCnt Sites)" } else { "🏛️ Direct Govt Verified" }
+    } else {
+      if ($srcCnt -ge 2) { "🛡️ Cross-Matched ($srcCnt Sites)" } else { "🛡️ Verified Official Portal" }
+    }
+    $it | Add-Member -NotePropertyName sourceCount -NotePropertyValue $srcCnt -Force
+    $it | Add-Member -NotePropertyName verificationNote -NotePropertyValue $vNote -Force
     if ((@($grpItems | Where-Object { $_.isBihar })).Count -gt 0 -or "$primU $($roles.officialUrl)" -match '(?i)\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration|deledregistration') {
       $it.isBihar = $true
     }
@@ -1750,26 +1901,33 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       $it | Add-Member -NotePropertyName qualification -NotePropertyValue $qual -Force
     }
 
+    $mDocSplit = Split-DocsRequiredOptional @($mergedDocs | Select-Object -First 10) $it.title $it.category
     $detFinal = [PSCustomObject]@{
-      ok              = $true
-      url             = $primU
-      officialUrl     = $roles.officialUrl
-      applyUrl        = $primU
-      loginUrl        = $roles.loginUrl
-      paymentUrl      = $roles.paymentUrl
-      examCityUrl     = $roles.examCityUrl
-      notificationUrl = $roles.notifUrl
-      advtNo          = $grp.advt
-      shortInfo       = $mShort
-      totalPost       = $mTotal
-      dates           = @($mergedDates | Select-Object -First 10)
-      fees            = @($mergedFees | Select-Object -First 10)
-      ageLimit        = @($mergedAge | Select-Object -First 6)
-      eligibility     = @($mergedElig | Select-Object -First 10)
-      vacancyTables   = $mergedTables
-      documents       = @($mergedDocs | Select-Object -First 8)
-      highlights      = @($mergedHigh | Select-Object -First 12)
-      actions         = @($cleanPooled | Select-Object -First 8)
+      ok                = $true
+      url               = $primU
+      officialUrl       = $roles.officialUrl
+      applyUrl          = $primU
+      answerKeyUrl      = $roles.answerKeyUrl
+      objectionUrl      = $roles.objectionUrl
+      loginUrl          = $roles.loginUrl
+      paymentUrl        = $roles.paymentUrl
+      examCityUrl       = $roles.examCityUrl
+      notificationUrl   = $roles.notifUrl
+      advtNo            = $grp.advt
+      shortInfo         = $mShort
+      totalPost         = $mTotal
+      dates             = @($mergedDates | Select-Object -First 10)
+      fees              = @($mergedFees | Select-Object -First 10)
+      ageLimit          = @($mergedAge | Select-Object -First 6)
+      eligibility       = @($mergedElig | Select-Object -First 10)
+      vacancyTables     = $mergedTables
+      documents         = @($mergedDocs | Select-Object -First 8)
+      documentsRequired = $mDocSplit.required
+      documentsOptional = $mDocSplit.optional
+      sourceCount       = $srcCnt
+      verificationNote  = $vNote
+      highlights        = @($mergedHigh | Select-Object -First 12)
+      actions           = @($cleanPooled | Select-Object -First 8)
     }
     $detailsById[$it.id] = $detFinal
     $script:DetailsById[$it.id] = $detFinal
@@ -2247,6 +2405,99 @@ try {
         } else {
           Send-Json $ctx @{ ok = $false; error = "Invalid image format. Use PNG, JPG, WEBP, or SVG." } 400
         }
+        }
+      }
+      elseif ($path -eq "/api/analytics/ping" -and $method -eq "POST") {
+        $body = @{}
+        try { $rawB = Read-Body $req; if ($rawB) { $body = $rawB | ConvertFrom-Json } } catch {}
+        $vid = if ($body.vid) { "$($body.vid)".Substring(0, [Math]::Min(40, "$($body.vid)".Length)) } else { "anon-" + [Guid]::NewGuid().ToString("N").Substring(0,8) }
+        $dev = if ("$($body.dev)" -eq "mobile") { "mobile" } else { "desktop" }
+        $nowDt = (Get-Date)
+        $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+        $dayK = $nowDt.ToString("yyyy-MM-dd")
+        $monK = $nowDt.ToString("yyyy-MM")
+        $yrK  = $nowDt.ToString("yyyy")
+        $st = Read-JsonFile $AnalyticsPath $null
+        if (-not $st) {
+          $st = [PSCustomObject]@{ daily = [PSCustomObject]@{}; monthly = [PSCustomObject]@{}; yearly = [PSCustomObject]@{}; devices = [PSCustomObject]@{ mobile = 0; desktop = 0 }; dayVids = [PSCustomObject]@{}; live = [PSCustomObject]@{} }
+        }
+        $liveNext = [PSCustomObject]@{}
+        foreach ($p in $st.live.PSObject.Properties) {
+          if (($nowMs - [long]$p.Value.ts) -le 120000 -and $p.Name -ne $vid) {
+            $liveNext | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force
+          }
+        }
+        $liveNext | Add-Member -NotePropertyName $vid -NotePropertyValue ([PSCustomObject]@{ ts = $nowMs; dev = $dev }) -Force
+        $st.live = $liveNext
+        $vList = @()
+        if ($st.dayVids.PSObject.Properties[$dayK]) { $vList = @($st.dayVids.$dayK) }
+        if ($vList -notcontains $vid) {
+          $vNext = @($vList) + @($vid)
+          if ($vNext.Count -gt 5000) { $vNext = @($vNext | Select-Object -Last 5000) }
+          $st.dayVids | Add-Member -NotePropertyName $dayK -NotePropertyValue $vNext -Force
+          $dCnt = $(if ($st.daily.PSObject.Properties[$dayK]) { [int]$st.daily.$dayK } else { 0 }) + 1
+          $mCnt = $(if ($st.monthly.PSObject.Properties[$monK]) { [int]$st.monthly.$monK } else { 0 }) + 1
+          $yCnt = $(if ($st.yearly.PSObject.Properties[$yrK]) { [int]$st.yearly.$yrK } else { 0 }) + 1
+          $devCnt = $(if ($st.devices.PSObject.Properties[$dev]) { [int]$st.devices.$dev } else { 0 }) + 1
+          $st.daily | Add-Member -NotePropertyName $dayK -NotePropertyValue $dCnt -Force
+          $st.monthly | Add-Member -NotePropertyName $monK -NotePropertyValue $mCnt -Force
+          $st.yearly | Add-Member -NotePropertyName $yrK -NotePropertyValue $yCnt -Force
+          $st.devices | Add-Member -NotePropertyName $dev -NotePropertyValue $devCnt -Force
+        }
+        $dvNext = [PSCustomObject]@{}
+        $cutD = $nowDt.AddDays(-3).ToString("yyyy-MM-dd")
+        foreach ($p in $st.dayVids.PSObject.Properties) { if ($p.Name -ge $cutD) { $dvNext | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force } }
+        $st.dayVids = $dvNext
+        Write-JsonFile $AnalyticsPath $st
+        Send-Json $ctx @{ ok = $true }
+      }
+      elseif ($path -eq "/api/analytics" -and $method -eq "GET") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
+          $nowDt = (Get-Date)
+          $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+          $dayK = $nowDt.ToString("yyyy-MM-dd")
+          $monK = $nowDt.ToString("yyyy-MM")
+          $yrK  = $nowDt.ToString("yyyy")
+          $st = Read-JsonFile $AnalyticsPath $null
+          if (-not $st) { $st = [PSCustomObject]@{ daily = [PSCustomObject]@{}; monthly = [PSCustomObject]@{}; yearly = [PSCustomObject]@{}; devices = [PSCustomObject]@{ mobile = 0; desktop = 0 }; live = [PSCustomObject]@{} } }
+          $liveCount = 0
+          foreach ($p in $st.live.PSObject.Properties) { if (($nowMs - [long]$p.Value.ts) -le 120000) { $liveCount++ } }
+          $dailySeries = New-Object System.Collections.Generic.List[object]
+          $sum30 = 0; $activeDays = 0
+          for ($d = 29; $d -ge 0; $d--) {
+            $k = $nowDt.AddDays(-$d).ToString("yyyy-MM-dd")
+            $lbl = $nowDt.AddDays(-$d).ToString("dd MMM")
+            $val = if ($st.daily.PSObject.Properties[$k]) { [int]$st.daily.$k } else { 0 }
+            $dailySeries.Add([PSCustomObject]@{ key = $k; label = $lbl; count = $val })
+            $sum30 += $val
+            if ($val -gt 0) { $activeDays++ }
+          }
+          $monthlySeries = New-Object System.Collections.Generic.List[object]
+          for ($m = 11; $m -ge 0; $m--) {
+            $dtM = $nowDt.AddMonths(-$m)
+            $k = $dtM.ToString("yyyy-MM")
+            $val = if ($st.monthly.PSObject.Properties[$k]) { [int]$st.monthly.$k } else { 0 }
+            $monthlySeries.Add([PSCustomObject]@{ key = $k; label = $dtM.ToString("MMM yy"); count = $val })
+          }
+          $yearlySeries = @($st.yearly.PSObject.Properties | Sort-Object Name | ForEach-Object { [PSCustomObject]@{ key = $_.Name; label = $_.Name; count = [int]$_.Value } })
+          $todayCnt = if ($st.daily.PSObject.Properties[$dayK]) { [int]$st.daily.$dayK } else { 0 }
+          $monthCnt = if ($st.monthly.PSObject.Properties[$monK]) { [int]$st.monthly.$monK } else { 0 }
+          $yearCnt  = if ($st.yearly.PSObject.Properties[$yrK]) { [int]$st.yearly.$yrK } else { 0 }
+          $dailyAvg = if ($activeDays -gt 0) { [Math]::Round($sum30 / $activeDays, 1) } else { 0 }
+          Send-Json $ctx @{
+            ok = $true
+            liveVisitors = $liveCount
+            todayVisitors = $todayCnt
+            dailyAvg = $dailyAvg
+            monthlyVisitors = $monthCnt
+            yearlyVisitors = $yearCnt
+            activeDays = $activeDays
+            devices = $st.devices
+            last30Days = @($dailySeries)
+            last12Months = @($monthlySeries)
+            yearlySeries = @($yearlySeries)
+          }
         }
       }
       elseif ($path -eq "/api/custom" -and $method -eq "GET") {

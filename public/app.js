@@ -17,6 +17,10 @@ const state = {
   qualFilter: 'all',
   freshFilter: 'all',
   sortBy: 'bihar_latest',
+  lang: localStorage.getItem('sdc_lang') || 'en',
+  simpleMode: localStorage.getItem('sdc_simple') === '1' || new URLSearchParams(location.search).get('simple') === '1',
+  anRange: 'daily',
+  analyticsData: null,
   onlySaved: false,
   viewMode: localStorage.getItem('sdc_view') || 'grid',
   bookmarks: new Set(JSON.parse(localStorage.getItem('sdc_bookmarks') || '[]')),
@@ -33,6 +37,7 @@ const CAT_LABELS = {
   universities: 'Bihar University',
   forms: 'Form / Vacancy',
   admit_cards: 'Admit Card',
+  answer_keys: 'Answer Key',
   admission: 'Admission',
   scholarships: 'Scholarship',
   offline_forms: 'Offline Form',
@@ -121,6 +126,7 @@ const SECTION_TOGGLES = [
   { id: 'forms', label: '📋 Forms & Jobs' },
   { id: 'admission', label: '🎓 Admission' },
   { id: 'admit_cards', label: '🎫 Admit Cards' },
+  { id: 'answer_keys', label: '🔑 Answer Keys' },
   { id: 'scholarships', label: '🎓 Scholarships' },
   { id: 'offline_forms', label: '📝 Offline Forms' },
   { id: 'schemes', label: '🏛️ Govt Schemes' },
@@ -242,6 +248,8 @@ function updateCounts(all) {
   document.getElementById('countForms').textContent = cForms;
   document.getElementById('countAdmission').textContent = all.filter(x => x.category === 'admission').length;
   document.getElementById('countAdmit').textContent = all.filter(x => x.category === 'admit_cards').length;
+  const akEl = document.getElementById('countAnswerKeys');
+  if (akEl) akEl.textContent = all.filter(x => x.category === 'answer_keys').length;
   document.getElementById('countScholarships').textContent = all.filter(x => x.category === 'scholarships' || (x.category === 'bihar_special' && x.biharType === 'scholarships')).length;
   document.getElementById('countOffline').textContent = all.filter(x => x.category === 'offline_forms').length;
   document.getElementById('countSchemes').textContent = all.filter(x => x.category === 'schemes' || (x.category === 'bihar_special' && x.biharType === 'schemes')).length;
@@ -544,21 +552,125 @@ function getOfficialDomainLabel(it) {
   return m ? m[1].toLowerCase() : '';
 }
 
+const CAT_LABELS_HI = {
+  bihar_special: 'स्पेशल बिहार',
+  jaruri_services: 'जरूरी सेवाएं',
+  universities: 'बिहार विश्वविद्यालय',
+  forms: 'ऑनलाइन फॉर्म / भर्ती',
+  admit_cards: 'एडमिट कार्ड',
+  answer_keys: 'उत्तर कुंजी (Answer Key)',
+  admission: 'एडमिशन (प्रवेश)',
+  scholarships: 'छात्रवृत्ति (Scholarship)',
+  offline_forms: 'ऑफलाइन फॉर्म',
+  schemes: 'सरकारी योजना',
+  govt_portals: 'सरकारी पोर्टल / बजट / PLI',
+  results: 'रिजल्ट / मेरिट लिस्ट',
+  resume_tools: 'रिज्यूमे व फोटो',
+  bg_remover: 'बैकग्राउंड रिमूवर'
+};
+
+function getCatLabel(cat) {
+  if (state.lang === 'hi' && CAT_LABELS_HI[cat]) return CAT_LABELS_HI[cat];
+  return CAT_LABELS[cat] || cat;
+}
+
+const I18N_TABS = {
+  en: {
+    all: 'All', closing_soon: '⏰ Closing in 5 Days', bihar_special: '🗺️ Special Bihar',
+    jaruri_services: '⚡ Jaruri Services', universities: '🏫 Bihar Universities', forms: '📋 Forms & Jobs',
+    admission: '🎓 Admission', admit_cards: '🎫 Admit Cards', answer_keys: '🔑 Answer Keys',
+    scholarships: '🎓 Scholarships', offline_forms: '📝 Offline Forms', schemes: '🏛️ Govt Schemes',
+    govt_portals: '🏢 Govt Portals & Budget/PLI', results: '📊 Results', pinned: '★ Pinned'
+  },
+  hi: {
+    all: 'सभी (All)', closing_soon: '⏰ 5 दिन में अंतिम तिथि', bihar_special: '🗺️ स्पेशल बिहार',
+    jaruri_services: '⚡ जरूरी सेवाएं', universities: '🏫 बिहार विश्वविद्यालय', forms: '📋 फॉर्म व नौकरियां',
+    admission: '🎓 एडमिशन (प्रवेश)', admit_cards: '🎫 एडमिट कार्ड', answer_keys: '🔑 उत्तर कुंजी',
+    scholarships: '🎓 छात्रवृत्ति', offline_forms: '📝 ऑफलाइन फॉर्म', schemes: '🏛️ सरकारी योजनाएं',
+    govt_portals: '🏢 सरकारी पोर्टल व बजट/PLI', results: '📊 रिजल्ट', pinned: '★ पिन किए गए'
+  }
+};
+
+function trUi(en, hi) {
+  return state.lang === 'hi' ? hi : en;
+}
+
+function applySimpleMode() {
+  document.body.classList.toggle('simple-mode', Boolean(state.simpleMode));
+  const btn = document.getElementById('btnSimpleMode');
+  if (btn) {
+    btn.classList.toggle('active', Boolean(state.simpleMode));
+    btn.textContent = state.simpleMode
+      ? trUi('✨ Rich Mode', '✨ रिच मोड')
+      : trUi('⚡ Simple', '⚡ सिंपल मोड');
+  }
+}
+
+function applyLanguageUI() {
+  const isHi = state.lang === 'hi';
+  document.documentElement.lang = isHi ? 'hi' : 'en';
+  const langBtn = document.getElementById('btnLangToggle');
+  if (langBtn) {
+    langBtn.classList.toggle('active', isHi);
+    langBtn.textContent = isHi ? '🌐 English' : '🌐 हिंदी';
+  }
+  const tabMap = I18N_TABS[isHi ? 'hi' : 'en'];
+  document.querySelectorAll('#tabsRow .tab[data-cat]').forEach(btn => {
+    const c = btn.dataset.cat;
+    const cntEl = btn.querySelector('.tab-cnt');
+    if (tabMap[c] && cntEl) {
+      btn.innerHTML = `${esc(tabMap[c])} `;
+      btn.appendChild(cntEl);
+    }
+  });
+  const sInp = document.getElementById('searchInput');
+  if (sInp) {
+    sInp.placeholder = isHi
+      ? 'खोजें: बिहार DElEd, BPSC, छात्रवृत्ति, उत्तर कुंजी, RTPS, योजना, पोर्टल... (Ctrl+K)'
+      : 'Search Magadh, PPU, Patna Univ, RTPS, EPDS 2.0, Answer Key, Scholarship... (Ctrl+K)';
+  }
+  const refBtn = document.getElementById('btnRefresh');
+  if (refBtn) {
+    const ico = refBtn.querySelector('#refreshIcon');
+    refBtn.textContent = '';
+    if (ico) refBtn.appendChild(ico);
+    refBtn.append(document.createTextNode(isHi ? ' रीफ्रेश' : ' Refresh'));
+  }
+  const sortSel = document.getElementById('sortSelect');
+  if (sortSel && sortSel.options.length >= 3) {
+    sortSel.options[0].textContent = isHi ? '🇮🇳 बिहार सबसे पहले (ताज़ा)' : '🇮🇳 Bihar First (Latest)';
+    sortSel.options[1].textContent = isHi ? '🆕 पूरे भारत में ताज़ा' : '🆕 Latest All-India';
+    sortSel.options[2].textContent = isHi ? '⏰ सबसे कम समय शेष' : '⏰ Closing Soonest';
+  }
+  const updEl = document.querySelector('#btnNotifBell span:first-child');
+  if (updEl) updEl.textContent = isHi ? 'अपडेट्स' : 'Updates';
+  const metaEl = document.getElementById('metaInfo');
+  if (metaEl) {
+    metaEl.textContent = isHi
+      ? 'पूरी जानकारी, जरूरी/वैकल्पिक दस्तावेज़ और आधिकारिक लिंक के लिए कार्ड खोलें • हर 1 घंटे में ऑटो-सिंक'
+      : 'Click any card to read details, compulsory/optional documents & official links • Auto-sync every 1 hour';
+  }
+  applySimpleMode();
+  syncAdminUI();
+}
+
 function getActionCtaLabel(it) {
   const applyU = it.applyUrl || it.url || '';
-  if (applyU === '#ai-photo-maker' || /^\.\//.test(applyU)) return 'Open Tool ↗';
+  if (applyU === '#ai-photo-maker' || /^\.\//.test(applyU)) return trUi('Open Tool ↗', 'टूल खोलें ↗');
   if (it.category === 'admit_cards' || /admit|hall-?ticket|exam\s*date|exam\s*city/i.test(it.title || '')) {
-    return /\.pdf(\?|$)/i.test(applyU) ? 'Exam Notice ↗' : 'Admit Card ↗';
+    return /\.pdf(\?|$)/i.test(applyU) ? trUi('Exam Notice ↗', 'परीक्षा सूचना ↗') : trUi('Admit Card ↗', 'एडमिट कार्ड ↗');
   }
-  if (it.category === 'results' || /result|merit|score|answer\s*key|cut\s*off/i.test(it.title || '')) {
-    if (/answer\s*key/i.test(it.title || '')) return 'Answer Key ↗';
-    return /\.pdf(\?|$)/i.test(applyU) ? 'Result PDF ↗' : 'Check Result ↗';
+  if (it.category === 'answer_keys' || /answer\s*key|response\s*sheet|provisional\s*key|objection/i.test(it.title || '')) {
+    return /\.pdf(\?|$)/i.test(applyU) ? trUi('Answer Key PDF ↗', 'उत्तर कुंजी PDF ↗') : trUi('Answer Key ↗', 'उत्तर कुंजी ↗');
   }
-  if (/\.pdf(\?|$)/i.test(applyU)) return 'Notice PDF ↗';
-  if (it.category === 'offline_forms') return 'Offline Form ↗';
-  if (it.category === 'govt_portals') return 'Open Portal / Details ↗';
-  if (['forms', 'admission', 'scholarships', 'schemes'].includes(it.category)) return 'Apply Online ↗';
-  return 'Official Link ↗';
+  if (it.category === 'results' || /result|merit|score|cut\s*off/i.test(it.title || '')) {
+    return /\.pdf(\?|$)/i.test(applyU) ? trUi('Result PDF ↗', 'रिजल्ट PDF ↗') : trUi('Check Result ↗', 'रिजल्ट देखें ↗');
+  }
+  if (/\.pdf(\?|$)/i.test(applyU)) return trUi('Notice PDF ↗', 'सूचना PDF ↗');
+  if (it.category === 'offline_forms') return trUi('Offline Form ↗', 'ऑफलाइन फॉर्म ↗');
+  if (it.category === 'govt_portals') return trUi('Open Portal / Details ↗', 'पोर्टल खोलें ↗');
+  if (['forms', 'admission', 'scholarships', 'schemes'].includes(it.category)) return trUi('Apply Online ↗', 'ऑनलाइन आवेदन ↗');
+  return trUi('Official Link ↗', 'आधिकारिक लिंक ↗');
 }
 
 function matchesQualFilter(it) {
@@ -582,24 +694,31 @@ function buildCardActionPills(it) {
 
   if (it.category === 'admit_cards') {
     const admitU = it.admitCardUrl || it.applyUrl || it.url;
-    addPill('btn-apply', /\.pdf(\?|$)/i.test(admitU) ? '📅 Exam Notice ↗' : '🎫 Admit Card ↗', admitU, 'Download Admit Card / Exam Notice');
-    if (it.examCityUrl) addPill('btn-city', '📍 Exam City ↗', it.examCityUrl, 'Check Exam City Intimation');
-    if (it.loginUrl) addPill('btn-login', '🔐 Login ↗', it.loginUrl, 'Candidate Login');
-    if (it.notifUrl) addPill('btn-notif', '📄 Notice PDF ↗', it.notifUrl, 'Official Exam Notification PDF');
-    if (it.officialUrl) addPill('btn-official', '🏛️ Official Site ↗', it.officialUrl, 'Official Website');
+    addPill('btn-apply', /\.pdf(\?|$)/i.test(admitU) ? trUi('📅 Exam Notice ↗', '📅 परीक्षा सूचना ↗') : trUi('🎫 Admit Card ↗', '🎫 एडमिट कार्ड ↗'), admitU, 'Download Admit Card / Exam Notice');
+    if (it.examCityUrl) addPill('btn-city', trUi('📍 Exam City ↗', '📍 परीक्षा शहर ↗'), it.examCityUrl, 'Check Exam City Intimation');
+    if (it.loginUrl) addPill('btn-login', trUi('🔐 Login ↗', '🔐 लॉगिन ↗'), it.loginUrl, 'Candidate Login');
+    if (it.notifUrl) addPill('btn-notif', trUi('📄 Notice PDF ↗', '📄 सूचना PDF ↗'), it.notifUrl, 'Official Exam Notification PDF');
+    if (it.officialUrl) addPill('btn-official', trUi('🏛️ Official Site ↗', '🏛️ आधिकारिक साइट ↗'), it.officialUrl, 'Official Website');
+  } else if (it.category === 'answer_keys') {
+    const akU = it.answerKeyUrl || it.applyUrl || it.url;
+    addPill('btn-apply', /\.pdf(\?|$)/i.test(akU) ? trUi('🔑 Answer Key PDF ↗', '🔑 उत्तर कुंजी PDF ↗') : trUi('🔑 Answer Key ↗', '🔑 उत्तर कुंजी ↗'), akU, 'Download Answer Key / Response Sheet');
+    if (it.objectionUrl) addPill('btn-pay', trUi('📝 Raise Objection ↗', '📝 आपत्ति दर्ज करें ↗'), it.objectionUrl, 'Raise Objection');
+    if (it.loginUrl) addPill('btn-login', trUi('🔐 Login ↗', '🔐 लॉगिन ↗'), it.loginUrl, 'Candidate Login');
+    if (it.notifUrl) addPill('btn-notif', trUi('📄 Notice PDF ↗', '📄 सूचना PDF ↗'), it.notifUrl, 'Answer Key Notice PDF');
+    if (it.officialUrl) addPill('btn-official', trUi('🏛️ Official Site ↗', '🏛️ आधिकारिक साइट ↗'), it.officialUrl, 'Official Website');
   } else if (it.category === 'results') {
     const resU = it.resultUrl || it.applyUrl || it.url;
-    addPill('btn-apply', getActionCtaLabel(it), resU, 'Check Result / Answer Key');
-    if (it.loginUrl) addPill('btn-login', '🔐 Login ↗', it.loginUrl, 'Candidate Login');
-    if (it.notifUrl) addPill('btn-notif', '📄 Result PDF ↗', it.notifUrl, 'Official Result Notice PDF');
-    if (it.officialUrl) addPill('btn-official', '🏛️ Official Site ↗', it.officialUrl, 'Official Website');
+    addPill('btn-apply', getActionCtaLabel(it), resU, 'Check Result / Merit List');
+    if (it.loginUrl) addPill('btn-login', trUi('🔐 Login ↗', '🔐 लॉगिन ↗'), it.loginUrl, 'Candidate Login');
+    if (it.notifUrl) addPill('btn-notif', trUi('📄 Result PDF ↗', '📄 रिजल्ट PDF ↗'), it.notifUrl, 'Official Result Notice PDF');
+    if (it.officialUrl) addPill('btn-official', trUi('🏛️ Official Site ↗', '🏛️ आधिकारिक साइट ↗'), it.officialUrl, 'Official Website');
   } else {
     const applyU = it.applyUrl || it.url;
     addPill('btn-apply', getActionCtaLabel(it), applyU, 'Direct Apply / Form Link');
-    if (it.loginUrl) addPill('btn-login', '🔐 Login ↗', it.loginUrl, 'Candidate Login');
-    if (it.paymentUrl) addPill('btn-pay', '💳 Pay Fee ↗', it.paymentUrl, 'Exam / Application Fee Payment');
-    if (it.notifUrl) addPill('btn-notif', '📄 Notice PDF ↗', it.notifUrl, 'Official Notification PDF');
-    if (it.officialUrl) addPill('btn-official', '🏛️ Official Site ↗', it.officialUrl, 'Official Website');
+    if (it.loginUrl) addPill('btn-login', trUi('🔐 Login ↗', '🔐 लॉगिन ↗'), it.loginUrl, 'Candidate Login');
+    if (it.paymentUrl) addPill('btn-pay', trUi('💳 Pay Fee ↗', '💳 शुल्क जमा ↗'), it.paymentUrl, 'Exam / Application Fee Payment');
+    if (it.notifUrl) addPill('btn-notif', trUi('📄 Notice PDF ↗', '📄 सूचना PDF ↗'), it.notifUrl, 'Official Notification PDF');
+    if (it.officialUrl) addPill('btn-official', trUi('🏛️ Official Site ↗', '🏛️ आधिकारिक साइट ↗'), it.officialUrl, 'Official Website');
   }
   return btns.join('');
 }
@@ -682,7 +801,7 @@ function renderCards() {
 
   const vBadge = document.getElementById('verifiedCounterChip');
   if (vBadge) {
-    vBadge.textContent = `🛡️ ${renderedList.length} Verified Official Posts`;
+    vBadge.textContent = trUi(`🛡️ ${renderedList.length} Verified Official Posts`, `🛡️ ${renderedList.length} सत्यापित आधिकारिक पोस्ट`);
   }
 
   const grid = document.getElementById('cardsGrid');
@@ -707,23 +826,24 @@ function renderCards() {
       <div>
         <div class="card-top">
           <div class="badge-row">
-            <span class="cat-badge cat-${esc(it.category)}">${esc(CAT_LABELS[it.category] || it.category)}</span>
+            <span class="cat-badge cat-${esc(it.category)}">${esc(getCatLabel(it.category))}</span>
             ${isBiharItem(it) ? '<span class="new-tag" style="background:rgba(249,115,22,.14);color:#c2410c;border-color:rgba(249,115,22,.35)">BIHAR</span>' : ''}
             ${it.closingSoon ? `<span class="urgent-tag">${esc(formatDaysLeft(it.daysLeft))}</span>` : ''}
             ${it.isNew && !it.closingSoon ? '<span class="new-tag">NEW</span>' : ''}
-            ${advtTxt ? `<span class="advt-badge" title="Advertisement / Gyapank Number">📋 Advt / ज्ञापांक: ${esc(advtTxt)}</span>` : ''}
+            ${advtTxt ? `<span class="advt-badge" title="Advertisement / Gyapank Number">📋 ${trUi('Advt', 'विज्ञापन')}: ${esc(advtTxt)}</span>` : ''}
           </div>
           <button type="button" class="mini-btn btn-bm ${isSaved ? 'saved' : ''}" data-bm="${esc(it.id)}" title="${isSaved ? 'Remove from Saved' : 'Bookmark / Save Form'}">${isSaved ? '🔖' : '☆'}</button>
         </div>
         <h3 class="card-title">${esc(it.title)}</h3>
         ${(startTxt || notifDateTxt || lastTxt || amountTxt) ? `
           <div class="card-dates-row">
-            ${startTxt ? `<span class="cd-pill cd-start">🟢 Start: <b>${esc(startTxt)}</b></span>` : ''}
-            ${(!startTxt && notifDateTxt) ? `<span class="cd-pill cd-notif">📅 Notice: <b>${esc(notifDateTxt)}</b></span>` : ''}
-            ${lastTxt ? `<span class="cd-pill cd-last">⏳ Last Date: <b>${esc(lastTxt)}</b></span>` : ''}
+            ${startTxt ? `<span class="cd-pill cd-start">🟢 ${trUi('Start', 'शुरू')}: <b>${esc(startTxt)}</b></span>` : ''}
+            ${(!startTxt && notifDateTxt) ? `<span class="cd-pill cd-notif">📅 ${trUi('Notice', 'सूचना')}: <b>${esc(notifDateTxt)}</b></span>` : ''}
+            ${lastTxt ? `<span class="cd-pill cd-last">⏳ ${trUi('Last Date', 'अंतिम तिथि')}: <b>${esc(lastTxt)}</b></span>` : ''}
             ${amountTxt ? `<span class="cd-pill cd-amount">💰 <b>${esc(amountTxt)}</b></span>` : ''}
           </div>
         ` : ''}
+        ${it.verificationNote ? `<div class="source-match-pill">${esc(it.verificationNote)}</div>` : ''}
         ${qual && (!it.isCustom || ['bihar_special', 'scholarships', 'schemes', 'govt_portals'].includes(it.category)) ? `<div class="qual-pill">🎓 <span><b>${it.category === 'govt_portals' ? 'Ministry / Scope' : 'Eligibility'}:</b> ${esc(qual)}</span></div>` : ''}
         ${it.category === 'universities' && (it.uPurpose || it.uCourse || it.uSem || it.uSession) ? `
           <div class="univ-meta-chips">
@@ -786,23 +906,69 @@ function wireWhatsAppBox(body) {
   }
 }
 
-function buildInteractiveDocChecklist(itemId, docsArr) {
-  if (!docsArr || !docsArr.length) return '';
+function splitDocsClientSide(docsArr, item) {
+  const optRx = /caste|category|sc\/st|\bobc\b|\bncl\b|non-?creamy|\bews\b|income|domicile|niwas|residence|divyang|\bpwd\b|udid|ex-?serviceman|experience|\bnoc\b|\bncc\b|sports|marriage|affidavit|depend|applicable|optional/i;
+  const req = [], opt = [];
+  (docsArr || []).forEach(d => {
+    const c = String(d || '').trim();
+    if (!c) return;
+    if (optRx.test(c)) {
+      const low = c.toLowerCase();
+      let reason = trUi('Sirf laagu hone (reservation / special category / scholarship) par chahiye — sabhi ke liye compulsory nahi.', 'केवल लागू होने (आरक्षण / विशेष श्रेणी / छात्रवृत्ति) पर आवश्यक — सभी के लिए अनिवार्य नहीं।');
+      if (low.includes('ews')) reason = trUi('Sirf General-EWS 10% reservation aur fee chhoot ke liye.', 'केवल जनरल-EWS 10% आरक्षण और शुल्क छूट के लिए।');
+      else if (low.includes('ncl') || low.includes('non-creamy')) reason = trUi('BC/OBC Non-Creamy Layer quota aur age chhoot ke liye.', 'BC/OBC नॉन-क्रीमी लेयर आरक्षण और आयु छूट के लिए।');
+      else if (low.includes('caste') || low.includes('sc/st') || low.includes('obc')) reason = trUi('Sirf Reserved Category (BC/EBC/SC/ST) quota ya scholarship ke liye.', 'केवल आरक्षित वर्ग (BC/EBC/SC/ST) आरक्षण या छात्रवृत्ति के लिए।');
+      else if (low.includes('niwas') || low.includes('domicile') || low.includes('residence')) reason = trUi('Bihar / State quota ya state yojana/scholarship ke liye.', 'बिहार / राज्य निवासी कोटा या राज्य योजना के लिए।');
+      else if (low.includes('income')) reason = trUi('Scholarship income limit ya EWS/NCL banwane ke liye.', 'छात्रवृत्ति आय सीमा या EWS/NCL बनवाने के लिए।');
+      opt.push({ name: c, reason });
+    } else {
+      req.push(c);
+    }
+  });
+  return { req, opt };
+}
+
+function buildInteractiveDocChecklist(itemId, docsArr, docsReq = null, docsOpt = null, itemObj = null) {
+  let reqList = Array.isArray(docsReq) && docsReq.length ? [...docsReq] : [];
+  let optList = Array.isArray(docsOpt) && docsOpt.length ? [...docsOpt] : [];
+  if (!reqList.length && !optList.length) {
+    if (!docsArr || !docsArr.length) return '';
+    const sp = splitDocsClientSide(docsArr, itemObj);
+    reqList = sp.req;
+    optList = sp.opt;
+  }
   const saved = Array.isArray(state.docChecks[itemId]) ? state.docChecks[itemId] : [];
   const checkedSet = new Set(saved);
-  const doneCount = docsArr.filter(d => checkedSet.has(d)).length;
+  const totalCount = reqList.length + optList.length;
+  if (!totalCount) return '';
+  const allVals = [...reqList, ...optList.map(o => o.name)];
+  const doneCount = allVals.filter(d => checkedSet.has(d)).length;
   return `
     <div class="det-box" id="detDocChecklistBox" data-item-id="${esc(itemId)}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <h4 style="margin:0">📄 Zaruri Documents (Tick to Check Customer Docs)</h4>
-        <span class="doc-progress-pill" id="docReadyCounter">${doneCount} / ${docsArr.length} Ready ${doneCount === docsArr.length ? '✅' : ''}</span>
+        <h4 style="margin:0">📄 ${trUi('Documents Checklist (Required Pehle, Optional Neeche Reason ke Saath)', 'दस्तावेज़ सूची (अनिवार्य पहले, वैकल्पिक कारण सहित नीचे)')}</h4>
+        <span class="doc-progress-pill" id="docReadyCounter">${doneCount} / ${totalCount} ${trUi('Ready', 'तैयार')} ${doneCount === totalCount ? '✅' : ''}</span>
       </div>
-      <div class="doc-checklist">
-        ${docsArr.map(d => {
-          const isCh = checkedSet.has(d);
-          return `<label class="doc-check-item ${isCh ? 'checked' : ''}"><input type="checkbox" value="${esc(d)}" ${isCh ? 'checked' : ''} /><span>${esc(d)}</span></label>`;
-        }).join('')}
-      </div>
+      ${reqList.length ? `
+        <div class="doc-group-title req">✅ ${trUi(`Required / Compulsory Documents (${reqList.length} — Sabko Chahiye)`, `अनिवार्य दस्तावेज़ (${reqList.length} — सभी के लिए जरूरी)`)}</div>
+        <div class="doc-checklist">
+          ${reqList.map(d => {
+            const isCh = checkedSet.has(d);
+            return `<label class="doc-check-item ${isCh ? 'checked' : ''}"><input type="checkbox" value="${esc(d)}" ${isCh ? 'checked' : ''} /><span>${esc(d)}</span></label>`;
+          }).join('')}
+        </div>
+      ` : ''}
+      ${optList.length ? `
+        <div class="doc-group-title opt">🟡 ${trUi(`Optional / Case-Wise Documents (${optList.length} — Kyu Chahiye?)`, `वैकल्पिक दस्तावेज़ (${optList.length} — क्यों चाहिए?)`)}</div>
+        <div class="doc-checklist">
+          ${optList.map(o => {
+            const name = typeof o === 'string' ? o : (o.name || '');
+            const reason = typeof o === 'object' && o.reason ? o.reason : trUi('Sirf reservation / special category claim karne par zaruri.', 'केवल आरक्षण या विशेष श्रेणी लाभ के लिए आवश्यक।');
+            const isCh = checkedSet.has(name);
+            return `<label class="doc-check-item optional ${isCh ? 'checked' : ''}"><div class="doc-check-main"><input type="checkbox" value="${esc(name)}" ${isCh ? 'checked' : ''} /><span>${esc(name)}</span></div><div class="doc-reason">ℹ️ <b>${trUi('Kyu chahiye', 'क्यों चाहिए')}:</b> ${esc(reason)}</div></label>`;
+          }).join('')}
+        </div>
+      ` : ''}
     </div>`;
 }
 
@@ -825,28 +991,31 @@ function wireInteractiveDocChecklist(body, itemId) {
 }
 
 function buildOfficialLinksBanner(item, det) {
-  const applyHref = item.applyUrl || item.admitCardUrl || item.resultUrl || (det && det.applyUrl) || item.url;
+  const applyHref = item.answerKeyUrl || item.applyUrl || item.admitCardUrl || item.resultUrl || (det && (det.answerKeyUrl || det.applyUrl)) || item.url;
+  const objHref = (det && det.objectionUrl) || item.objectionUrl || '';
   const officialHref = (det && det.officialUrl) || item.officialUrl || '';
   const notifHref = (det && det.notificationUrl) || item.notifUrl || '';
   const loginHref = (det && det.loginUrl) || item.loginUrl || '';
   const payHref = (det && det.paymentUrl) || item.paymentUrl || '';
   const cityHref = (det && det.examCityUrl) || item.examCityUrl || '';
   const advt = (det && det.advtNo) || item.advtNo || '';
+  const vNote = (det && det.verificationNote) || item.verificationNote || '';
   const dom = getOfficialDomainLabel(item) || (officialHref.match(/^https?:\/\/([^/:?#]+)/i)?.[1] || '');
   return `
     <div class="det-official-banner">
       <div>
-        <div style="font-size:12px;font-weight:700;color:var(--green)">🛡️ Verified Official Portal${advt ? ` • 📋 Advt / ज्ञापांक: ${esc(advt)}` : ''}</div>
+        <div style="font-size:12px;font-weight:700;color:var(--green)">${esc(vNote || '🛡️ Verified Official Portal')}${advt ? ` • 📋 Advt / ज्ञापांक: ${esc(advt)}` : ''}</div>
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${dom ? `Official Site: <b>${esc(dom)}</b>` : 'Direct Official Portal'}${item.pubDate ? ` • Notice Date: ${esc(item.pubDate)}` : ''}</div>
       </div>
       <div class="det-official-btns">
         <a class="btn btn-primary" href="${esc(applyHref)}" target="_blank" rel="noopener">🚀 ${esc(getActionCtaLabel(item))}</a>
-        ${cityHref && cityHref !== applyHref ? `<a class="btn btn-outline" href="${esc(cityHref)}" target="_blank" rel="noopener">📍 Exam City ↗</a>` : ''}
-        ${loginHref && loginHref !== applyHref ? `<a class="btn btn-outline" href="${esc(loginHref)}" target="_blank" rel="noopener">🔐 Login ↗</a>` : ''}
-        ${payHref && payHref !== applyHref ? `<a class="btn btn-outline" href="${esc(payHref)}" target="_blank" rel="noopener">💳 Pay Fee ↗</a>` : ''}
-        ${notifHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">📄 Notice PDF ↗</a>` : ''}
-        ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">🏛️ Official Website ↗</a>` : ''}
-        <button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 Copy Link</button>
+        ${objHref && objHref !== applyHref ? `<a class="btn btn-outline" href="${esc(objHref)}" target="_blank" rel="noopener">📝 ${trUi('Raise Objection ↗', 'आपत्ति दर्ज ↗')}</a>` : ''}
+        ${cityHref && cityHref !== applyHref ? `<a class="btn btn-outline" href="${esc(cityHref)}" target="_blank" rel="noopener">📍 ${trUi('Exam City ↗', 'परीक्षा शहर ↗')}</a>` : ''}
+        ${loginHref && loginHref !== applyHref ? `<a class="btn btn-outline" href="${esc(loginHref)}" target="_blank" rel="noopener">🔐 ${trUi('Login ↗', 'लॉगिन ↗')}</a>` : ''}
+        ${payHref && payHref !== applyHref ? `<a class="btn btn-outline" href="${esc(payHref)}" target="_blank" rel="noopener">💳 ${trUi('Pay Fee ↗', 'शुल्क जमा ↗')}</a>` : ''}
+        ${notifHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">📄 ${trUi('Notice PDF ↗', 'सूचना PDF ↗')}</a>` : ''}
+        ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">🏛️ ${trUi('Official Website ↗', 'आधिकारिक साइट ↗')}</a>` : ''}
+        <button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 ${trUi('Copy Link', 'लिंक कॉपी')}</button>
       </div>
     </div>`;
 }
@@ -901,7 +1070,7 @@ async function openItemDetails(item) {
         ${item.eligibility ? `<div class="det-box"><h4>🎓 Kon Apply Kar Sakta Hai (Eligibility)</h4><p>${esc(item.eligibility)}</p></div>` : ''}
         ${item.ageLimit ? `<div class="det-box"><h4>🎂 Age / Tenure</h4><p>${esc(item.ageLimit)}</p></div>` : ''}
       </div>
-      ${buildInteractiveDocChecklist(item.id, customDocs)}
+      ${buildInteractiveDocChecklist(item.id, customDocs, item.documentsRequired, item.documentsOptional, item)}
       ${renderWhatsAppBox(waText)}
     `;
     wireInteractiveDocChecklist(body, item.id);
@@ -951,7 +1120,7 @@ async function openItemDetails(item) {
         </div>
       </div>
     `).join('');
-    const docsHtml = buildInteractiveDocChecklist(item.id, docsArr);
+    const docsHtml = buildInteractiveDocChecklist(item.id, docsArr, det.documentsRequired, det.documentsOptional, item);
     const actionsHtml = (det.actions && det.actions.length)
       ? `<div class="det-box"><h4>🔗 All Verified Official Portal Links</h4><div class="det-actions">${det.actions.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)} ↗</a>`).join('')}</div></div>`
       : '';
@@ -1031,16 +1200,18 @@ function syncAdminUI() {
     const anyStudioBtnVisible = !hideDoc || !hideAiStudio;
     heroDock.classList.toggle('hidden', !anyStudioBtnVisible);
   }
+  const anBox = document.getElementById('adminAnalyticsBox');
+  if (anBox) anBox.classList.toggle('hidden', !isAdm);
 
   const hTitle = document.getElementById('heroTitle');
   const hSub = document.getElementById('heroSub');
   if (hTitle && hSub) {
     if (!hideAiStudio || !hideDoc) {
-      hTitle.textContent = 'Sarkari Forms, Universities & Digital Studio — Ek Jagah';
-      hSub.textContent = 'Har post par Verified Official Website + Direct Apply Link — aur Admin Studio Tools.';
+      hTitle.textContent = trUi('Sarkari Forms, Universities & Digital Studio — Ek Jagah', 'सरकारी फॉर्म, विश्वविद्यालय व डिजिटल स्टूडियो — एक जगह');
+      hSub.textContent = trUi('Har post par Verified Official Website + Direct Apply Link — aur Admin Studio Tools.', 'हर पोस्ट पर सत्यापित आधिकारिक वेबसाइट + डायरेक्ट लिंक और एडमिन स्टूडियो टूल्स।');
     } else {
-      hTitle.textContent = 'Verified Sarkari Forms, Bihar Portals & Direct Apply Links';
-      hSub.textContent = 'Har post par Official Website + Direct Apply Link, Qualification, Last Date aur Category Fee — 100% verified portals.';
+      hTitle.textContent = trUi('Verified Sarkari Forms, Bihar Portals & Direct Apply Links', 'सत्यापित सरकारी फॉर्म, बिहार पोर्टल व डायरेक्ट आवेदन लिंक');
+      hSub.textContent = trUi('Har post par Official Website + Direct Link, Qualification, Last Date aur Category Documents — 100% verified portals.', 'हर पोस्ट पर आधिकारिक वेबसाइट, योग्यता, अंतिम तिथि और जरूरी/वैकल्पिक दस्तावेज़ — 100% सत्यापित पोर्टल।');
     }
   }
 
@@ -1628,6 +1799,102 @@ if (btnLockAiOnly) {
   });
 }
 
+function renderAnalyticsChart(data) {
+  const wrap = document.getElementById('analyticsChartWrap');
+  if (!wrap || !data) return;
+  const series = state.anRange === 'monthly'
+    ? (data.last12Months || [])
+    : state.anRange === 'yearly'
+      ? (data.yearlySeries || [])
+      : (data.last30Days || []);
+  if (!series.length) {
+    wrap.innerHTML = '<div class="hint" style="padding:18px;text-align:center">Abhi visitor history jama ho rahi hai...</div>';
+    return;
+  }
+  const W = 620, H = 175, padL = 34, padR = 12, padT = 16, padB = 26;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const maxVal = Math.max(4, ...series.map(s => Number(s.count || 0)));
+  const stepX = chartW / Math.max(1, series.length);
+  const barW = Math.max(5, Math.min(28, stepX * 0.58));
+
+  const pts = series.map((s, i) => {
+    const cx = padL + i * stepX + stepX / 2;
+    const v = Number(s.count || 0);
+    const cy = padT + chartH - (v / maxVal) * chartH;
+    return { x: cx, y: cy, v, label: s.label, key: s.key };
+  });
+  const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${(padT + chartH).toFixed(1)} L${pts[0].x.toFixed(1)},${(padT + chartH).toFixed(1)} Z`;
+
+  const gridYs = [0, 0.5, 1].map(f => {
+    const gy = padT + chartH * (1 - f);
+    const gVal = Math.round(maxVal * f);
+    return `<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W - padR}" y2="${gy.toFixed(1)}" stroke="currentColor" stroke-opacity="0.1" /><text x="${padL - 5}" y="${(gy + 3).toFixed(1)}" font-size="9.5" text-anchor="end" fill="currentColor" opacity="0.55">${gVal}</text>`;
+  }).join('');
+
+  const barsSvg = pts.map((p, idx) => {
+    const bh = Math.max(2, padT + chartH - p.y);
+    const bx = p.x - barW / 2;
+    const showLbl = series.length <= 12 || idx % 5 === 0 || idx === series.length - 1;
+    return `<g class="an-bar-g">
+      <rect x="${bx.toFixed(1)}" y="${p.y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="var(--primary)" fill-opacity="0.28"><title>${esc(p.label)}: ${p.v} visitors</title></rect>
+      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.v > 0 ? 3.2 : 1.8}" fill="var(--primary)"><title>${esc(p.label)}: ${p.v} visitors</title></circle>
+      ${showLbl ? `<text x="${p.x.toFixed(1)}" y="${H - 6}" font-size="9.5" text-anchor="middle" fill="currentColor" opacity="0.65">${esc(p.label)}</text>` : ''}
+    </g>`;
+  }).join('');
+
+  wrap.innerHTML = `
+    <svg class="an-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Visitor Trend Chart">
+      <defs>
+        <linearGradient id="anAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2563eb" stop-opacity="0.25" />
+          <stop offset="100%" stop-color="#2563eb" stop-opacity="0.01" />
+        </linearGradient>
+      </defs>
+      ${gridYs}
+      <path d="${areaD}" fill="url(#anAreaGrad)" />
+      <path d="${lineD}" fill="none" stroke="var(--primary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      ${barsSvg}
+    </svg>`;
+}
+
+async function loadAnalyticsDashboard() {
+  if (!state.isAdmin || !state.hasApi) return;
+  try {
+    const res = await fetchJson('./api/analytics');
+    if (!res || !res.ok) return;
+    state.analyticsData = res;
+    document.getElementById('anLive').textContent = res.liveVisitors ?? 0;
+    document.getElementById('anToday').textContent = res.todayVisitors ?? 0;
+    document.getElementById('anDailyAvg').textContent = res.dailyAvg ?? 0;
+    document.getElementById('anMonthly').textContent = res.monthlyVisitors ?? 0;
+    document.getElementById('anYearly').textContent = res.yearlyVisitors ?? 0;
+    const dev = res.devices || { mobile: 0, desktop: 0 };
+    const sp = document.getElementById('anDevicesSplit');
+    if (sp) sp.textContent = `📱 Mobile: ${dev.mobile || 0} • 💻 Desktop: ${dev.desktop || 0} (${res.activeDays || 0} active days)`;
+    renderAnalyticsChart(res);
+  } catch {}
+}
+
+function sendVisitorPing() {
+  if (!state.hasApi) return;
+  try {
+    let vid = sessionStorage.getItem('sdc_vid');
+    if (!vid) {
+      vid = `v_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+      sessionStorage.setItem('sdc_vid', vid);
+    }
+    const dev = window.innerWidth <= 768 ? 'mobile' : 'desktop';
+    fetch('./api/analytics/ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vid, dev }),
+      keepalive: true
+    }).catch(() => {});
+  } catch {}
+}
+
 function openCafeSettings() {
   if (!state.isAdmin) return openAdminModal();
   document.getElementById('inputCafeName').value = state.config.cafeName || 'Sargam Digital Cafe';
@@ -1640,7 +1907,29 @@ function openCafeSettings() {
   document.getElementById('curAdminPass').value = '';
   document.getElementById('newAdminPass').value = '';
   openModal('modalSettings');
+  loadAnalyticsDashboard();
 }
+document.querySelectorAll('#anRangeBtns [data-an-range]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.anRange = btn.dataset.anRange;
+    document.querySelectorAll('#anRangeBtns [data-an-range]').forEach(b => b.classList.toggle('active', b.dataset.anRange === state.anRange));
+    if (state.analyticsData) renderAnalyticsChart(state.analyticsData);
+    else loadAnalyticsDashboard();
+  });
+});
+document.getElementById('btnRefreshAnalytics')?.addEventListener('click', loadAnalyticsDashboard);
+document.getElementById('btnLangToggle')?.addEventListener('click', () => {
+  state.lang = state.lang === 'hi' ? 'en' : 'hi';
+  localStorage.setItem('sdc_lang', state.lang);
+  applyLanguageUI();
+  renderCards();
+});
+document.getElementById('btnSimpleMode')?.addEventListener('click', () => {
+  state.simpleMode = !state.simpleMode;
+  localStorage.setItem('sdc_simple', state.simpleMode ? '1' : '0');
+  applySimpleMode();
+  showToast(state.simpleMode ? '⚡ Simple Fast Mode ON!' : '✨ Rich Mode ON!');
+});
 document.getElementById('btnCafeSettings').addEventListener('click', openCafeSettings);
 document.getElementById('logoTrigger').addEventListener('click', () => {
   if (state.isAdmin) openCafeSettings();
@@ -1923,10 +2212,14 @@ document.getElementById('cardsGrid').addEventListener('click', async e => {
   }
 });
 
-syncAdminUI();
+applyLanguageUI();
 updateClock();
 setInterval(updateClock, 1000);
-loadAll().then(() => checkUrlResetToken());
+loadAll().then(() => {
+  checkUrlResetToken();
+  setTimeout(sendVisitorPing, 1100);
+});
+setInterval(() => { if (!document.hidden) sendVisitorPing(); }, 45 * 1000);
 setInterval(() => loadFeeds(false), 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && (Date.now() - lastFeedCheckAt) > 5 * 60 * 1000) {
