@@ -1,5 +1,21 @@
 const COOKIE_NAME = 'sdc_admin';
 
+function makePostSlug(title, id = '') {
+  let s = String(title || '').replace(/^(?:BPSC\s*Official|BSSC\s*Official|BPSSC\s*Official|BTSC\s*Official)\s*:\s*/i, '');
+  s = s.replace(/\|\s*Last\s*Date.*$/i, '').replace(/\[[^\]]+\]/g, ' ').replace(/&/g, ' and ').toLowerCase();
+  s = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (s.length > 72) {
+    const cut = s.slice(0, 72);
+    s = s[72] && s[72] !== '-' && cut.includes('-') ? cut.slice(0, cut.lastIndexOf('-')) : cut;
+    s = s.replace(/^-+|-+$/g, '');
+  }
+  if (s.length < 6) {
+    const tail = String(id || 'update').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    s = tail ? `post-${tail}` : 'sargam-update';
+  }
+  return s;
+}
+
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -619,6 +635,7 @@ export async function onRequest(context) {
 
       const newItem = {
         id: `cust-${crypto.randomUUID().slice(0, 8)}`,
+        slug: makePostSlug(title, ''),
         title,
         category: body.category ? String(body.category) : 'forms',
         url: itemUrl,

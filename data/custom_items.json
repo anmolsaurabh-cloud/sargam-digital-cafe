@@ -14,7 +14,8 @@
         "seats":  "",
         "docs":  "",
         "pinned":  true,
-        "source":  "Sargam Cafe"
+        "source":  "Sargam Cafe",
+        "slug":  "bihar-one"
     },
     {
         "id":  "jar-rtps-bihar",
@@ -27,7 +28,8 @@
         "summary":  "Bihar ke sabhi Praman Patra (Jaati, Aay, Niwas, Non-Creamy Layer, EWS, Character Certificate) online apply aur certificate download karne ka official portal.",
         "fee":  "Govt Fee: Rs. 0/- (Free Online Service)",
         "eligibility":  "Sabhi Bihar Niwasi (Male / Female / Student)",
-        "docs":  "Aadhaar Card, Passport Size Photo, Self-Declaration (Shapath Patra), Mobile Number"
+        "docs":  "Aadhaar Card, Passport Size Photo, Self-Declaration (Shapath Patra), Mobile Number",
+        "slug":  "rtps-bihar-serviceplus-jaati-aay-niwas-ncl-ews"
     },
     {
         "id":  "jar-epds2-bihar",
@@ -40,7 +42,8 @@
         "summary":  "Naya active Bihar Ration Card Portal (EPDS 2.0 / Smart PDS). Naya Ration Card apply, member add/delete, status check, Aadhaar seeding aur e-KYC status dekhein. (RCMS Portal: https://rconline.bihar.gov.in/)",
         "fee":  "Govt Fee: Rs. 0/- (Free Online)",
         "eligibility":  "Bihar ke Patra Parivar (Ration Card Apply / Member Add / Sudhar)",
-        "docs":  "Sabhi Parivar Sadasyo ka Aadhaar, Bank Passbook, RTPS Niwas \u0026 Aay Praman Patra, Parivar Photo"
+        "docs":  "Sabhi Parivar Sadasyo ka Aadhaar, Bank Passbook, RTPS Niwas \u0026 Aay Praman Patra, Parivar Photo",
+        "slug":  "bihar-smart-pds-2-0-epds-2-0-ration-card-portal"
     },
     {
         "id":  "jar-aadhaar",
@@ -53,7 +56,8 @@
         "summary":  "Aadhaar Card PDF download, Order PVC Aadhaar Card (Rs. 50), Online Address Update, Document Update, aur Bank Seeding Status check karein.",
         "fee":  "Download: Free | PVC Card: Rs. 50/- | Address Update: Rs. 50/- | Document Update: Free/Rs. 50/-",
         "eligibility":  "Sabhi Aadhaar Card Holders (Mobile OTP se)",
-        "docs":  "Aadhaar Number + Registered Mobile OTP (Address update ke liye Bijli Bill / Ration Card / Voter ID / Niwas)"
+        "docs":  "Aadhaar Number + Registered Mobile OTP (Address update ke liye Bijli Bill / Ration Card / Voter ID / Niwas)",
+        "slug":  "myaadhaar-uidai-download-pvc-card-address-update"
     },
     {
         "id":  "jar-pan-nsdl",
@@ -66,7 +70,8 @@
         "summary":  "Naya PAN Card (Form 49A), PAN Correction / Photo-Signature update, aur Lost PAN Reprint apply karne ke liye.",
         "fee":  "New PAN / Correction Fee: Rs. 107/- (Govt Portal Fee) | e-PAN: Rs. 66/- | Reprint: Rs. 50/-",
         "eligibility":  "All Indian Citizens (Minor \u0026 Adult)",
-        "docs":  "Aadhaar Card, 2 Passport Photo, White Paper par Signature, Mobile \u0026 Email ID"
+        "docs":  "Aadhaar Card, 2 Passport Photo, White Paper par Signature, Mobile \u0026 Email ID",
+        "slug":  "pan-card-apply-correction-reprint-nsdl-protean"
     },
     {
         "id":  "jar-pan-uti",
@@ -79,7 +84,8 @@
         "summary":  "UTIITSL ke madhyam se PAN Card apply, e-PAN download, correction aur application status track karein.",
         "fee":  "Govt Portal Fee: Rs. 107/- (Physical + e-PAN)",
         "eligibility":  "All Indian Citizens",
-        "docs":  "Aadhaar Card, 2 Photo, Signature"
+        "docs":  "Aadhaar Card, 2 Photo, Signature",
+        "slug":  "pan-card-services-and-status-utiitsl"
     },
     {
         "id":  "jar-voter",
@@ -93,7 +99,8 @@
         "fee":  "Govt Fee: Rs. 0/- (Free Online)",
         "eligibility":  "18 Years ya usse upar ke Indian Citizens",
         "ageLimit":  "Minimum Age: 18 Years",
-        "docs":  "Aadhaar Card, Passport Size Photo, Age Proof (10th/Birth), Address Proof, Mobile Number"
+        "docs":  "Aadhaar Card, Passport Size Photo, Age Proof (10th/Birth), Address Proof, Mobile Number",
+        "slug":  "voter-id-portal-eci-form-6-new-voter-and-epic-download"
     },
     {
         "id":  "jar-ayushman",
@@ -106,7 +113,8 @@
         "summary":  "5 Lakh tak muft ilaj ke liye Ayushman Card list me naam check karein, e-KYC complete karein aur Ayushman Card PDF download karein.",
         "fee":  "Govt Fee: Rs. 0/- (Free)",
         "eligibility":  "Ration Card Holders / SECC 2011 Beneficiaries / Senior Citizens (70+)",
-        "docs":  "Ration Card / Family ID, Aadhaar Card + Mobile OTP / Biometric Fingerprint"
+        "docs":  "Ration Card / Family ID, Aadhaar Card + Mobile OTP / Biometric Fingerprint",
+        "slug":  "ayushman-bharat-card-pm-jay-list-check-and-download"
     },
     {
         "id":  "jar-biharbhumi",
@@ -119,7 +127,8 @@
         "summary":  "Bihar zameen ka Jamabandi Panji dekhein, Online Lagan (Rasid) katein, Dakhil Kharij (Mutation) apply karein aur Parimarjan Plus se sudhar karein.",
         "fee":  "Status / Jamabandi View: Free | Online Lagan: Zameen ke hisab se",
         "eligibility":  "Bihar Land Owners / Raiyat",
-        "docs":  "Khata / Khesra / Mauza / Jamabandi Number, Kewala / Sale Deed PDF (Mutation ke liye)"
+        "docs":  "Khata / Khesra / Mauza / Jamabandi Number, Kewala / Sale Deed PDF (Mutation ke liye)",
+        "slug":  "bihar-bhumi-jamabandi-lagan-dakhil-kharij-parimarjan"
     },
     {
         "id":  "jar-parivahan",
@@ -133,7 +142,8 @@
         "fee":  "LL + DL Fee: RTO rules ke anusar (Approx Rs. 740/- se Rs. 1200/-)",
         "eligibility":  "18+ Years (Non-Gear 16+)",
         "ageLimit":  "Minimum Age: 18 Years",
-        "docs":  "Aadhaar Card (Mobile linked), Passport Photo, Signature, Blood Group, Age \u0026 Address Proof"
+        "docs":  "Aadhaar Card (Mobile linked), Passport Photo, Signature, Blood Group, Age \u0026 Address Proof",
+        "slug":  "parivahan-sewa-driving-licence-rc-and-traffic-challan"
     },
     {
         "id":  "jar-passport",
@@ -146,7 +156,8 @@
         "summary":  "Naya Passport ya Renewal apply karne, fee payment aur PSK/POPSK appointment slot book karne ka official portal.",
         "fee":  "Normal 36 Pages: Rs. 1500/- | Tatkaal: Rs. 3500/- | Minor: Rs. 1000/-",
         "eligibility":  "All Indian Citizens",
-        "docs":  "Aadhaar Card, PAN Card, 10th Marksheet (ECNR ke liye), Birth Certificate / Voter ID"
+        "docs":  "Aadhaar Card, PAN Card, 10th Marksheet (ECNR ke liye), Birth Certificate / Voter ID",
+        "slug":  "passport-seva-fresh-renewal-apply-and-appointment"
     },
     {
         "id":  "jar-eshram",
@@ -160,7 +171,8 @@
         "fee":  "Govt Fee: Rs. 0/- (Free)",
         "eligibility":  "Unorganised Workers (Age 16 to 59 Years, Non-EPFO/ESIC)",
         "ageLimit":  "16 to 59 Years",
-        "docs":  "Aadhaar (Mobile linked / Finger), Bank Passbook + IFSC, Nominee Details"
+        "docs":  "Aadhaar (Mobile linked / Finger), Bank Passbook + IFSC, Nominee Details",
+        "slug":  "e-shram-card-registration-update-and-download"
     },
     {
         "id":  "jar-csc",
@@ -173,7 +185,8 @@
         "summary":  "VLE Digital Seva portal â€” Banking, Insurance, Electricity Bill, Ticket aur sabhi G2C/B2C services.",
         "fee":  "VLE Portal Service Charge",
         "eligibility":  "Registered CSC VLE Only",
-        "docs":  "CSC ID \u0026 Password / Wallet PIN"
+        "docs":  "CSC ID \u0026 Password / Wallet PIN",
+        "slug":  "digital-seva-csc-portal-login"
     },
     {
         "id":  "jar-digilocker",
@@ -186,7 +199,8 @@
         "summary":  "10th/12th Marksheet, Bihar Board, CBSE, Driving Licence, RC, PAN aur certificates digital format me download karein.",
         "fee":  "Govt Fee: Rs. 0/- (Free)",
         "eligibility":  "All Aadhaar Linked Citizens \u0026 Students",
-        "docs":  "Aadhaar / Mobile Number + Security PIN"
+        "docs":  "Aadhaar / Mobile Number + Security PIN",
+        "slug":  "digilocker-marksheet-dl-rc-certificate-download"
     },
     {
         "id":  "uni-magadh-portal",
@@ -204,7 +218,8 @@
         "summary":  "Magadh University Bodh Gaya ka official student portal: UG/PG Examination Fee, Vocational Admission, Registration aur Payments.",
         "fee":  "Course \u0026 University Notification ke anusar Exam Fee",
         "eligibility":  "Magadh University Regular / Vocational UG \u0026 PG Students",
-        "docs":  "University Registration Number, Roll Number, Photo, Signature, Previous Marksheet"
+        "docs":  "University Registration Number, Roll Number, Photo, Signature, Previous Marksheet",
+        "slug":  "magadh-university-student-services-and-exam-portal"
     },
     {
         "id":  "uni-magadh-pg",
@@ -222,7 +237,8 @@
         "summary":  "Magadh University PG Online Admission form, merit list aur seat allotment Samarth portal.",
         "fee":  "Merit / Admission Fee University Rules ke anusar",
         "eligibility":  "Graduation Pass Students (BA/BSc/BCom)",
-        "docs":  "Graduation Marksheet, CLC/TC, Migration, Aadhaar, Photo, Signature, Caste/Income/Niwas"
+        "docs":  "Graduation Marksheet, CLC/TC, Migration, Aadhaar, Photo, Signature, Caste/Income/Niwas",
+        "slug":  "magadh-university-pg-admission-samarth-portal"
     },
     {
         "id":  "uni-ppu-online",
@@ -240,7 +256,8 @@
         "summary":  "Patliputra University ka official portal: UG/PG Examination Form, Admit Card download (Sem 1/2/3/5), Payment Receipt aur Form Search.",
         "fee":  "Gen/BC-II: Rs. 600/- | BC-I/SC/ST: Rs. 500/- (Notification ke anusar)",
         "eligibility":  "PPU Patna ke Sabhi Registered UG/PG Students",
-        "docs":  "Registration Number / Exam Form Number, Date of Birth, Fee Receipt"
+        "docs":  "Registration Number / Exam Form Number, Date of Birth, Fee Receipt",
+        "slug":  "patliputra-university-ppu-exam-form-admit-card-and-portal"
     },
     {
         "id":  "uni-ppu-adm",
@@ -258,7 +275,8 @@
         "summary":  "PPU UG/PG/Vocational Online Admission Form, Offer Letter download aur Merit List check.",
         "fee":  "Application Fee: Approx Rs. 300/- to Rs. 600/-",
         "eligibility":  "12th Pass (UG ke liye) / Graduation Pass (PG ke liye)",
-        "docs":  "10th \u0026 12th/Grad Marksheet, Photo, Signature, Aadhaar, Caste/EWS/CLC"
+        "docs":  "10th \u0026 12th/Grad Marksheet, Photo, Signature, Aadhaar, Caste/EWS/CLC",
+        "slug":  "patliputra-university-ppu-admission-portal-and-merit-list"
     },
     {
         "id":  "uni-ppu-result",
@@ -276,7 +294,8 @@
         "summary":  "PPU UG/PG Regular \u0026 Vocational courses ke examination results aur marksheet download karein.",
         "fee":  "Free Online Check",
         "eligibility":  "PPU Exam Appeared Students",
-        "docs":  "Session, Exam Type, Course, Roll Number, Father/Mother Name"
+        "docs":  "Session, Exam Type, Course, Roll Number, Father/Mother Name",
+        "slug":  "patliputra-university-ppu-online-results-portal"
     },
     {
         "id":  "uni-patna-adm",
@@ -294,7 +313,8 @@
         "summary":  "Patna University UG/PG/Vocational Admission Form 2026, Entrance Test aur Merit List Portal.",
         "fee":  "General/OBC/SC/ST: Rs. 1100/- (Approx as per PU Prospectus)",
         "eligibility":  "12th Pass (min 45%) for UG | Graduation for PG",
-        "docs":  "10th/12th/Grad Marksheet, Aadhaar, Photo, Signature, Caste/EWS/CLC"
+        "docs":  "10th/12th/Grad Marksheet, Aadhaar, Photo, Signature, Caste/EWS/CLC",
+        "slug":  "patna-university-pu-admission-portal-2026"
     },
     {
         "id":  "uni-patna-exam",
@@ -312,7 +332,8 @@
         "summary":  "Patna University Exam Form, Admit Card, Exam Schedule aur Semester Results portal.",
         "fee":  "Exam Form Fee University Rules ke anusar",
         "eligibility":  "Patna University Enrolled Students",
-        "docs":  "University Roll Number / Registration Number, Exam Fee Receipt"
+        "docs":  "University Roll Number / Registration Number, Exam Fee Receipt",
+        "slug":  "patna-university-pu-examination-admit-card-and-results"
     },
     {
         "id":  "adm-ofss-bihar",
@@ -325,7 +346,8 @@
         "summary":  "Bihar Board Class 11th (Arts, Science, Commerce) admission form, merit list, intimation letter download aur slide-up.",
         "fee":  "Gen / OBC / EWS / SC / ST All Categories: Rs. 350/-",
         "eligibility":  "10th (Matric) Pass Students (BSEB / CBSE / ICSE)",
-        "docs":  "10th Marksheet / Roll Code \u0026 Roll Number, Passport Photo, Mobile \u0026 Email ID, College Choices"
+        "docs":  "10th Marksheet / Roll Code \u0026 Roll Number, Passport Photo, Mobile \u0026 Email ID, College Choices",
+        "slug":  "ofss-bihar-11th-intermediate-admission-portal"
     },
     {
         "id":  "adm-bceceb-bihar",
@@ -338,7 +360,8 @@
         "summary":  "Bihar ITI (ITICAT), Polytechnic (DCECE), Paramedical aur Engineering/Agriculture admission forms, admit card aur counselling.",
         "fee":  "Gen/BC/EBC: Rs. 750/- (Single Course) | SC/ST/DQ: Rs. 480/- (Exam wise alag)",
         "eligibility":  "10th Pass (ITI / Polytechnic PE) | 12th Pass (Paramedical / BCECE)",
-        "docs":  "10th/12th Marksheet, Caste/Domicile Certificate, Aadhaar, Passport Photo, Hindi \u0026 English Signature"
+        "docs":  "10th/12th Marksheet, Caste/Domicile Certificate, Aadhaar, Passport Photo, Hindi \u0026 English Signature",
+        "slug":  "bceceb-bihar-polytechnic-iti-paramedical-bcece"
     },
     {
         "id":  "off-rtps-forms",
@@ -351,7 +374,8 @@
         "summary":  "Bihar Jaati, Aay, Niwas, NCL (OBC), EWS aur Charitra Praman Patra ke liye zaruri Offline Self-Declaration (Shapath Patra XI/XII) formats.",
         "fee":  "Offline Form Printout Only",
         "eligibility":  "Sabhi RTPS Applicants",
-        "docs":  "Print karke signature + Aadhaar Card copy attach karein"
+        "docs":  "Print karke signature + Aadhaar Card copy attach karein",
+        "slug":  "rtps-bihar-offline-shapath-patra-and-downloadable-forms-serviceplus"
     },
     {
         "id":  "off-aadhaar-enrol",
@@ -364,7 +388,8 @@
         "summary":  "Aadhaar Centre par jama karne ke liye official Aadhaar Enrolment/Update Form, Certificate for Aadhaar Update (Head of Family / Gazetted Officer) PDF.",
         "fee":  "Aadhaar Centre Fee: Demographic Rs 50 / Biometric Rs 100",
         "eligibility":  "New Aadhaar / Name, DOB, Photo, Biometric Update Applicants",
-        "docs":  "Official PDF Form + Supporting ID/Address/Birth Proof"
+        "docs":  "Official PDF Form + Supporting ID/Address/Birth Proof",
+        "slug":  "uidai-aadhaar-enrolment-update-offline-form-pdf"
     },
     {
         "id":  "off-pan-49a",
@@ -377,7 +402,8 @@
         "summary":  "Naya PAN (Form 49A) aur PAN Correction/Reprint (CSF) ke liye official printable PDF forms.",
         "fee":  "Form 49A Fee: Rs. 107/- (PAN Centre Par)",
         "eligibility":  "All Indian Citizens",
-        "docs":  "2 Passport Photo (Cross Sign), Aadhaar Card copy, Old PAN copy (Correction me)"
+        "docs":  "2 Passport Photo (Cross Sign), Aadhaar Card copy, Old PAN copy (Correction me)",
+        "slug":  "pan-card-form-49a-and-csf-correction-offline-pdf-protean"
     },
     {
         "id":  "tool-resume-studio",
@@ -391,7 +417,8 @@
         "fee":  "100% Free Local Tool (Zero Watermark)",
         "eligibility":  "Freshers, Experienced, Teaching, Banking, IT, Govt/Private Jobs",
         "docs":  "Customer Details, Education, Skills, Photo (Optional)",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "pro-resume-maker-12-best-templates-add-remove-any-field-free-pdf"
     },
     {
         "id":  "tool-indian-biodata",
@@ -405,7 +432,8 @@
         "fee":  "100% Free Local Tool (Zero Watermark)",
         "eligibility":  "Hindu, Muslim, Sikh, Christian \u0026 Modern Indian Marriage Biodata",
         "docs":  "Portrait Photo, Birth/Family Details, Contact Number",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "indian-marriage-biodata-maker-shubh-vivah-themes-add-remove-fields"
     },
     {
         "id":  "tool-ai-passport",
@@ -419,7 +447,8 @@
         "fee":  "Free AI Prompt + Print Ready",
         "eligibility":  "SSC, BPSC, UPSC, Passport, PAN, RTPS \u0026 High-DPI Print",
         "docs":  "Customer ki seedhi mobile photo upload karni hogi",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "ai-passport-photo-maker-chatgpt-and-gemini-no-face-change-high"
     },
     {
         "id":  "tool-photo-sheet",
@@ -433,7 +462,8 @@
         "fee":  "100% Free Offline Print Studio",
         "eligibility":  "Sarkari Form Upload \u0026 Photo Paper Printing",
         "docs":  "Customer Photo / Transparent PNG",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "passport-print-sheet-4-6-a4-brightness-and-govt-kb-resizer"
     },
     {
         "id":  "tool-doc-scanner",
@@ -447,7 +477,8 @@
         "fee":  "100% Offline Safe (Documents Never Leave Your PC)",
         "eligibility":  "Aadhaar Front/Back, PAN, Voter ID, Marksheet, RTPS, Passbook",
         "docs":  "WhatsApp / Mobile Photo Upload",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "offline-document-scanner-light-fix-and-both-side-id-print-aadhaar-pan-a4"
     },
     {
         "id":  "ext-res-rxresu",
@@ -461,7 +492,8 @@
         "fee":  "100% Free (No Paywall)",
         "eligibility":  "Job Seekers \u0026 Professionals",
         "docs":  "Free Account / Local Export",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "reactive-resume-rxresu-me-unlimited-free-open-source-resume-builder"
     },
     {
         "id":  "ext-res-flowcv",
@@ -475,7 +507,8 @@
         "fee":  "Free Tier: 1 Active Resume Unlimited PDF",
         "eligibility":  "Corporate / IT / Graduate Resumes",
         "docs":  "Resume Content",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "flowcv-100-modern-designer-resume-templates-free-no-watermark-pdf"
     },
     {
         "id":  "ext-res-canva",
@@ -489,7 +522,8 @@
         "fee":  "Free Templates Available (Standard PDF Free)",
         "eligibility":  "Creative \u0026 Stylish Resumes",
         "docs":  "Free Canva Login",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "canva-free-resume-templates-designer-graphical-resumes"
     },
     {
         "id":  "ext-bio-wedding",
@@ -503,7 +537,8 @@
         "fee":  "Free Online PDF",
         "eligibility":  "Indian Marriage Biodata",
         "docs":  "No Login Required",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "weddingbiodatabuilder-in-50-indian-marriage-biodata-templates"
     },
     {
         "id":  "ext-bio-mymarriage",
@@ -517,7 +552,8 @@
         "fee":  "Free Online Tool",
         "eligibility":  "Indian Marriage Biodata",
         "docs":  "Photo Optional",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "mymarriagebiodata-in-multi-language-indian-shadi-biodata-maker"
     },
     {
         "id":  "bg-pixelcut",
@@ -531,7 +567,8 @@
         "fee":  "Free HD Web Tool",
         "eligibility":  "Passport Photo, Portrait \u0026 Product Cutouts",
         "docs":  "Upload JPG / PNG",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "pixelcut-ai-hd-background-remover-no-watermark-free-cutout"
     },
     {
         "id":  "bg-shiftpx",
@@ -545,7 +582,8 @@
         "fee":  "100% Free Unlimited",
         "eligibility":  "Customer Privacy \u0026 Full Resolution PNG",
         "docs":  "Runs locally in browser",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "shiftpx-ai-background-remover-100-free-unlimited-browser-ai"
     },
     {
         "id":  "bg-erasebg",
@@ -559,7 +597,8 @@
         "fee":  "Free Standard Web Cutouts",
         "eligibility":  "Portraits \u0026 Signatures",
         "docs":  "Upload Image",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "erase-bg-1-click-ai-transparent-png-background-remover"
     },
     {
         "id":  "bg-pixlr",
@@ -573,7 +612,8 @@
         "fee":  "Free Web Tool",
         "eligibility":  "Portraits \u0026 Documents",
         "docs":  "Upload JPG/PNG",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "pixlr-ai-background-remover-and-batch-photo-cutout"
     },
     {
         "id":  "bg-photoroom",
@@ -587,7 +627,8 @@
         "fee":  "Free Web Tool",
         "eligibility":  "Studio \u0026 Passport Photos",
         "docs":  "Upload JPG/PNG",
-        "adminOnly":  true
+        "adminOnly":  true,
+        "slug":  "photoroom-ai-background-remover-crisp-hair-and-portrait-edges"
     },
     {
         "id":  "bih-bpsc",
@@ -601,7 +642,8 @@
         "summary":  "Bihar Public Service Commission (BPSC) OTR Registration, TRE Shikshak Bharti, 70th/71st CCE aur Admit Card official portal.",
         "fee":  "As per BPSC Notification",
         "eligibility":  "Graduate / B.Ed / CTET / STET (Post-Wise)",
-        "docs":  "Aadhaar, OTR, Photo, Live Webcam, Marksheets, Niwas/Caste"
+        "docs":  "Aadhaar, OTR, Photo, Live Webcam, Marksheets, Niwas/Caste",
+        "slug":  "bpsc-bihar-official-recruitment-tre-teacher-cce-online-apply-portal"
     },
     {
         "id":  "bih-bssc",
@@ -615,7 +657,8 @@
         "summary":  "Bihar Staff Selection Commission (BSSC) 10+2 Inter Level, Sachivalaya Sahayak CGL aur state recruitment notices.",
         "fee":  "As per BSSC Notice",
         "eligibility":  "10+2 Intermediate / Graduation / Typing (Post-Wise)",
-        "docs":  "Aadhaar, 10th/12th/Grad Marksheet, Niwas, NCL/SC/ST"
+        "docs":  "Aadhaar, 10th/12th/Grad Marksheet, Niwas, NCL/SC/ST",
+        "slug":  "bssc-bihar-inter-level-12th-cgl-graduate-and-state-vacancy-portal"
     },
     {
         "id":  "bih-csbc",
@@ -629,7 +672,8 @@
         "summary":  "Central Selection Board of Constable (CSBC) Bihar Police Constable, Driver, Fireman aur Home Guard bharti portal.",
         "fee":  "As per CSBC Notice",
         "eligibility":  "10+2 (12th Pass) + Physical Standard",
-        "docs":  "10th/12th Certificate, Aadhaar, Photo, Signature, Domicile"
+        "docs":  "10th/12th Certificate, Aadhaar, Photo, Signature, Domicile",
+        "slug":  "csbc-bihar-police-constable-sipahi-bharti-admit-card-and-result"
     },
     {
         "id":  "bih-bpssc",
@@ -643,7 +687,8 @@
         "summary":  "Bihar Police Daroga (Sub-Inspector), Sergeant aur Steno ASI recruitment notification, apply link aur result.",
         "fee":  "As per BPSSC Notice",
         "eligibility":  "Bachelor Degree (Any Graduation)",
-        "docs":  "Graduation Degree, Aadhaar, Niwas, Caste/EWS"
+        "docs":  "Graduation Degree, Aadhaar, Niwas, Caste/EWS",
+        "slug":  "bpssc-bihar-police-si-daroga-and-enforcement-sub-inspector-portal"
     },
     {
         "id":  "bih-btsc",
@@ -657,7 +702,8 @@
         "summary":  "Bihar Technical Service Commission (BTSC) Health Worker, ANM, Staff Nurse, Junior Engineer aur ITI Instructor bharti.",
         "fee":  "As per BTSC Notice",
         "eligibility":  "ANM / GNM / Diploma / ITI / B.Tech (Post-Wise)",
-        "docs":  "Technical Diploma/Degree, Council Reg, Niwas, Caste"
+        "docs":  "Technical Diploma/Degree, Council Reg, Niwas, Caste",
+        "slug":  "btsc-bihar-technical-service-anm-gnm-je-iti-instructor-bharti"
     },
     {
         "id":  "bih-beltron",
@@ -671,7 +717,8 @@
         "summary":  "Bihar State Electronics Development Corp (BELTRON) Data Entry Operator (DEO), Steno aur Programmer recruitment portal.",
         "fee":  "As per BELTRON Notice",
         "eligibility":  "10+2 + 1 Year Computer / DCA / ADCA + Hindi/English Typing",
-        "docs":  "12th Marksheet, Computer Certificate, Aadhaar, Photo"
+        "docs":  "12th Marksheet, Computer Certificate, Aadhaar, Photo",
+        "slug":  "beltron-bihar-bsedc-data-entry-operator-deo-and-programmer-bharti"
     },
     {
         "id":  "bih-nbpdcl",
@@ -685,7 +732,8 @@
         "summary":  "North Bihar (Patna chhodkar North districts) Bijli Bill Check/Pay, Smart Prepaid Recharge, Suvidha New Connection aur Name Change.",
         "fee":  "Online Bill / Fee",
         "eligibility":  "North Bihar Electricity Consumers",
-        "docs":  "CA Number / Consumer ID, Mobile Number, Aadhaar (New Connection)"
+        "docs":  "CA Number / Consumer ID, Mobile Number, Aadhaar (New Connection)",
+        "slug":  "nbpdcl-north-bihar-bijli-bill-payment-smart-meter-and-new-connection"
     },
     {
         "id":  "bih-sbpdcl",
@@ -699,7 +747,8 @@
         "summary":  "South Bihar (Patna, Gaya, Nalanda, Bhojpur, Bhagalpur etc.) Bijli Bill Check/Pay, Smart Meter Recharge aur New Connection.",
         "fee":  "Online Bill / Fee",
         "eligibility":  "South Bihar Electricity Consumers",
-        "docs":  "CA Number / Consumer ID, Mobile Number, Aadhaar (New Connection)"
+        "docs":  "CA Number / Consumer ID, Mobile Number, Aadhaar (New Connection)",
+        "slug":  "sbpdcl-south-bihar-bijli-bill-payment-smart-meter-and-new-connection"
     },
     {
         "id":  "schol-pms-bihar",
@@ -726,7 +775,8 @@
         "pubDate":  "01 Dec 2026",
         "sortTs":  1796631439066,
         "isNew":  true,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "bihar-post-matric-scholarship-pms-online-2026-27-bc-ebc-and-sc-st"
     },
     {
         "id":  "schol-medhasoft",
@@ -753,7 +803,8 @@
         "pubDate":  "03 Dec 2026",
         "sortTs":  1796631339066,
         "isNew":  true,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "medhasoft-bihar-kanya-utthan-50-000-and-10th-12th-protsahan-yojana-2026"
     },
     {
         "id":  "schol-bihar-civilseva",
@@ -780,7 +831,8 @@
         "pubDate":  "28 Nov 2026",
         "sortTs":  1796631189066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "bihar-mukhyamantri-civil-seva-protsahan-yojana-bpsc-50-000-upsc-1-lakh"
     },
     {
         "id":  "schol-bihar-bscc",
@@ -806,7 +858,8 @@
         "pubDate":  "02 Dec 2026",
         "sortTs":  1796631089066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "bihar-student-credit-card-yojana-mnssby-up-to-4-00-000-education-loan"
     },
     {
         "id":  "schol-bihar-bocw",
@@ -832,7 +885,8 @@
         "pubDate":  "25 Nov 2026",
         "sortTs":  1796630989066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "bihar-labour-card-medhavi-chhatra-cash-reward-scholarship-bocw-bihar"
     },
     {
         "id":  "schol-nsp",
@@ -858,7 +912,8 @@
         "pubDate":  "01 Dec 2026",
         "sortTs":  1796630889066,
         "isNew":  true,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "national-scholarship-portal-nsp-2026-27-otr-central-sector-and-post"
     },
     {
         "id":  "schol-aicte-pragati",
@@ -883,7 +938,8 @@
         "pubDate":  "20 Nov 2026",
         "sortTs":  1796630789066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "aicte-pragati-girls-50-000-yr-and-saksham-divyang-technical-scholarship"
     },
     {
         "id":  "schol-pm-yasasvi",
@@ -907,7 +963,8 @@
         "pubDate":  "18 Nov 2026",
         "sortTs":  1796630689066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "pm-yasasvi-central-sector-scholarship-obc-ebc-dnt-class-9-to-12"
     },
     {
         "id":  "schol-inspire",
@@ -932,7 +989,8 @@
         "pubDate":  "15 Nov 2026",
         "sortTs":  1796630589066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "dst-inspire-scholarship-she-80-000-yr-for-b-sc-m-sc-science-toppers"
     },
     {
         "id":  "schol-nmms",
@@ -958,7 +1016,8 @@
         "pubDate":  "26 Nov 2026",
         "sortTs":  1796631259066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "nmmss-national-means-cum-merit-scholarship-bihar-scert-12-000-yr-class-9"
     },
     {
         "id":  "schol-up",
@@ -983,7 +1042,8 @@
         "pubDate":  "10 Nov 2026",
         "sortTs":  1796630489066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "up-scholarship-portal-2026-27-pre-matric-post-matric-dashmottar"
     },
     {
         "id":  "bih-udyami",
@@ -1009,7 +1069,8 @@
         "pubDate":  "04 Dec 2026",
         "sortTs":  1796631419066,
         "isNew":  true,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "bihar-mukhyamantri-laghu-udyami-yojana-2-lakh-grant-and-udyami-yojana-10"
     },
     {
         "id":  "bih-7nishchay",
@@ -1035,7 +1096,8 @@
         "pubDate":  "03 Dec 2026",
         "sortTs":  1796631319066,
         "isNew":  true,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "bihar-7-nishchay-mnssby-swayam-sahayata-bhatta-1-000-mo-and-kyp-computer"
     },
     {
         "id":  "bih-dbtagri",
@@ -1061,7 +1123,8 @@
         "pubDate":  "05 Dec 2026",
         "sortTs":  1796631459066,
         "isNew":  true,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "dbt-agriculture-bihar-karpoori-thakur-kisan-samman-3-000-yr-and-fasal"
     },
     {
         "id":  "bih-elabharthi",
@@ -1087,7 +1150,8 @@
         "pubDate":  "01 Dec 2026",
         "sortTs":  1796631219066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "e-labharthi-sspmis-bihar-vridhjan-vidhwa-and-divyang-pension-e-kyc-and"
     },
     {
         "id":  "sch-bihar-jeevika",
@@ -1112,7 +1176,8 @@
         "pubDate":  "22 Nov 2026",
         "sortTs":  1796631059066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "bihar-jeevika-brlps-mukhyamantri-kanya-vivah-and-parvarish-yojana"
     },
     {
         "id":  "sch-pmkisan",
@@ -1137,7 +1202,8 @@
         "pubDate":  "02 Dec 2026",
         "sortTs":  1796630959066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "pm-kisan-samman-nidhi-yojana-6-000-yr-e-kyc-status-and-new-farmer-apply"
     },
     {
         "id":  "sch-pmsuryaghar",
@@ -1162,7 +1228,8 @@
         "pubDate":  "04 Dec 2026",
         "sortTs":  1796630919066,
         "isNew":  true,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "pm-surya-ghar-muft-bijli-yojana-300-units-free-up-to-78-000-solar"
     },
     {
         "id":  "sch-vishwakarma",
@@ -1187,7 +1254,8 @@
         "pubDate":  "01 Dec 2026",
         "sortTs":  1796630859066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "pm-vishwakarma-yojana-15-000-toolkit-500-day-training-3-lakh-loan-5"
     },
     {
         "id":  "sch-ayushman",
@@ -1212,7 +1280,8 @@
         "pubDate":  "30 Nov 2026",
         "sortTs":  1796630819066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "ayushman-bharat-pm-jay-and-vaya-vandana-5-lakh-free-hospital-treatment"
     },
     {
         "id":  "sch-pmay",
@@ -1237,7 +1306,8 @@
         "pubDate":  "26 Nov 2026",
         "sortTs":  1796630759066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "pm-awas-yojana-gramin-1-20-lakh-and-urban-2-0-housing-subsidy"
     },
     {
         "id":  "sch-mudra",
@@ -1261,7 +1331,8 @@
         "pubDate":  "24 Nov 2026",
         "sortTs":  1796630699066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "pm-mudra-yojana-shishu-kishore-tarun-plus-up-to-20-lakh-business-loan"
     },
     {
         "id":  "sch-svanidhi",
@@ -1285,7 +1356,8 @@
         "pubDate":  "19 Nov 2026",
         "sortTs":  1796630649066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "pm-svanidhi-street-vendors-10k-50k-loan-and-lakhpati-didi-stand-up-india"
     },
     {
         "id":  "sch-ssy-apy",
@@ -1309,7 +1381,8 @@
         "pubDate":  "17 Nov 2026",
         "sortTs":  1796630599066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "sukanya-samriddhi-yojana-8-2-tax-free-atal-pension-and-pmsby-20-yr"
     },
     {
         "id":  "sch-myscheme",
@@ -1333,7 +1406,8 @@
         "pubDate":  "16 Nov 2026",
         "sortTs":  1796630549066,
         "isNew":  false,
-        "pinned":  false
+        "pinned":  false,
+        "slug":  "myscheme-gov-in-official-3-000-central-and-state-sarkari-yojana-finder"
     },
     {
         "id":  "gp-bihar-serviceplus",
@@ -1354,7 +1428,8 @@
         "fee":  "₹0 (Govt Portal)",
         "eligibility":  "Bihar Govt — General Admin \u0026 IT Dept (NIC ServicePlus)",
         "docs":  "Aadhaar Card, Self-Declaration (Form XI), Photo, Local Ward/Panchayat Details",
-        "sortTs":  1796631489066
+        "sortTs":  1796631489066,
+        "slug":  "serviceplus-bihar-rtps-all-citizen-certificates-and-public-services"
     },
     {
         "id":  "gp-bihar-bhumi",
@@ -1374,7 +1449,8 @@
         "fee":  "Online Rasid Fee Only",
         "eligibility":  "Dept. of Revenue \u0026 Land Reforms, Govt. of Bihar",
         "docs":  "Kewala / Deed PDF, Khata-Khesra No., Jamabandi No., Aadhaar Linked Mobile",
-        "sortTs":  1796631479066
+        "sortTs":  1796631479066,
+        "slug":  "bihar-bhumi-lrc-and-bhu-naksha-jamabandi-dakhil-kharij-parimarjan-plus"
     },
     {
         "id":  "gp-bihar-lokshikayat",
@@ -1395,7 +1471,8 @@
         "fee":  "₹0 (No Fee)",
         "eligibility":  "Govt. of Bihar — Public Grievance Redressal Act",
         "docs":  "Application Copy, Prior Reference Receipt (RTPS/Office), Mobile OTP",
-        "sortTs":  1796631469066
+        "sortTs":  1796631469066,
+        "slug":  "bihar-lok-shikayat-bpgra-and-e-shikshakosh-jan-samvad-complaint-portals"
     },
     {
         "id":  "gp-bihar-epds",
@@ -1416,7 +1493,8 @@
         "fee":  "₹0",
         "eligibility":  "Food \u0026 Consumer Protection Dept + All Bihar Departments",
         "docs":  "Aadhaar Card of All Family Members, Niwas, Income, Bank Passbook",
-        "sortTs":  1796631464066
+        "sortTs":  1796631464066,
+        "slug":  "epds-smart-pds-bihar-and-state-portal-state-bihar-gov-in-directory"
     },
     {
         "id":  "gp-budget-bihar-2627",
@@ -1467,7 +1545,8 @@
                                "sector":  "🌾 Agriculture Scheme Outlay + Karpoori Thakur Nidhi"
                            }
                        ],
-        "sortTs":  1796631499066
+        "sortTs":  1796631499066,
+        "slug":  "bihar-budget-fy-2026-27-total-3-47-589-76-crore-kis-vibhag-me-kitna"
     },
     {
         "id":  "gp-budget-union-2627",
@@ -1539,7 +1618,8 @@
                                "sector":  "🏭 SME Growth Fund + Self-Reliant India Fund"
                            }
                        ],
-        "sortTs":  1796631449066
+        "sortTs":  1796631449066,
+        "slug":  "union-budget-fy-2026-27-total-53-47-315-crore-bharat-sarkar-kis-sector"
     },
     {
         "id":  "gp-tech-semicon",
@@ -1577,7 +1657,8 @@
                                "sector":  "🌐 Total 14-Sector PLI Framework (All India)"
                            }
                        ],
-        "sortTs":  1796631429066
+        "sortTs":  1796631429066,
+        "slug":  "india-semiconductor-mission-ism-1-0-and-2-0-chip-fabs-and-atmp-incentive"
     },
     {
         "id":  "gp-tech-indiaai",
@@ -1597,7 +1678,8 @@
         "fee":  "Subsidized GPU Compute \u0026 Grant Calls",
         "eligibility":  "MeitY — Startups, Academic Researchers, AI Innovators \u0026 Gov Depts",
         "docs":  "Proposal, Startup DPIIT Recognition, Technical Architecture",
-        "sortTs":  1796631409066
+        "sortTs":  1796631409066,
+        "slug":  "indiaai-mission-meity-sovereign-gpus-indigenous-ai-models-and-startup"
     },
     {
         "id":  "gp-pli-ithw",
@@ -1616,7 +1698,8 @@
         "summary":  "India me Laptops, Tablets, Servers aur Ultra-Small Form Factor (USFF) computers + local motherboards/sub-assemblies banane par production incentive.",
         "fee":  "Incremental Sales-Linked Cash Incentive",
         "eligibility":  "Ministry of Electronics \u0026 IT (MeitY) — Global \u0026 Domestic OEMs/ODMs",
-        "sortTs":  1796631399066
+        "sortTs":  1796631399066,
+        "slug":  "pli-scheme-for-it-hardware-2-0-laptops-tablets-all-in-one-pcs-and"
     },
     {
         "id":  "gp-pli-telecom",
@@ -1635,7 +1718,8 @@
         "summary":  "4G/5G RAN equipment, switches, routers, optical fibre transmission aur design-led Indian telecom gear manufacturers ko incentive.",
         "fee":  "Extra 1% Incentive for Indian Design-Led Gear",
         "eligibility":  "Department of Telecommunications (DoT) — MSME \u0026 Large Telecom OEMs",
-        "sortTs":  1796631389066
+        "sortTs":  1796631389066,
+        "slug":  "pli-scheme-for-telecom-and-4g-5g-networking-products-dot-design-led"
     },
     {
         "id":  "gp-tech-quantum",
@@ -1654,7 +1738,8 @@
         "summary":  "Department of Science \u0026 Technology (DST) ke 4 Thematic Hubs par quantum computers (50-1000 qubits), satellite quantum communication aur sensing tech R\u0026D.",
         "fee":  "R\u0026D \u0026 Startup Deep-Tech Grants",
         "eligibility":  "Dept. of Science \u0026 Technology (DST) — IISc, IITs, R\u0026D Labs \u0026 Deep-Tech Startups",
-        "sortTs":  1796631379066
+        "sortTs":  1796631379066,
+        "slug":  "national-quantum-mission-nqm-dst-quantum-computing-comm-and-t-hubs"
     },
     {
         "id":  "gp-pli-drones",
@@ -1673,7 +1758,8 @@
         "summary":  "Indigenous drone manufacturers, airframe, propulsion aur flight controller makers ko 20% value addition par cash incentive + DigitalSky portal.",
         "fee":  "20% of Value Addition Incentive",
         "eligibility":  "Ministry of Civil Aviation \u0026 DGCA DigitalSky Registered Makers",
-        "sortTs":  1796631369066
+        "sortTs":  1796631369066,
+        "slug":  "pli-scheme-for-drones-and-drone-components-20-value-addition-incentive"
     },
     {
         "id":  "gp-pli-auto-acc-solar",
@@ -1717,7 +1803,8 @@
                                "sector":  "🔋 PLI ACC Battery Storage (50 GWh Capacity)"
                            }
                        ],
-        "sortTs":  1796631359066
+        "sortTs":  1796631359066,
+        "slug":  "green-and-clean-tech-pli-trio-auto-ev-25-938-cr-solar-pv-24-000-cr-and"
     },
     {
         "id":  "gp-cit-digilocker-umang",
@@ -1737,7 +1824,8 @@
         "summary":  "CBSE/BSEB marksheets, Aadhaar, PAN, Driving Licence, Vehicle RC, Caste/Income certificates legally valid digital format me save aur download karein.",
         "fee":  "₹0",
         "eligibility":  "MeitY / NeGD — Every Indian Citizen with Aadhaar \u0026 Mobile",
-        "sortTs":  1796631329066
+        "sortTs":  1796631329066,
+        "slug":  "digilocker-and-umang-digital-marksheet-dl-rc-epfo-and-2-000-govt"
     },
     {
         "id":  "gp-cit-parivahan",
@@ -1757,7 +1845,8 @@
         "summary":  "Bihar DTO sahit poore Bharat ke liye New Learner Licence, Permanent DL, Renewal, Vehicle RC transfer, fitness aur traffic challan payment.",
         "fee":  "Per State DTO Schedule",
         "eligibility":  "Ministry of Road Transport \u0026 Highways (MoRTH)",
-        "sortTs":  1796631319066
+        "sortTs":  1796631319066,
+        "slug":  "parivahan-sewa-and-sarathi-learning-driving-licence-vahan-rc-and-e"
     },
     {
         "id":  "gp-cit-uidai-it-epfo",
@@ -1777,7 +1866,8 @@
         "summary":  "Aadhaar PVC card \u0026 address update, PAN-Aadhaar link status \u0026 Instant e-PAN, aur EPFO UAN passbook check + Form 31/19 online PF withdrawal.",
         "fee":  "₹0 – ₹50 (Portal Norms)",
         "eligibility":  "UIDAI, CBDT (Income Tax) \u0026 Ministry of Labour (EPFO)",
-        "sortTs":  1796631309066
+        "sortTs":  1796631309066,
+        "slug":  "myaadhaar-income-tax-e-filing-pan-aadhaar-link-and-epfo-pf-claim-portals"
     },
     {
         "id":  "gp-cit-cyber-sanchar",
@@ -1797,7 +1887,8 @@
         "summary":  "TAFCOP se dekhein aapke Aadhaar par kitne SIM chal rahe hain, chori phone IMEI block karein (CEIR), aur UPI/online fraud ki report cybercrime.gov.in par darj karein.",
         "fee":  "₹0",
         "eligibility":  "Ministry of Home Affairs (I4C) \u0026 Dept. of Telecommunications (DoT)",
-        "sortTs":  1796631299066
+        "sortTs":  1796631299066,
+        "slug":  "sanchar-saathi-lost-mobile-block-sim-check-and-cyber-crime-portal"
     },
     {
         "id":  "gp-cit-cpgrams-rti-ncs",
@@ -1817,6 +1908,7 @@
         "summary":  "Kendra Sarkar kisi bhi mantralaya (Railway, Bank, Post, EPFO, NTA) me complaint ke liye CPGRAMS, ₹10 me RTI, JanSamarth par 15 govt loan aur NCS par job registration.",
         "fee":  "₹0 (RTI ₹10, BPL Free)",
         "eligibility":  "DARPG / DoPT / Ministry of Labour \u0026 Employment",
-        "sortTs":  1796631289066
+        "sortTs":  1796631289066,
+        "slug":  "cpgrams-complaint-rti-online-jansamarth-loan-and-national-career-service"
     }
 ]

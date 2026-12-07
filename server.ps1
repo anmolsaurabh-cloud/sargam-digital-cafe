@@ -1107,31 +1107,203 @@ function Add-UniqueLine($list, [string]$line) {
   if (-not $list.Contains($t)) { $list.Add($t) }
 }
 
+function Get-PostSlug([string]$title, [string]$itemId = "", [hashtable]$used = $null) {
+  $s = "$title" -replace '(?i)^(?:BPSC\s*Official|BSSC\s*Official|BPSSC\s*Official|BTSC\s*Official)\s*:\s*', ''
+  $s = $s -replace '(?i)\|\s*Last\s*Date.*$', ''
+  $s = $s -replace '\[[^\]]+\]', ' '
+  $s = $s.Replace('&', ' and ').ToLowerInvariant()
+  $s = ($s -replace '[^a-z0-9]+', '-').Trim('-')
+  if ($s.Length -gt 72) {
+    $cut = $s.Substring(0, 72)
+    $nextCh = if ($s.Length -gt 72) { $s[72] } else { '-' }
+    if ($nextCh -ne '-' -and $cut.Contains('-')) {
+      $cut = $cut.Substring(0, $cut.LastIndexOf('-'))
+    }
+    $s = $cut.Trim('-')
+  }
+  if ($s.Length -lt 6) {
+    $tail = ("$itemId".ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    $s = if ($tail) { "post-$tail" } else { "sargam-update" }
+  }
+  if ($null -ne $used) {
+    $base = $s
+    $n = 2
+    while ($used.ContainsKey($s)) {
+      $s = "$base-$n"
+      $n++
+    }
+    $used[$s] = $true
+  }
+  return $s
+}
+
+function Clean-ShortInfo([string]$raw, [string]$title = "", [string]$cat = "forms", [string]$officialDomain = "", [string]$lastDate = "", [string]$totalPost = "", [string]$advtNo = "") {
+  $txt = ("$raw" -replace '\s+', ' ').Trim()
+  $txt = ($txt -replace '(?i)^(?:Short\s*Information|Post\s*(?:Name|Brief)\s*:?)\s*[\-–:]*\s*', '').Trim()
+  $txt = ($txt -replace '(?i)(?:WWW\.SARKARIRESULT\.[A-Z]+|Sarkari\s*Result(?:\.com)?|BiharHelp\.in|FreeJobAlert\.com|FastJobSearchers\.com)', '').Trim()
+  $txt = ($txt -replace '\s{2,}', ' ').Trim(' ', ',', ';', ':', '-')
+  if ($txt.EndsWith("...") -or $txt.EndsWith("…")) {
+    $wo = $txt.TrimEnd('.', '…', ' ')
+    $lastSent = [Math]::Max($wo.LastIndexOf('.'), $wo.LastIndexOf([char]0x0964))
+    if ($lastSent -ge 80) {
+      $txt = $wo.Substring(0, $lastSent + 1).Trim()
+    } else {
+      $sp = $wo.LastIndexOf(' ')
+      $txt = if ($sp -gt 40) { ($wo.Substring(0, $sp).Trim(' ', ',', ';', ':', '-') + ".") } else { "" }
+    }
+  }
+  if ($txt.Length -gt 680) {
+    $cand = $txt.Substring(0, 680)
+    $endP = [Math]::Max($cand.LastIndexOf('. '), $cand.LastIndexOf(([char]0x0964) + ' '))
+    if ($endP -ge 220) {
+      $txt = $cand.Substring(0, $endP + 1).Trim()
+    } else {
+      $sp = $cand.LastIndexOf(' ')
+      $txt = if ($sp -gt 200) { ($cand.Substring(0, $sp).Trim(' ', ',', ';', ':', '-') + ".") } else { ($cand.Trim() + ".") }
+    }
+  }
+  if ($txt.Length -ge 55) {
+    $lastCh = $txt[$txt.Length - 1]
+    if ($lastCh -ne '.' -and $lastCh -ne '!' -and $lastCh -ne '?' -and [int]$lastCh -ne 0x0964) { $txt += "." }
+    return $txt
+  }
+
+  $cleanTit = ("$title" -replace '(?i)\|\s*Last\s*Date.*$', '').Trim()
+  $domStr = if ($officialDomain) { $officialDomain } else { "the official portal" }
+  $catPhrase = switch ($cat) {
+    "admit_cards"   { "admit card, exam date, and exam city slip schedule" }
+    "answer_keys"   { "provisional/final answer key PDF and objection schedule" }
+    "results"       { "official result, merit list, and scorecard details" }
+    "admission"     { "online admission application, counselling dates, and seat allotment" }
+    "scholarships"  { "scholarship registration, income eligibility, and DBT payment schedule" }
+    "schemes"       { "government welfare scheme benefits, eligibility rules, and registration steps" }
+    "offline_forms" { "offline application form download, postal submission, and document verification" }
+    "govt_portals"  { "verified citizen service portal features, login instructions, and direct services" }
+    "universities"  { "university exam form, notice schedule, and student portal updates" }
+    default         { "online application schedule, eligibility criteria, and recruitment notification" }
+  }
+  $parts = New-Object System.Collections.Generic.List[string]
+  $parts.Add("The concerned authority has released an official notification for $cleanTit on $domStr covering $catPhrase.")
+  if ($advtNo) { $parts.Add("Candidates can refer to Advertisement / Notice No. $advtNo for complete official terms.") }
+  if ($totalPost) { $parts.Add("This update covers $totalPost notified positions / seats as per the official notice.") }
+  if ($lastDate) { $parts.Add("Eligible applicants should review all document requirements and complete the process before $lastDate.") }
+  else { $parts.Add("Applicants are advised to read the official notification carefully and prepare scanned documents in advance before submitting online.") }
+  return ($parts -join ' ')
+}
+
+function Normalize-DocLine([string]$raw) {
+  $txt = ("$raw" -replace '\s+', ' ').Trim()
+  if (-not $txt -or $txt.Length -lt 3) { return @() }
+  $txt = ($txt -replace '(?i)^(?:Kindly\s*)?(?:Check\s*(?:and|&)?\s*(?:Collect|College)|Ready\s*(?:and\s*)?Scan|Collect|College)\s*(?:the\s*)?(?:All\s*)?(?:Documents?|Form)?\s*(?:Related\s*to\s*(?:Recruitment|Application)\s*Form)?\s*[\-–—:]*\s*', '').Trim()
+  $txt = ($txt -replace '(?i)^(?:Kindly\s*Check\s*(?:and|&)?\s*(?:Collect|College)\s*(?:the)?\s*[\-–—:]*\s*)', '').Trim()
+  $txt = ($txt -replace '(?i)^(?:Before\s*Apply\s*Online\s*Must\s*Check\s*(?:All\s*)?Columns\s*Carefully)\s*[\-–—:]*\s*', '').Trim()
+  $txt = ($txt -replace '(?i),?\s*\b(?:Etc\.?|All\s*Document|Basic\s*Details)\b\.?', '').Trim(' ', ',', '.', '-', '–', ':')
+  if (-not $txt -or $txt -match '(?i)^(?:Document|Documents|Required\s*Documents?|College\s*the\s*All\s*Document|Check\s*All|Kindly\s*Check)$') { return @() }
+  if ($txt -match '(?i)Sarkari\s*Result|Read\s*(?:the\s*)?(?:Full\s*)?Notification|Before\s*(?:Apply|Submit)|Check\s*Your\s*Details\s*Before|Take\s*A\s*Print\s*Out\s*Of\s*Final') { return @() }
+
+  if ($txt.Contains(',') -and $txt.Length -le 130 -and -not $txt.Contains('(')) {
+    $mapLbl = @{
+      "photo"           = "Passport Size Recent Color Photograph"
+      "photograph"      = "Passport Size Recent Color Photograph"
+      "sign"            = "Scanned Candidate Signature (White Paper, Black/Blue Ink)"
+      "signature"       = "Scanned Candidate Signature (White Paper, Black/Blue Ink)"
+      "id proof"        = "Valid Government Photo ID Proof (Aadhaar / PAN / Voter ID)"
+      "eligibility"     = "Required Educational Qualification Marksheets & Certificates"
+      "address details" = "Permanent & Correspondence Address Proof (Niwas / Aadhaar)"
+      "hand writing"    = "Scanned Handwritten Declaration (If Prescribed)"
+      "thumb"           = "Left/Right Thumb Impression Scan (If Applicable)"
+    }
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($chRaw in ($txt -split ',')) {
+      $ch = $chRaw.Trim(' ', '.', ',', '-', '–', ':')
+      if ($ch.Length -lt 3) { continue }
+      $low = $ch.ToLowerInvariant()
+      if ($mapLbl.ContainsKey($low)) { $out.Add($mapLbl[$low]) }
+      else { $out.Add($ch.Substring(0, 1).ToUpperInvariant() + $ch.Substring(1)) }
+    }
+    return @($out)
+  }
+
+  $txt = if ($txt.Length -gt 1) { $txt.Substring(0, 1).ToUpperInvariant() + $txt.Substring(1) } else { $txt.ToUpperInvariant() }
+  if ($txt.Length -ge 4) { return @($txt) }
+  return @()
+}
+
+function Build-HowToApply([string]$title, [string]$cat = "forms", [string]$officialDomain = "", [string]$advtNo = "", [bool]$hasLogin = $false, [bool]$hasPay = $false) {
+  $dom = if ($officialDomain) { $officialDomain } else { "the official portal" }
+  $advtTxt = if ($advtNo) { " (Advt / Notice No. $advtNo)" } else { "" }
+  if ($cat -eq "admit_cards") {
+    return @(
+      "Visit the official portal ($dom) using the verified link above$advtTxt.",
+      "Click on the 'Download Admit Card / Hall Ticket / Exam City' link on the dashboard.",
+      "Enter your Registration Number / Roll Number, Date of Birth (DOB), and security captcha.",
+      "Verify your Exam Date, Shift Timing, Exam City, and Candidate Photo printed on the admit card.",
+      "Download the PDF and take a clear A4 printout along with one original Aadhaar/Photo ID for the exam center."
+    )
+  }
+  if ($cat -eq "answer_keys") {
+    return @(
+      "Open the official website ($dom) or click the 'Download Answer Key PDF' button above.",
+      "Log in with your Registration ID / Roll Number and Password (if candidate login is required) or open the direct PDF notice.",
+      "Match your Question Booklet Set / Shift code carefully against the official provisional or final Answer Key.",
+      "If you find any discrepancy, use the 'Raise Objection' link before the closing deadline with valid textbook references."
+    )
+  }
+  if ($cat -eq "results") {
+    return @(
+      "Go to the official result portal ($dom) from the verified link panel above$advtTxt.",
+      "Select the relevant Result / Merit List / Scorecard PDF link for your exam.",
+      "Check your Roll Number / Name in the merit PDF or log in using Application ID and Date of Birth for your Scorecard.",
+      "Download and print the Scorecard / Allotment Letter for document verification and counselling rounds."
+    )
+  }
+  if ($cat -in @('scholarships', 'schemes')) {
+    $shortTit = if ($title.Length -gt 80) { $title.Substring(0, 80) } else { $title }
+    return @(
+      "Visit the official government portal ($dom) and confirm your eligibility criteria for $shortTit.",
+      "Keep Aadhaar Card, active Mobile Number, Bank Passbook (NPCI Aadhaar-seeded), Income, Caste, and Residence certificates ready.",
+      "Complete New Registration (OTP verification) and log in to enter bank, personal, and academic details accurately.",
+      "Upload clean PDF/JPG scans of required documents and verify all entries before final lock.",
+      "Download the Final Submitted Acknowledgement Receipt and track application / DBT payment status regularly on the portal."
+    )
+  }
+  $steps = New-Object System.Collections.Generic.List[string]
+  $steps.Add("Open the verified official portal ($dom) and carefully read the complete Official Notification PDF$advtTxt.")
+  $steps.Add("Check age limit, educational qualification, category-wise seat distribution, and document requirements before starting.")
+  $steps.Add("Keep scanned passport-size photograph, signature, Aadhaar/Photo ID, and relevant marksheets ready in the prescribed file size.")
+  $steps.Add("Complete New Registration and Candidate Login, fill all personal and academic columns accurately, and upload required documents.")
+  if ($hasPay -or ($cat -in @('forms', 'admission'))) {
+    $steps.Add("Pay the prescribed application fee online via UPI, Debit/Credit Card, or Net Banking (if applicable to your category).")
+  }
+  $steps.Add("Preview the complete form, submit finally before the last date, and print/save the Final Confirmation Page PDF.")
+  return @($steps)
+}
+
 function Split-DocsRequiredOptional($rawDocs, [string]$title = "", [string]$cat = "forms") {
   $optRx = '(?i)caste|category|sc/st|\bobc\b|\bncl\b|non-?creamy|\bews\b|income|domicile|niwas|residence|divyang|\bpwd\b|udid|ex-?serviceman|experience|\bnoc\b|\bncc\b|sports|marriage|affidavit|depend|applicable|if\s*any|optional'
   $req = [System.Collections.Generic.List[string]]::new()
   $opt = [System.Collections.Generic.List[object]]::new()
   $sReq = @{}; $sOpt = @{}
   foreach ($d in @($rawDocs)) {
-    $c = ("$d" -replace '\s+', ' ').Trim()
-    if ($c.Length -lt 3) { continue }
-    if ($c -match $optRx) {
-      $k = $c.ToLowerInvariant()
-      if (-not $sOpt.ContainsKey($k)) {
-        $sOpt[$k] = $true
-        $rs = if ($k -match 'ews') { "Sirf General-EWS 10% reservation aur fee chhoot claim karne par chahiye." }
-              elseif ($k -match 'ncl|non-creamy') { "BC/OBC Non-Creamy Layer reservation aur age relaxation ke liye zaruri." }
-              elseif ($k -match 'caste|sc/st|obc|category') { "Sirf Reserved Category (BC/EBC/SC/ST) quota, fee chhoot ya PMS scholarship ke liye." }
-              elseif ($k -match 'domicile|niwas|residence') { "Bihar / State niwasi reservation, female quota ya scholarship eligibility ke liye." }
-              elseif ($k -match 'income') { "Scholarship income limit prove karne, EWS ya OBC-NCL certificate ke liye." }
-              elseif ($k -match 'pwd|divyang|udid|disab') { "Sirf 40%+ Divyang reservation ya extra time/scribe lene par zaruri." }
-              elseif ($k -match 'noc|experience|serviceman|ncc') { "Sirf tab chahiye jab post me experience manga ho, ya aap govt employee/Ex-Serviceman hon." }
-              else { "Sirf laagu hone (reservation / special category / scholarship) par chahiye — sabhi ke liye compulsory nahi." }
-        $opt.Add([PSCustomObject]@{ name = $c; reason = $rs })
+    foreach ($c in (Normalize-DocLine "$d")) {
+      if ($c -match $optRx) {
+        $k = $c.ToLowerInvariant()
+        if (-not $sOpt.ContainsKey($k)) {
+          $sOpt[$k] = $true
+          $rs = if ($k -match 'ews') { "Sirf General-EWS 10% reservation aur fee chhoot claim karne par chahiye." }
+                elseif ($k -match 'ncl|non-creamy') { "BC/OBC Non-Creamy Layer reservation aur age relaxation ke liye zaruri." }
+                elseif ($k -match 'caste|sc/st|obc|category') { "Sirf Reserved Category (BC/EBC/SC/ST) quota, fee chhoot ya PMS scholarship ke liye." }
+                elseif ($k -match 'domicile|niwas|residence|address') { "Bihar / State niwasi reservation, female quota ya scholarship eligibility ke liye." }
+                elseif ($k -match 'income') { "Scholarship income limit prove karne, EWS ya OBC-NCL certificate ke liye." }
+                elseif ($k -match 'pwd|divyang|udid|disab') { "Sirf 40%+ Divyang reservation ya extra time/scribe lene par zaruri." }
+                elseif ($k -match 'noc|experience|serviceman|ncc') { "Sirf tab chahiye jab post me experience manga ho, ya aap govt employee/Ex-Serviceman hon." }
+                else { "Sirf laagu hone (reservation / special category / scholarship) par chahiye — sabhi ke liye compulsory nahi." }
+          $opt.Add([PSCustomObject]@{ name = $c; reason = $rs })
+        }
+      } else {
+        $k = $c.ToLowerInvariant()
+        if (-not $sReq.ContainsKey($k)) { $sReq[$k] = $true; $req.Add($c) }
       }
-    } else {
-      $k = $c.ToLowerInvariant()
-      if (-not $sReq.ContainsKey($k)) { $sReq[$k] = $true; $req.Add($c) }
     }
   }
   $defReq = if ($cat -in @('admit_cards','results','answer_keys')) {
@@ -1310,17 +1482,16 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     }
 
     if ($cells.Count -eq 2 -and $cellTexts[0] -match '(?i)Short\s*Information' -and -not $shortInfo -and $cellTexts[1].Length -gt 20) {
-      $v = $cellTexts[1]
-      $shortInfo = if ($v.Length -gt 320) { $v.Substring(0, 317) + "..." } else { $v }
+      $shortInfo = Clean-ShortInfo $cellTexts[1]
       continue
     }
 
-    if ($cells.Count -eq 2 -and $cellTexts[0].Length -ge 3 -and $cellTexts[0].Length -le 60 -and $cellTexts[1].Length -ge 1 -and $cellTexts[1].Length -le 600 -and ($cells[0].Groups[1].Value -notmatch '<li')) {
+    if ($cells.Count -eq 2 -and $cellTexts[0].Length -ge 3 -and $cellTexts[0].Length -le 60 -and $cellTexts[1].Length -ge 1 -and $cellTexts[1].Length -le 900 -and ($cells[0].Groups[1].Value -notmatch '<li')) {
       $k = $cellTexts[0]; $v = $cellTexts[1]
       if ($k.Trim(' ', ':').ToLowerInvariant() -eq $v.Trim(' ', ':').ToLowerInvariant()) { continue }
       $kv = "${k}: ${v}"
       if ($k -match '(?i)Short\s*Information' -and -not $shortInfo -and $v.Length -gt 20) {
-        $shortInfo = if ($v.Length -gt 320) { $v.Substring(0, 317) + "..." } else { $v }
+        $shortInfo = Clean-ShortInfo $v
         continue
       }
       if ($k -match '(?i)Total\s*Post|Vacanc' -and -not $totalPost) { $totalPost = $v }
@@ -1340,7 +1511,7 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
       if ($first -match '(?i)^Short\s*Information') {
         $joined = ($cLines | Select-Object -Skip 1) -join ' '
         if (-not $shortInfo -and $joined.Length -gt 20) {
-          $shortInfo = if ($joined.Length -gt 320) { $joined.Substring(0, 317) + "..." } else { $joined }
+          $shortInfo = Clean-ShortInfo $joined
         }
         continue
       }
@@ -1361,8 +1532,9 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
       elseif ($first -match '(?i)How\s*to\s*|Documents|Document\s*Required') {
         foreach ($ln in ($cLines | Select-Object -Skip 1)) {
           if ($ln -match '(?i)Document|Photo|Sign|Marksheet|Aadhaar|Certificate|ID\s*Proof|Thumb|Print') {
-            $docClean = $ln -replace '(?i)^Kindly\s*(Check|Ready|Scan)\s*(and\s*)?(Collect|Scan)?\s*(the\s*)?(All\s*)?(Document)?\s*(Related\s*to\s*Recruitment\s*Form)?\s*[–\-:]*\s*', ''
-            Add-UniqueLine $documents $docClean
+            foreach ($cleanDoc in (Normalize-DocLine $ln)) {
+              Add-UniqueLine $documents $cleanDoc
+            }
           }
         }
       }
@@ -1901,7 +2073,13 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       $it | Add-Member -NotePropertyName qualification -NotePropertyValue $qual -Force
     }
 
-    $mDocSplit = Split-DocsRequiredOptional @($mergedDocs | Select-Object -First 10) $it.title $it.category
+    $cleanRawDocs = New-Object System.Collections.Generic.List[string]
+    foreach ($rd in ($mergedDocs | Select-Object -First 12)) {
+      foreach ($nd in (Normalize-DocLine "$rd")) { Add-UniqueLine $cleanRawDocs $nd }
+    }
+    $mDocSplit = Split-DocsRequiredOptional @($cleanRawDocs) $it.title $it.category
+    $cleanShort = Clean-ShortInfo $mShort $it.title $it.category $it.officialDomain $it.lastDate $mTotal $grp.advt
+    $howSteps = Build-HowToApply $it.title $it.category $it.officialDomain $grp.advt ([bool]$roles.loginUrl) ([bool]$roles.paymentUrl)
     $detFinal = [PSCustomObject]@{
       ok                = $true
       url               = $primU
@@ -1914,14 +2092,15 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       examCityUrl       = $roles.examCityUrl
       notificationUrl   = $roles.notifUrl
       advtNo            = $grp.advt
-      shortInfo         = $mShort
+      shortInfo         = $cleanShort
+      howToApply        = $howSteps
       totalPost         = $mTotal
       dates             = @($mergedDates | Select-Object -First 10)
       fees              = @($mergedFees | Select-Object -First 10)
       ageLimit          = @($mergedAge | Select-Object -First 6)
       eligibility       = @($mergedElig | Select-Object -First 10)
       vacancyTables     = $mergedTables
-      documents         = @($mergedDocs | Select-Object -First 8)
+      documents         = @($cleanRawDocs | Select-Object -First 8)
       documentsRequired = $mDocSplit.required
       documentsOptional = $mDocSplit.optional
       sourceCount       = $srcCnt
@@ -1936,6 +2115,14 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
 
   # Strict latest-first ordering across every source & category
   $sortedActive = @($active | Sort-Object -Property @{ Expression = { if ($null -ne $_.sortTs) { [long]$_.sortTs } else { [long]0 } }; Descending = $true })
+  $usedSlugs = @{}
+  foreach ($it in $sortedActive) {
+    $sl = Get-PostSlug $it.title $it.id $usedSlugs
+    $it | Add-Member -NotePropertyName slug -NotePropertyValue $sl -Force
+    if ($detailsById.ContainsKey($it.id)) {
+      $detailsById[$it.id] | Add-Member -NotePropertyName slug -NotePropertyValue $sl -Force
+    }
+  }
 
   if ($sortedActive.Count -eq 0 -and (Test-Path $CachePath)) {
     $fallback = Read-JsonFile $CachePath $null
@@ -1950,7 +2137,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   }
 
   $payload = [PSCustomObject]@{
-    schemaVer          = 9
+    schemaVer          = 10
     fetchedAt          = (Get-Date).ToString("dd MMM yyyy, hh:mm:ss tt")
     fetchedIso         = (Get-Date).ToString("o")
     count              = $sortedActive.Count
@@ -1962,6 +2149,34 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   if (Test-Path (Split-Path $PubFeedsPath)) {
     Write-JsonFile $PubFeedsPath $payload
   }
+  try {
+    $cList = @(Read-JsonFile $CustomPath @())
+    foreach ($ci in $cList) {
+      $cSlug = Get-PostSlug $ci.title $ci.id $usedSlugs
+      $ci | Add-Member -NotePropertyName slug -NotePropertyValue $cSlug -Force
+    }
+    Write-JsonFile $CustomPath $cList
+    $pubCustom = Join-Path (Split-Path $PubFeedsPath) "custom_items.json"
+    Write-JsonFile $pubCustom $cList
+    $siteOrigin = "https://sargamcafe.pages.dev"
+    $todayIso = (Get-Date).ToString("yyyy-MM-dd")
+    $uNodes = New-Object System.Collections.Generic.List[string]
+    $uNodes.Add("  <url><loc>$siteOrigin/</loc><lastmod>$todayIso</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>")
+    $uNodes.Add("  <url><loc>$siteOrigin/about-us</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+    $uNodes.Add("  <url><loc>$siteOrigin/contact-us</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+    $uNodes.Add("  <url><loc>$siteOrigin/privacy-policy</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+    $uNodes.Add("  <url><loc>$siteOrigin/disclaimer</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+    foreach ($ci in @($cList | Where-Object { -not $_.adminOnly })) {
+      $lm = if ($ci.sortTs) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$ci.sortTs).ToLocalTime().ToString("yyyy-MM-dd") } else { $todayIso }
+      $uNodes.Add("  <url><loc>$siteOrigin/post/$($ci.slug)</loc><lastmod>$lm</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>")
+    }
+    foreach ($it in $sortedActive) {
+      $lm = if ($it.sortTs) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$it.sortTs).ToLocalTime().ToString("yyyy-MM-dd") } else { $todayIso }
+      $uNodes.Add("  <url><loc>$siteOrigin/post/$($it.slug)</loc><lastmod>$lm</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>")
+    }
+    $smXml = "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`n<urlset xmlns=`"http://www.sitemaps.org/schemas/sitemap/0.9`">`n" + ($uNodes -join "`n") + "`n</urlset>`n"
+    [System.IO.File]::WriteAllText((Join-Path $PublicDir "sitemap.xml"), $smXml, [System.Text.UTF8Encoding]::new($false))
+  } catch {}
   return $payload
 }
 
@@ -2135,6 +2350,253 @@ function Invoke-AutoSyncIfStale {
   if ($needsSync) {
     $null = Start-BackgroundScrape
   }
+}
+
+function Escape-Html([string]$s) {
+  if (-not $s) { return "" }
+  return [System.Net.WebUtility]::HtmlEncode($s)
+}
+
+function Render-LocalPostHtml([object]$item, [object]$det, [object]$cfg, [object[]]$related) {
+  $slug = if ($item.slug) { "$($item.slug)" } else { Get-PostSlug $item.title $item.id }
+  $title = "$($item.title)"
+  $cafeName = if ($cfg -and $cfg.cafeName) { "$($cfg.cafeName)" } else { "Sargam Digital Cafe" }
+  $shortInfo = if ($det -and $det.shortInfo) { "$($det.shortInfo)" } elseif ($item.summary) { "$($item.summary)" } else { Clean-ShortInfo "" $title $item.category $item.officialDomain $item.lastDate $item.seats $item.advtNo }
+  $metaDesc = if ($shortInfo.Length -gt 158) {
+    $sub = $shortInfo.Substring(0, 158)
+    $sp = $sub.LastIndexOf(' ')
+    $(if ($sp -gt 90) { $sub.Substring(0, $sp) } else { $sub }).Trim(' ', ',', ';', ':') + "."
+  } else { $shortInfo }
+  $canonical = "https://sargamcafe.pages.dev/post/$slug"
+  $catMap = @{
+    forms = "Online Form"; offline_forms = "Offline Form"; admit_cards = "Admit Card"
+    answer_keys = "Answer Key"; results = "Result"; admission = "Admission"
+    universities = "University"; scholarships = "Scholarship"; schemes = "Govt Scheme"; govt_portals = "Govt Portal"
+  }
+  $catLbl = if ($catMap.ContainsKey("$($item.category)")) { $catMap["$($item.category)"] } else { "Latest Update" }
+  $applyHref = if ($item.answerKeyUrl) { "$($item.answerKeyUrl)" } elseif ($item.applyUrl) { "$($item.applyUrl)" } elseif ($item.admitCardUrl) { "$($item.admitCardUrl)" } elseif ($item.resultUrl) { "$($item.resultUrl)" } else { "$($item.url)" }
+  $officialHref = if ($det -and $det.officialUrl) { "$($det.officialUrl)" } elseif ($item.officialUrl) { "$($item.officialUrl)" } else { $applyHref }
+  $notifHref = if ($det -and $det.notificationUrl) { "$($det.notificationUrl)" } elseif ($item.notifUrl) { "$($item.notifUrl)" } else { "" }
+  $loginHref = if ($det -and $det.loginUrl) { "$($det.loginUrl)" } elseif ($item.loginUrl) { "$($item.loginUrl)" } else { "" }
+  $payHref = if ($det -and $det.paymentUrl) { "$($det.paymentUrl)" } elseif ($item.paymentUrl) { "$($item.paymentUrl)" } else { "" }
+  $cityHref = if ($det -and $det.examCityUrl) { "$($det.examCityUrl)" } elseif ($item.examCityUrl) { "$($item.examCityUrl)" } else { "" }
+  $advt = if ($det -and $det.advtNo) { "$($det.advtNo)" } elseif ($item.advtNo) { "$($item.advtNo)" } else { "" }
+  $dom = if ($item.officialDomain) { "$($item.officialDomain)" } else { Get-UrlHost $officialHref }
+
+  $dates = if ($det -and $det.dates) { @($det.dates) } else { @(if ($item.startDate) { "Application Begin: $($item.startDate)" }; if ($item.lastDate) { "Last Date: $($item.lastDate)" }) | Where-Object { $_ } }
+  $fees = if ($det -and $det.fees) { @($det.fees) } elseif ($item.fee) { @("$($item.fee)") } else { @() }
+  $age = if ($det -and $det.ageLimit) { @($det.ageLimit) } else { @() }
+  $elig = if ($det -and $det.eligibility) { @($det.eligibility) } elseif ($item.eligibility) { @("$($item.eligibility)") } else { @() }
+  $howSteps = if ($det -and $det.howToApply -and $det.howToApply.Count -gt 0) { @($det.howToApply) } else { Build-HowToApply $title $item.category $dom $advt ([bool]$loginHref) ([bool]$payHref) }
+  $reqDocs = if ($det -and $det.documentsRequired) { @($det.documentsRequired) } else { @("Passport Size Photo & Signature", "Aadhaar Card / Valid Photo ID Proof", "Required Academic Marksheets & Certificates") }
+  $optDocs = if ($det -and $det.documentsOptional) { @($det.documentsOptional) } else { @() }
+  $totalPost = if ($det -and $det.totalPost) { "$($det.totalPost)" } elseif ($item.seats) { "$($item.seats)" } else { "" }
+
+  $logoInner = if ($cfg -and $cfg.logoFile) { "<img src=`"/logo/$($cfg.logoFile)`" alt=`"$($cafeName) Logo`" width=`"52`" height=`"52`" />" } else { "<span>SC</span>" }
+  $ldJson = (@{
+    "@context" = "https://schema.org"
+    "@type" = if ($item.category -in @('forms','offline_forms')) { "JobPosting" } else { "Article" }
+    title = $title
+    headline = $title
+    description = $metaDesc
+    datePosted = if ($item.sortTs) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$item.sortTs).UtcDateTime.ToString("yyyy-MM-dd") } else { (Get-Date).ToString("yyyy-MM-dd") }
+    url = $canonical
+    publisher = @{ "@type" = "Organization"; name = $cafeName; url = "https://sargamcafe.pages.dev/" }
+  } | ConvertTo-Json -Depth 6 -Compress)
+
+  $datesHtml = if ($dates.Count) { "<div class=`"det-box`"><h4>Important Dates</h4><ul>" + (($dates | ForEach-Object { "<li>$(Escape-Html $_)</li>" }) -join "") + "</ul></div>" } else { "" }
+  $feesHtml = if ($fees.Count) { "<div class=`"det-box`"><h4>Application Fee</h4><ul>" + (($fees | ForEach-Object { "<li>$(Escape-Html $_)</li>" }) -join "") + "</ul></div>" } else { "" }
+  $ageHtml = if ($age.Count -or $totalPost) {
+    $tLine = if ($totalPost) { "<li><b>Total Post / Vacancy:</b> $(Escape-Html $totalPost)</li>" } else { "" }
+    "<div class=`"det-box`"><h4>Age Limit &amp; Total Post</h4><ul>$tLine" + (($age | ForEach-Object { "<li>$(Escape-Html $_)</li>" }) -join "") + "</ul></div>"
+  } else { "" }
+  $eligHtml = if ($elig.Count) { "<div class=`"det-box`"><h4>Eligibility / Qualification</h4><ul>" + (($elig | ForEach-Object { "<li>$(Escape-Html $_)</li>" }) -join "") + "</ul></div>" } else { "" }
+  $howHtml = "<section class=`"det-box how-to-apply-box`"><h2>How to Apply / Download (Step-by-Step)</h2><ol class=`"how-steps-list`">" + (($howSteps | ForEach-Object { "<li>$(Escape-Html $_)</li>" }) -join "") + "</ol></section>"
+  $reqDocsHtml = ($reqDocs | ForEach-Object { "<label class=`"doc-check-item`"><input type=`"checkbox`" value=`"$(Escape-Html $_)`" /><span>$(Escape-Html $_)</span></label>" }) -join ""
+  $optDocsHtml = if ($optDocs.Count) {
+    "<div class=`"doc-group-title opt`">Optional / Category-Wise Documents (Kyu Chahiye?)</div><div class=`"doc-checklist`">" + (($optDocs | ForEach-Object {
+      $nm = if ($_ -is [string]) { $_ } else { "$($_.name)" }
+      $rs = if ($_ -is [string] -or -not $_.reason) { "Only required if claiming reservation or special category benefit." } else { "$($_.reason)" }
+      "<label class=`"doc-check-item optional`"><div class=`"doc-check-main`"><input type=`"checkbox`" value=`"$(Escape-Html $nm)`" /><span>$(Escape-Html $nm)</span></div><div class=`"doc-reason`"><b>Kyu chahiye:</b> $(Escape-Html $rs)</div></label>"
+    }) -join "") + "</div>"
+  } else { "" }
+  $relHtml = if ($related.Count) {
+    "<section class=`"det-box related-posts-box`"><h2>Related Verified Official Updates</h2><ul class=`"related-links-list`">" + (($related | ForEach-Object {
+      $rs = if ($_.slug) { "$($_.slug)" } else { Get-PostSlug $_.title $_.id }
+      "<li><a href=`"/post/$rs`">$(Escape-Html $_.title)</a></li>"
+    }) -join "") + "</ul></section>"
+  } else { "" }
+
+  $waLines = @("*$title*", "", "Official Website: $officialHref", "Direct Link: $applyHref")
+  if ($item.lastDate) { $waLines += "Last Date: $($item.lastDate)" }
+  $waLines += @("", "*Required Documents:*") + ($reqDocs | Select-Object -First 5 | ForEach-Object { "- $_" })
+  $waLines += @("", "Full Details: $canonical", "-- $cafeName")
+  $waText = $waLines -join "`n"
+
+  return @"
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>$(Escape-Html $title) — $(Escape-Html $cafeName)</title>
+  <meta name="description" content="$(Escape-Html $metaDesc)" />
+  <link rel="canonical" href="$(Escape-Html $canonical)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="$(Escape-Html $title)" />
+  <meta property="og:description" content="$(Escape-Html $metaDesc)" />
+  <meta property="og:url" content="$(Escape-Html $canonical)" />
+  <!-- Google AdSense Verification Script Slot: Paste your <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXX" crossorigin="anonymous"></script> here -->
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="application/ld+json">$ldJson</script>
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-wrap">
+      <a href="/" class="logo-box" aria-label="Home">$logoInner</a>
+      <div class="brand-text">
+        <a href="/" class="brand-link"><span class="brand-name-span">$(Escape-Html $cafeName)</span></a>
+        <p class="brand-sub">Official Sarkari Portal — Bihar &amp; All-India Updates</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-outline" href="/">← All Updates</a>
+      <button class="btn" id="btnThemePost" title="Toggle Dark Mode">🌙 Theme</button>
+    </div>
+  </header>
+
+  <main class="container post-page-wrap">
+    <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+      <a href="/">Home</a> <span>/</span> <span>$(Escape-Html $catLbl)</span> <span>/</span> <span aria-current="page">$(Escape-Html ($title.Substring(0, [Math]::Min(65, $title.Length))))</span>
+    </nav>
+
+    <article class="post-article">
+      <div class="post-meta-strip">
+        <span class="cat-badge cat-$(Escape-Html $item.category)">$(Escape-Html $catLbl)</span>
+        $(if ($advt) { "<span class=`"advt-badge`">Advt / Notice: $(Escape-Html $advt)</span>" } else { "" })
+        $(if ($item.lastDate) { "<span class=`"cd-pill cd-last`">Last Date: <b>$(Escape-Html $item.lastDate)</b></span>" } else { "" })
+        $(if ($dom) { "<span class=`"verified-bar`">Official Portal: <code>$(Escape-Html $dom)</code></span>" } else { "" })
+      </div>
+
+      <h1 class="post-h1">$(Escape-Html $title)</h1>
+
+      <div class="det-official-banner">
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--green)">Verified Official Notification &amp; Direct Portal Links</div>
+          <div style="font-size:12px;color:var(--text-muted)">Official Domain: <b>$(Escape-Html $(if ($dom) { $dom } else { 'Official Portal' }))</b>$(if ($item.pubDate) { " • Updated: $(Escape-Html $item.pubDate)" } else { "" })</div>
+        </div>
+        <div class="det-official-btns">
+          <a class="btn btn-primary" href="$(Escape-Html $applyHref)" target="_blank" rel="noopener">Direct Official Link ↗</a>
+          $(if ($cityHref -and $cityHref -ne $applyHref) { "<a class=`"btn btn-outline`" href=`"$(Escape-Html $cityHref)`" target=`"_blank`" rel=`"noopener`">Exam City ↗</a>" } else { "" })
+          $(if ($loginHref -and $loginHref -ne $applyHref) { "<a class=`"btn btn-outline`" href=`"$(Escape-Html $loginHref)`" target=`"_blank`" rel=`"noopener`">Candidate Login ↗</a>" } else { "" })
+          $(if ($payHref -and $payHref -ne $applyHref) { "<a class=`"btn btn-outline`" href=`"$(Escape-Html $payHref)`" target=`"_blank`" rel=`"noopener`">Fee Payment ↗</a>" } else { "" })
+          $(if ($notifHref -and $notifHref -ne $officialHref) { "<a class=`"btn btn-outline`" href=`"$(Escape-Html $notifHref)`" target=`"_blank`" rel=`"noopener`">Official Notice PDF ↗</a>" } else { "" })
+          $(if ($officialHref -and $officialHref -ne $applyHref) { "<a class=`"btn btn-success`" href=`"$(Escape-Html $officialHref)`" target=`"_blank`" rel=`"noopener`">Official Website ↗</a>" } else { "" })
+        </div>
+      </div>
+
+      <!-- AdSense In-Article Unit Slot 1: Insert <ins class="adsbygoogle"> block here after approval -->
+      <div class="ad-slot-anchor" data-ad-slot="post-top" aria-hidden="true"></div>
+
+      <section class="det-box">
+        <h2>Short Information &amp; Overview</h2>
+        <p class="det-short-para">$(Escape-Html $shortInfo)</p>
+      </section>
+
+      <div class="det-grid">$datesHtml$feesHtml$ageHtml$eligHtml</div>
+
+      $howHtml
+
+      <section class="det-box doc-check-wrap" id="detDocChecklistBox">
+        <div class="doc-check-head">
+          <h2>Interactive Documents Checklist (Click Ready Items)</h2>
+          <span class="doc-ready-pill" id="docReadyCounter">0 / $($reqDocs.Count + $optDocs.Count) Ready</span>
+        </div>
+        <div class="doc-group-title req">Required / Compulsory Documents ($($reqDocs.Count))</div>
+        <div class="doc-checklist">$reqDocsHtml</div>
+        $optDocsHtml
+      </section>
+
+      <!-- AdSense In-Article Unit Slot 2 -->
+      <div class="ad-slot-anchor" data-ad-slot="post-mid" aria-hidden="true"></div>
+
+      <section class="wa-share-box">
+        <div class="wa-head">
+          <h2>WhatsApp Group Post (Editable)</h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn btn-wa" id="btnPostWaCopy">Copy WhatsApp Message</button>
+            <a class="btn btn-outline" id="btnPostWaOpen" href="https://wa.me/?text=$([System.Uri]::EscapeDataString($waText))" target="_blank" rel="noopener">Share on WhatsApp</a>
+          </div>
+        </div>
+        <textarea class="wa-textarea" id="postWaTextarea" spellcheck="false">$(Escape-Html $waText)</textarea>
+      </section>
+
+      $relHtml
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <strong>$(Escape-Html $cafeName)</strong>
+        <p>Independent Educational, Exam &amp; Government Scheme Information Portal. Always verify official notices on respective .gov.in websites.</p>
+      </div>
+      <nav class="footer-links" aria-label="Legal &amp; Information">
+        <a href="/">Home</a>
+        <a href="/about-us">About Us</a>
+        <a href="/contact-us">Contact Us</a>
+        <a href="/privacy-policy">Privacy Policy</a>
+        <a href="/disclaimer">Disclaimer</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (function(){
+      if (localStorage.getItem('sdc_theme') === 'dark') document.body.classList.add('dark');
+      var tBtn = document.getElementById('btnThemePost');
+      if (tBtn) tBtn.addEventListener('click', function(){
+        document.body.classList.toggle('dark');
+        localStorage.setItem('sdc_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+      });
+      var key = $(ConvertTo-Json "$($item.id)");
+      var saved = {};
+      try { saved = JSON.parse(localStorage.getItem('sdc_doc_checks') || '{}'); } catch(e) {}
+      var set = new Set(Array.isArray(saved[key]) ? saved[key] : []);
+      var box = document.getElementById('detDocChecklistBox');
+      var cnt = document.getElementById('docReadyCounter');
+      if (box) {
+        var cbs = Array.prototype.slice.call(box.querySelectorAll('input[type="checkbox"]'));
+        function upd() {
+          var ch = cbs.filter(function(x){ return x.checked; }).map(function(x){ return x.value; });
+          saved[key] = ch;
+          try { localStorage.setItem('sdc_doc_checks', JSON.stringify(saved)); } catch(e) {}
+          if (cnt) cnt.textContent = ch.length + ' / ' + cbs.length + ' Ready' + (ch.length === cbs.length ? ' ✅' : '');
+        }
+        cbs.forEach(function(cb){
+          if (set.has(cb.value)) { cb.checked = true; cb.closest('.doc-check-item').classList.add('checked'); }
+          cb.addEventListener('change', function(){ cb.closest('.doc-check-item').classList.toggle('checked', cb.checked); upd(); });
+        });
+        upd();
+      }
+      var waBtn = document.getElementById('btnPostWaCopy');
+      var waTa = document.getElementById('postWaTextarea');
+      var waOpen = document.getElementById('btnPostWaOpen');
+      if (waBtn && waTa) {
+        waBtn.addEventListener('click', function(){
+          if (navigator.clipboard) navigator.clipboard.writeText(waTa.value);
+          waBtn.textContent = 'Copied ✅';
+          setTimeout(function(){ waBtn.textContent = 'Copy WhatsApp Message'; }, 2000);
+        });
+        waTa.addEventListener('input', function(){
+          if (waOpen) waOpen.href = 'https://wa.me/?text=' + encodeURIComponent(waTa.value);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
+"@
 }
 
 $listener = New-Object System.Net.HttpListener
@@ -2330,7 +2792,7 @@ try {
             $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
             $cached = Read-JsonFile $CachePath $null
           }
-          if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 9) {
+          if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 10) {
             Sync-DetailsCacheFromDisk
             if ($ageMins -ge 55) {
               $started = Start-BackgroundScrape
@@ -2545,8 +3007,10 @@ try {
             if ($url -notmatch '^https?://') { $url = "https://$url" }
             $dt = Parse-LastDate "$title $($body.badge)"
             $daysLeft = if ($dt) { [int][Math]::Floor(($dt - (Get-Date).Date).TotalDays) } else { $null }
+            $newId = "cust-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
             $newItem = [PSCustomObject]@{
-              id          = "cust-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
+              id          = $newId
+              slug        = (Get-PostSlug $title $newId)
               title       = $title
               category    = if ($body.category) { "$($body.category)" } else { "forms" }
               url         = $url
@@ -2579,6 +3043,54 @@ try {
         $items = @((Read-JsonFile $CustomPath @()) | Where-Object { $_.id -ne $delId })
         Write-JsonFile $CustomPath $items
         Send-Json $ctx @{ ok = $true; items = $items }
+        }
+      }
+      elseif ($path -eq "/sitemap.xml") {
+        $smFile = Join-Path $PublicDir "sitemap.xml"
+        if (Test-Path $smFile) {
+          $bytes = [System.IO.File]::ReadAllBytes($smFile)
+          Send-Response $ctx 200 "application/xml; charset=utf-8" $bytes "no-store"
+        } else {
+          Send-Response $ctx 404 "text/plain" ([System.Text.Encoding]::UTF8.GetBytes("Sitemap not generated yet"))
+        }
+      }
+      elseif ($path -eq "/robots.txt") {
+        $rbFile = Join-Path $PublicDir "robots.txt"
+        if (Test-Path $rbFile) {
+          $bytes = [System.IO.File]::ReadAllBytes($rbFile)
+          Send-Response $ctx 200 "text/plain; charset=utf-8" $bytes "public, max-age=3600"
+        } else {
+          Send-Response $ctx 200 "text/plain; charset=utf-8" ([System.Text.Encoding]::UTF8.GetBytes("User-agent: *`nAllow: /`nDisallow: /admin`nDisallow: /api/`nSitemap: https://sargamcafe.pages.dev/sitemap.xml`n"))
+        }
+      }
+      elseif ($path -in @('/admin', '/about-us', '/contact-us', '/privacy-policy', '/disclaimer')) {
+        $pageName = $path.TrimStart('/') + ".html"
+        $filePath = Join-Path $PublicDir $pageName
+        if (Test-Path $filePath) {
+          $bytes = [System.IO.File]::ReadAllBytes($filePath)
+          Send-Response $ctx 200 "text/html; charset=utf-8" $bytes "no-store"
+        } else {
+          Send-Response $ctx 404 "text/plain" ([System.Text.Encoding]::UTF8.GetBytes("404 Page Not Found"))
+        }
+      }
+      elseif ($path -match '^/post/([^/]+)/?$') {
+        $reqSlug = $Matches[1].Trim().ToLowerInvariant()
+        $feedsObj = Read-JsonFile $PubFeedsPath (Read-JsonFile $CachePath @{ items = @() })
+        $custList = @(Read-JsonFile $CustomPath @() | Where-Object { -not $_.adminOnly })
+        $allPosts = @($custList) + @($feedsObj.items)
+        $matched = $allPosts | Where-Object {
+          $s1 = if ($_.slug) { "$($_.slug)".ToLowerInvariant() } else { Get-PostSlug $_.title $_.id }
+          $s1 -eq $reqSlug -or "$($_.id)".ToLowerInvariant() -eq $reqSlug
+        } | Select-Object -First 1
+        if (-not $matched) {
+          Send-Response $ctx 404 "text/html; charset=utf-8" ([System.Text.Encoding]::UTF8.GetBytes("<!DOCTYPE html><html><head><title>Post Not Found — Sargam Digital Cafe</title><link rel='stylesheet' href='/styles.css'/></head><body style='padding:40px;text-align:center'><h1>Post Not Found or Expired</h1><p style='margin:12px 0'>This recruitment/notice may have expired. Check the latest verified official updates on the homepage.</p><a class='btn btn-primary' href='/'>Go to Homepage</a></body></html>"))
+        } else {
+          Sync-DetailsCacheFromDisk
+          $detObj = if ($script:DetailsById.ContainsKey($matched.id)) { $script:DetailsById[$matched.id] } else { $null }
+          $cfgObj = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe" }
+          $relPosts = @($allPosts | Where-Object { $_.id -ne $matched.id -and $_.category -eq $matched.category } | Select-Object -First 5)
+          $htmlOut = Render-LocalPostHtml $matched $detObj $cfgObj $relPosts
+          Send-Response $ctx 200 "text/html; charset=utf-8" ([System.Text.Encoding]::UTF8.GetBytes($htmlOut)) "no-store"
         }
       }
       elseif ($path -like "/logo/*") {

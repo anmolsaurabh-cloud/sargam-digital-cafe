@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Admin Portal — Sargam Digital Cafe</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="brand-wrap">
+      <a href="/" class="logo-box" id="logoBox" aria-label="Home">
+        <span id="logoFallback">SC</span>
+      </a>
+      <div class="brand-text">
+        <a href="/" class="brand-link"><span class="brand-name-span" id="cafeNameEl">Sargam Digital Cafe</span></a>
+        <p class="brand-sub">Hidden Admin Control Panel &amp; Live Analytics</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-outline" href="/">← Public Homepage</a>
+      <button class="btn hidden" id="btnAdminLogout">Logout</button>
+    </div>
+  </header>
+
+  <main class="container" style="max-width:960px">
+    <!-- Login View -->
+    <section id="adminLoginCard" class="legal-card">
+      <h1>Admin Login</h1>
+      <p class="legal-meta" id="adminAuthHint">Sign in with your Admin User ID &amp; Password to manage settings, analytics, AI lockdown, and custom links.</p>
+      <form id="formAdminLogin" style="display:flex;flex-direction:column;gap:12px;max-width:420px">
+        <div class="form-group">
+          <label for="adminUserIdInput">Admin User ID</label>
+          <input type="text" id="adminUserIdInput" required placeholder="e.g. admin" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="adminPasswordInput">Password</label>
+          <div class="pass-wrap">
+            <input type="password" id="adminPasswordInput" required placeholder="Enter admin password" autocomplete="current-password" />
+            <button type="button" class="btn" id="btnToggleAdminPass">👁️</button>
+          </div>
+        </div>
+        <div id="adminLoginError" class="auth-err hidden"></div>
+        <button type="submit" class="btn btn-primary" id="btnSubmitAdminLogin">Unlock Admin Panel</button>
+      </form>
+    </section>
+
+    <!-- Dashboard View (Visible After Auth) -->
+    <section id="adminDashWrap" class="hidden" style="display:flex;flex-direction:column;gap:16px">
+      <div class="legal-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div>
+            <h1 style="margin:0;font-size:21px">Admin Control Center</h1>
+            <p class="legal-meta" style="margin:4px 0 0" id="adminWelcomeLine">Logged in as Admin</p>
+          </div>
+          <button class="btn btn-primary" id="btnOpenAddCustom">+ Add Custom Link / Post</button>
+        </div>
+
+        <!-- Live Visitor Analytics -->
+        <div class="admin-cred-box admin-analytics-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <h4>Live Visitor Analytics &amp; Traffic Graph <span class="admin-only-pill">ADMIN ONLY</span></h4>
+            <div class="an-range-btns" style="display:flex;gap:4px">
+              <button type="button" class="mini-btn active" data-an-range="daily">30 Days</button>
+              <button type="button" class="mini-btn" data-an-range="monthly">12 Months</button>
+              <button type="button" class="mini-btn" data-an-range="yearly">Yearly</button>
+            </div>
+          </div>
+          <div class="analytics-kpis" id="analyticsKpis">
+            <div class="an-kpi an-live"><span class="an-kpi-lbl"><span class="an-live-dot"></span> Live Now</span><strong id="anLiveNow">--</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">Today</span><strong id="anToday">--</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">Daily Avg</span><strong id="anDailyAvg">--</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">Monthly</span><strong id="anMonth">--</strong></div>
+            <div class="an-kpi"><span class="an-kpi-lbl">Yearly</span><strong id="anYear">--</strong></div>
+          </div>
+          <div class="analytics-chart-wrap" id="analyticsChartWrap">
+            <div class="hint" style="text-align:center;padding:18px">Loading visitor analytics...</div>
+          </div>
+          <div class="an-footer-meta" id="analyticsDeviceMeta">Loading traffic history...</div>
+        </div>
+      </div>
+
+      <!-- Cafe Branding & Section Visibility -->
+      <div class="legal-card" style="display:flex;flex-direction:column;gap:12px">
+        <h2 style="margin:0;font-size:18px">Cafe Branding &amp; Section Visibility</h2>
+        <div class="logo-upload-area">
+          <div class="logo-preview" id="logoPreview"><span>SC</span></div>
+          <div>
+            <label class="btn btn-outline" for="logoFileInput">Upload Cafe Logo</label>
+            <input type="file" id="logoFileInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
+            <p class="hint">Logo syncs across Homepage &amp; SSR Post pages.</p>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Cafe Name</label><input type="text" id="inputCafeName" /></div>
+          <div class="form-group"><label>Phone / WhatsApp</label><input type="text" id="inputPhone" /></div>
+        </div>
+        <div class="form-group"><label>Tagline</label><input type="text" id="inputTagline" /></div>
+        <div class="form-group"><label>Address</label><input type="text" id="inputAddress" /></div>
+        <div class="form-group"><label>Notice Ticker Text</label><input type="text" id="inputTickerNote" /></div>
+
+        <div class="admin-cred-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <h4>Public Tab Visibility &amp; AI Tools Control</h4>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="mini-btn" id="btnLockAiOnly">Lock All AI Tools</button>
+              <button type="button" class="mini-btn" id="btnAllSectionsOn">Show All</button>
+            </div>
+          </div>
+          <div class="sec-toggle-grid" id="secToggleGrid"></div>
+        </div>
+        <button class="btn btn-primary" id="btnSaveSettings" style="align-self:flex-start">Save Settings Globally</button>
+      </div>
+
+      <!-- Admin Credentials & Password Update -->
+      <div class="legal-card" style="display:flex;flex-direction:column;gap:10px">
+        <h2 style="margin:0;font-size:18px">Change Admin User ID &amp; Password</h2>
+        <div class="form-row">
+          <div class="form-group"><label>Current Password</label><input type="password" id="curAdminPass" /></div>
+          <div class="form-group"><label>New User ID</label><input type="text" id="newAdminUserId" /></div>
+        </div>
+        <div class="form-group"><label>New Password</label><input type="password" id="newAdminPass" /></div>
+        <button type="button" class="btn btn-outline" id="btnChangePassword" style="align-self:flex-start">Update Password</button>
+      </div>
+
+      <!-- Add Custom Link Box -->
+      <div class="legal-card hidden" id="addCustomCard" style="display:flex;flex-direction:column;gap:10px">
+        <h2 style="margin:0;font-size:18px">Add Custom Form / Scheme / Notice</h2>
+        <div class="form-group"><label>Title</label><input type="text" id="itemTitle" placeholder="e.g. BPSC 71st CCE Online Form 2026" /></div>
+        <div class="form-group"><label>Official URL</label><input type="url" id="itemUrl" placeholder="https://bpsc.bihar.gov.in/" /></div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Category</label>
+            <select id="itemCategory">
+              <option value="forms">Online Form</option>
+              <option value="offline_forms">Offline Form</option>
+              <option value="admit_cards">Admit Card</option>
+              <option value="answer_keys">Answer Key</option>
+              <option value="results">Result</option>
+              <option value="admission">Admission</option>
+              <option value="scholarships">Scholarship</option>
+              <option value="schemes">Govt Scheme</option>
+              <option value="govt_portals">Govt Portal</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Last Date / Tag</label><input type="text" id="itemBadge" placeholder="e.g. 30 Dec 2026" /></div>
+        </div>
+        <div class="form-group"><label>Short Summary</label><input type="text" id="itemSummary" /></div>
+        <div class="form-row">
+          <div class="form-group"><label>Fee</label><input type="text" id="itemFee" /></div>
+          <div class="form-group"><label>Total Seats</label><input type="text" id="itemSeats" /></div>
+        </div>
+        <div class="form-group"><label>Eligibility</label><input type="text" id="itemEligibility" /></div>
+        <div class="form-group"><label>Required Documents (comma separated)</label><input type="text" id="itemDocs" /></div>
+        <label class="checkbox-row"><input type="checkbox" id="itemAdminOnly" /> Hide from public visitors (Admin Only)</label>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-primary" id="btnSaveItem">Save Custom Link</button>
+          <button class="btn" id="btnCancelCustom">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Existing Custom Links List -->
+      <div class="legal-card">
+        <h2 style="margin:0 0 10px;font-size:18px">Manage Custom Links (<span id="customCountSpan">0</span>)</h2>
+        <div id="customListWrap" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    (function(){
+      if (localStorage.getItem('sdc_theme') === 'dark') document.body.classList.add('dark');
+      var anRange = 'daily';
+      var anData = null;
+      var SECTIONS = [
+        { id: 'forms', label: 'Online Forms' },
+        { id: 'offline_forms', label: 'Offline Forms' },
+        { id: 'admit_cards', label: 'Admit Cards' },
+        { id: 'answer_keys', label: 'Answer Keys' },
+        { id: 'results', label: 'Results' },
+        { id: 'admission', label: 'Admission' },
+        { id: 'universities', label: 'Bihar Universities' },
+        { id: 'scholarships', label: 'Scholarships' },
+        { id: 'schemes', label: 'Govt Schemes' },
+        { id: 'govt_portals', label: 'Govt Portals & Budget' },
+        { id: 'resume_tools', label: 'AI Photo & Signature Maker (Admin)' },
+        { id: 'bg_remover', label: 'AI BG Remover (Admin)' },
+        { id: 'doc_scanner', label: 'Doc & ID Card Scanner (Admin)' }
+      ];
+
+      function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+      function toast(msg) {
+        var c = document.getElementById('toastContainer');
+        var d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
+        c.appendChild(d); setTimeout(function(){ d.remove(); }, 3000);
+      }
+      async function api(url, opts) {
+        var r = await fetch(url, opts);
+        var j = await r.json();
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      }
+
+      document.getElementById('btnToggleAdminPass').addEventListener('click', function(){
+        var inp = document.getElementById('adminPasswordInput');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+
+      function renderChart(data) {
+        var wrap = document.getElementById('analyticsChartWrap');
+        if (!wrap || !data) return;
+        var series = anRange === 'monthly' ? (data.last12Months || []) : (anRange === 'yearly' ? (data.yearlySeries || []) : (data.last30Days || []));
+        if (!series.length) { wrap.innerHTML = '<div class="hint" style="text-align:center;padding:18px">Gathering visitor history...</div>'; return; }
+        var W = 620, H = 175, padL = 34, padR = 12, padT = 16, padB = 26;
+        var cw = W - padL - padR, ch = H - padT - padB;
+        var maxV = Math.max(4, ...series.map(function(s){ return Number(s.count || 0); }));
+        var stepX = cw / Math.max(1, series.length);
+        var barW = Math.max(5, Math.min(28, stepX * 0.58));
+        var pts = series.map(function(s, i){
+          var cx = padL + i * stepX + stepX / 2, v = Number(s.count || 0);
+          return { x: cx, y: padT + ch - (v / maxV) * ch, v: v, label: s.label };
+        });
+        var lineD = pts.map(function(p, i){ return (i===0?'M':'L') + p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
+        var bars = pts.map(function(p, idx){
+          var bh = Math.max(2, padT + ch - p.y), show = series.length <= 12 || idx % 5 === 0 || idx === series.length - 1;
+          return '<g><rect x="' + (p.x - barW/2).toFixed(1) + '" y="' + p.y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="3" fill="var(--primary)" fill-opacity="0.28"><title>' + esc(p.label) + ': ' + p.v + '</title></rect><circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3" fill="var(--primary)" />' + (show ? '<text x="' + p.x.toFixed(1) + '" y="' + (H-7) + '" font-size="9.5" text-anchor="middle" fill="currentColor" opacity="0.65">' + esc(p.label) + '</text>' : '') + '</g>';
+        }).join('');
+        wrap.innerHTML = '<svg class="an-svg" viewBox="0 0 ' + W + ' ' + H + '"><path d="' + lineD + '" fill="none" stroke="var(--primary)" stroke-width="2" />' + bars + '</svg>';
+      }
+
+      async function loadDashboard() {
+        document.getElementById('adminLoginCard').classList.add('hidden');
+        document.getElementById('adminDashWrap').classList.remove('hidden');
+        document.getElementById('btnAdminLogout').classList.remove('hidden');
+
+        var cfg = await api('./api/config');
+        document.getElementById('cafeNameEl').textContent = cfg.cafeName || 'Sargam Digital Cafe';
+        document.getElementById('inputCafeName').value = cfg.cafeName || '';
+        document.getElementById('inputTagline').value = cfg.tagline || '';
+        document.getElementById('inputPhone').value = cfg.phone || '';
+        document.getElementById('inputAddress').value = cfg.address || '';
+        document.getElementById('inputTickerNote').value = cfg.tickerNote || '';
+        var logoSrc = cfg.logoUrl || (cfg.logoFile ? ('./logo/' + cfg.logoFile) : '');
+        if (logoSrc) {
+          document.getElementById('logoBox').innerHTML = '<img src="' + esc(logoSrc) + '" alt="Logo" width="52" height="52" />';
+          document.getElementById('logoPreview').innerHTML = '<img src="' + esc(logoSrc) + '" alt="Logo" />';
+        }
+        var hiddenSet = new Set(Array.isArray(cfg.hiddenSections) ? cfg.hiddenSections : ['resume_tools','bg_remover','doc_scanner']);
+        document.getElementById('secToggleGrid').innerHTML = SECTIONS.map(function(s){
+          return '<label class="sec-toggle-item"><input type="checkbox" data-sec-toggle="' + esc(s.id) + '" ' + (hiddenSet.has(s.id)?'':'checked') + ' /><span>' + esc(s.label) + '</span></label>';
+        }).join('');
+
+        try {
+          anData = await api('./api/analytics');
+          document.getElementById('anLiveNow').textContent = anData.liveVisitors ?? 0;
+          document.getElementById('anToday').textContent = anData.todayVisitors ?? 0;
+          document.getElementById('anDailyAvg').textContent = anData.dailyAvg ?? 0;
+          document.getElementById('anMonth').textContent = anData.monthlyVisitors ?? 0;
+          document.getElementById('anYear').textContent = anData.yearlyVisitors ?? 0;
+          var dM = Number((anData.devices && anData.devices.mobile) || 0), dD = Number((anData.devices && anData.devices.desktop) || 0);
+          document.getElementById('analyticsDeviceMeta').textContent = 'Mobile: ' + dM + ' | Desktop: ' + dD + ' | Active Days (30d): ' + (anData.activeDays || 0);
+          renderChart(anData);
+        } catch {}
+
+        await loadCustomList();
+      }
+
+      async function loadCustomList() {
+        var res = await api('./api/custom');
+        var list = res.items || [];
+        document.getElementById('customCountSpan').textContent = list.length;
+        document.getElementById('customListWrap').innerHTML = list.map(function(it){
+          return '<div class="det-box" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><strong>' + esc(it.title) + '</strong><div style="font-size:11.5px;color:var(--text-muted)">' + esc(it.category) + (it.adminOnly ? ' • Admin Only' : ' • Public (/post/' + esc(it.slug || it.id) + ')') + '</div></div><div style="display:flex;gap:6px"><button class="mini-btn" data-toggle-adm="' + esc(it.id) + '">' + (it.adminOnly ? 'Make Public' : 'Make Admin-Only') + '</button><button class="mini-btn" data-del-cust="' + esc(it.id) + '">Delete</button></div></div>';
+        }).join('');
+      }
+
+      document.getElementById('customListWrap').addEventListener('click', async function(e){
+        var tog = e.target.closest('[data-toggle-adm]');
+        if (tog) {
+          await api('./api/custom', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'toggleAdminOnly', id: tog.dataset.toggleAdm }) });
+          await loadCustomList();
+          toast('Visibility updated!');
+        }
+        var del = e.target.closest('[data-del-cust]');
+        if (del) {
+          await api('./api/custom?id=' + encodeURIComponent(del.dataset.delCust), { method:'DELETE' });
+          await loadCustomList();
+          toast('Custom link removed.');
+        }
+      });
+
+      document.querySelectorAll('[data-an-range]').forEach(function(b){
+        b.addEventListener('click', function(){
+          anRange = b.dataset.anRange;
+          document.querySelectorAll('[data-an-range]').forEach(function(x){ x.classList.toggle('active', x.dataset.anRange === anRange); });
+          if (anData) renderChart(anData);
+        });
+      });
+
+      document.getElementById('btnAllSectionsOn').addEventListener('click', function(){
+        document.querySelectorAll('#secToggleGrid input').forEach(function(cb){ cb.checked = true; });
+      });
+      document.getElementById('btnLockAiOnly').addEventListener('click', function(){
+        document.querySelectorAll('#secToggleGrid input').forEach(function(cb){
+          if (['resume_tools','bg_remover','doc_scanner'].includes(cb.dataset.secToggle)) cb.checked = false;
+        });
+        toast('AI tools unchecked — click Save Settings Globally.');
+      });
+
+      document.getElementById('btnSaveSettings').addEventListener('click', async function(){
+        var hiddenSections = [];
+        document.querySelectorAll('#secToggleGrid input').forEach(function(cb){ if (!cb.checked) hiddenSections.push(cb.dataset.secToggle); });
+        try {
+          await api('./api/config', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              cafeName: document.getElementById('inputCafeName').value,
+              tagline: document.getElementById('inputTagline').value,
+              phone: document.getElementById('inputPhone').value,
+              address: document.getElementById('inputAddress').value,
+              tickerNote: document.getElementById('inputTickerNote').value,
+              hiddenSections: hiddenSections
+            })
+          });
+          toast('Settings saved globally!');
+        } catch (err) { toast(err.message); }
+      });
+
+      document.getElementById('logoFileInput').addEventListener('change', function(e){
+        var file = e.target.files[0]; if (!file) return;
+        var reader = new FileReader();
+        reader.onload = async function(){
+          try {
+            var res = await api('./api/logo', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ filename: file.name, dataUrl: reader.result }) });
+            document.getElementById('logoPreview').innerHTML = '<img src="' + esc(res.logoUrl) + '" />';
+            toast('Logo uploaded!');
+          } catch (err) { toast(err.message); }
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('btnChangePassword').addEventListener('click', async function(){
+        try {
+          await api('./api/auth/change-password', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+              currentPassword: document.getElementById('curAdminPass').value,
+              newUserId: document.getElementById('newAdminUserId').value,
+              newPassword: document.getElementById('newAdminPass').value
+            })
+          });
+          toast('Admin password updated!');
+        } catch (err) { toast(err.message); }
+      });
+
+      document.getElementById('btnOpenAddCustom').addEventListener('click', function(){
+        document.getElementById('addCustomCard').classList.remove('hidden');
+      });
+      document.getElementById('btnCancelCustom').addEventListener('click', function(){
+        document.getElementById('addCustomCard').classList.add('hidden');
+      });
+      document.getElementById('btnSaveItem').addEventListener('click', async function(){
+        try {
+          await api('./api/custom', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+              title: document.getElementById('itemTitle').value,
+              url: document.getElementById('itemUrl').value,
+              category: document.getElementById('itemCategory').value,
+              badge: document.getElementById('itemBadge').value,
+              summary: document.getElementById('itemSummary').value,
+              fee: document.getElementById('itemFee').value,
+              seats: document.getElementById('itemSeats').value,
+              eligibility: document.getElementById('itemEligibility').value,
+              docs: document.getElementById('itemDocs').value,
+              adminOnly: document.getElementById('itemAdminOnly').checked
+            })
+          });
+          document.getElementById('addCustomCard').classList.add('hidden');
+          await loadCustomList();
+          toast('Custom link added!');
+        } catch (err) { toast(err.message); }
+      });
+
+      document.getElementById('formAdminLogin').addEventListener('submit', async function(e){
+        e.preventDefault();
+        var errEl = document.getElementById('adminLoginError');
+        errEl.classList.add('hidden');
+        try {
+          await api('./api/auth/login', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ userId: document.getElementById('adminUserIdInput').value.trim(), password: document.getElementById('adminPasswordInput').value })
+          });
+          await loadDashboard();
+        } catch (err) {
+          errEl.textContent = err.message || 'Invalid credentials.';
+          errEl.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('btnAdminLogout').addEventListener('click', async function(){
+        try { await api('./api/auth/logout', { method:'POST' }); } catch {}
+        window.location.reload();
+      });
+
+      api('./api/auth/status').then(function(st){
+        if (st && st.authenticated) {
+          document.getElementById('adminWelcomeLine').textContent = 'Signed in as: ' + (st.userId || 'Admin');
+          loadDashboard();
+        }
+      }).catch(function(){});
+    })();
+  </script>
+</body>
+</html>

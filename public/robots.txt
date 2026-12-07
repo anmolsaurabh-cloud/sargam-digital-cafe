@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Allow: /post/
+Allow: /about-us
+Allow: /contact-us
+Allow: /privacy-policy
+Allow: /disclaimer
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://sargamcafe.pages.dev/sitemap.xml

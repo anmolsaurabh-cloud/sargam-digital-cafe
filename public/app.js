@@ -834,7 +834,7 @@ function renderCards() {
           </div>
           <button type="button" class="mini-btn btn-bm ${isSaved ? 'saved' : ''}" data-bm="${esc(it.id)}" title="${isSaved ? 'Remove from Saved' : 'Bookmark / Save Form'}">${isSaved ? '🔖' : '☆'}</button>
         </div>
-        <h3 class="card-title">${esc(it.title)}</h3>
+        <h3 class="card-title"><a class="card-title-link" href="${esc(getPostUrlClient(it))}">${esc(it.title)}</a></h3>
         ${(startTxt || notifDateTxt || lastTxt || amountTxt) ? `
           <div class="card-dates-row">
             ${startTxt ? `<span class="cd-pill cd-start">🟢 ${trUi('Start', 'शुरू')}: <b>${esc(startTxt)}</b></span>` : ''}
@@ -867,6 +867,7 @@ function renderCards() {
             <button class="mini-btn ${it.pinned ? 'pinned' : ''}" data-pin="${esc(it.id)}" title="Pin / Unpin">★</button>
             <button class="mini-btn del" data-del="${esc(it.id)}" title="Delete">🗑</button>
           ` : ''}
+          <a class="mini-btn open-page-link" href="${esc(getPostUrlClient(it))}" title="${trUi('Open Full SEO Detail Page', 'पूरा विवरण पेज खोलें')}">Open Page ↗</a>
           <button class="mini-btn wa" data-wa="${idx}" title="Copy WhatsApp Post">📲 WhatsApp</button>
         </div>
       </div>
@@ -928,12 +929,96 @@ function splitDocsClientSide(docsArr, item) {
   return { req, opt };
 }
 
+function getPostSlugClient(item) {
+  if (item && item.slug) return item.slug;
+  let s = String((item && item.title) || '').replace(/^(?:BPSC\s*Official|BSSC\s*Official|BPSSC\s*Official|BTSC\s*Official)\s*:\s*/i, '');
+  s = s.replace(/\|\s*Last\s*Date.*$/i, '').replace(/\[[^\]]+\]/g, ' ').replace(/&/g, ' and ').toLowerCase();
+  s = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (s.length > 72) {
+    const cut = s.slice(0, 72);
+    s = s[72] && s[72] !== '-' && cut.includes('-') ? cut.slice(0, cut.lastIndexOf('-')) : cut;
+    s = s.replace(/^-+|-+$/g, '');
+  }
+  if (s.length < 6) {
+    const tail = String((item && item.id) || 'update').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    s = tail ? `post-${tail}` : 'sargam-update';
+  }
+  return s;
+}
+
+function getPostUrlClient(item) {
+  return `/post/${encodeURIComponent(getPostSlugClient(item))}`;
+}
+
+function cleanShortInfoClient(raw, item) {
+  let txt = String(raw || '').replace(/\s+/g, ' ').trim();
+  txt = txt.replace(/^(?:Short\s*Information|Post\s*(?:Name|Brief)\s*:?)\s*[\-–:]*\s*/i, '').trim();
+  if (txt.endsWith('...') || txt.endsWith('…')) {
+    const wo = txt.replace(/[.…\s]+$/, '');
+    const idx = Math.max(wo.lastIndexOf('.'), wo.lastIndexOf('।'));
+    if (idx >= 60) txt = wo.slice(0, idx + 1);
+    else txt = wo.includes(' ') ? `${wo.slice(0, wo.lastIndexOf(' ')).replace(/[,;:\-]+$/, '')}.` : '';
+  }
+  if (txt.length >= 45) return txt;
+  const cleanTitle = String((item && item.title) || '').replace(/\|\s*Last\s*Date.*$/i, '').trim();
+  const dom = (item && item.officialDomain) || 'the official portal';
+  return `The concerned department has published ${cleanTitle} on ${dom}. Applicants can verify the advertisement number, important dates, required documents, and step-by-step instructions below before visiting the official website.`;
+}
+
+function buildHowToApplySection(item, det) {
+  const steps = (det && Array.isArray(det.howToApply) && det.howToApply.length)
+    ? det.howToApply
+    : (item.category === 'admit_cards'
+      ? [
+          `Open the verified official portal (${item.officialDomain || 'Official Portal'}) from the action links above.`,
+          'Click on the Download Admit Card / Exam City link.',
+          'Enter your Registration Number / Roll Number, Date of Birth, and Captcha.',
+          'Verify Exam Date, Shift, Center, and print an A4 copy along with your original Aadhaar / Photo ID.',
+        ]
+      : item.category === 'results'
+        ? [
+            `Visit the official website (${item.officialDomain || 'Official Portal'}) via the link banner above.`,
+            'Select the Result / Merit List / Scorecard download link.',
+            'Search your Roll Number in the PDF or log in with Registration ID & DOB.',
+            'Print or save your Scorecard PDF for counselling and document verification.',
+          ]
+        : item.category === 'answer_keys'
+          ? [
+              `Open the official portal (${item.officialDomain || 'Official Portal'}) and download the Answer Key PDF.`,
+              'Log in with Registration Number and Password if a candidate response sheet is required.',
+              'Match your question paper booklet series carefully against the official key.',
+              'Submit online objections before the deadline if any answer requires challenge.',
+            ]
+          : [
+              `Open the verified official portal (${item.officialDomain || 'Official Portal'}) and read the full Notification PDF carefully.`,
+              'Check eligibility qualification, age limit, category seats, and fee rules before applying.',
+              'Prepare clean scans of Passport Photo, Signature, Aadhaar / Photo ID, and required certificates.',
+              'Complete Registration and Candidate Login, fill all details accurately, and upload scanned documents.',
+              'Pay the application fee online (if applicable), submit finally, and save the Final Confirmation PDF.',
+            ]);
+  return `
+    <div class="det-box how-to-apply-box">
+      <h4>📝 ${trUi('How to Apply / Download (Step-by-Step)', 'आवेदन / डाउनलोड कैसे करें (चरण-दर-चरण)')}</h4>
+      <ol class="how-steps-list">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+    </div>`;
+}
+
+function cleanDocStrClient(raw) {
+  let s = String(raw || '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(?:Kindly\s*)?(?:Check\s*(?:and|&)?\s*(?:Collect|College)|Ready\s*(?:and\s*)?Scan|Collect|College)\s*(?:the\s*)?(?:All\s*)?(?:Documents?|Form)?\s*(?:Related\s*to\s*(?:Recruitment|Application)\s*Form)?\s*[\-–—:]*\s*/i, '').trim();
+  s = s.replace(/^(?:Kindly\s*Check\s*(?:and|&)?\s*(?:Collect|College)\s*(?:the)?\s*[\-–—:]*\s*)/i, '').trim();
+  s = s.replace(/,?\s*\b(?:Etc\.?|All\s*Document|Basic\s*Details)\b\.?/gi, '').replace(/^[\s,.\-–:]+|[\s,.\-–:]+$/g, '');
+  if (!s || /^(?:Document|Documents|Required\s*Documents?|College\s*the\s*All\s*Document|Check\s*All|Kindly\s*Check)$/i.test(s)) return '';
+  if (/Sarkari\s*Result|Read\s*(?:the\s*)?(?:Full\s*)?Notification|Before\s*(?:Apply|Submit)|Check\s*Your\s*Details\s*Before/i.test(s)) return '';
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function buildInteractiveDocChecklist(itemId, docsArr, docsReq = null, docsOpt = null, itemObj = null) {
-  let reqList = Array.isArray(docsReq) && docsReq.length ? [...docsReq] : [];
-  let optList = Array.isArray(docsOpt) && docsOpt.length ? [...docsOpt] : [];
+  let reqList = Array.isArray(docsReq) && docsReq.length ? docsReq.map(cleanDocStrClient).filter(Boolean) : [];
+  let optList = Array.isArray(docsOpt) && docsOpt.length ? docsOpt.map(o => typeof o === 'string' ? cleanDocStrClient(o) : ({ ...o, name: cleanDocStrClient(o.name) })).filter(o => (typeof o === 'string' ? o : o.name)) : [];
   if (!reqList.length && !optList.length) {
     if (!docsArr || !docsArr.length) return '';
-    const sp = splitDocsClientSide(docsArr, itemObj);
+    const sp = splitDocsClientSide(docsArr.map(cleanDocStrClient).filter(Boolean), itemObj);
     reqList = sp.req;
     optList = sp.opt;
   }
@@ -1015,6 +1100,7 @@ function buildOfficialLinksBanner(item, det) {
         ${payHref && payHref !== applyHref ? `<a class="btn btn-outline" href="${esc(payHref)}" target="_blank" rel="noopener">💳 ${trUi('Pay Fee ↗', 'शुल्क जमा ↗')}</a>` : ''}
         ${notifHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">📄 ${trUi('Notice PDF ↗', 'सूचना PDF ↗')}</a>` : ''}
         ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">🏛️ ${trUi('Official Website ↗', 'आधिकारिक साइट ↗')}</a>` : ''}
+        <a class="btn btn-outline" href="${esc(getPostUrlClient(item))}">🔗 ${trUi('Open Full Page ↗', 'पूरा पेज ↗')}</a>
         <button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 ${trUi('Copy Link', 'लिंक कॉपी')}</button>
       </div>
     </div>`;
@@ -1070,6 +1156,7 @@ async function openItemDetails(item) {
         ${item.eligibility ? `<div class="det-box"><h4>🎓 Kon Apply Kar Sakta Hai (Eligibility)</h4><p>${esc(item.eligibility)}</p></div>` : ''}
         ${item.ageLimit ? `<div class="det-box"><h4>🎂 Age / Tenure</h4><p>${esc(item.ageLimit)}</p></div>` : ''}
       </div>
+      ${buildHowToApplySection(item, null)}
       ${buildInteractiveDocChecklist(item.id, customDocs, item.documentsRequired, item.documentsOptional, item)}
       ${renderWhatsAppBox(waText)}
     `;
@@ -1129,12 +1216,14 @@ async function openItemDetails(item) {
       : '';
 
     const waText = buildWhatsAppPost(item, det);
+    const shortInfoClean = cleanShortInfoClient(det.shortInfo, item);
     body.innerHTML = `
       ${buildOfficialLinksBanner(item, det)}
-      ${det.shortInfo ? `<div class="det-box"><h4>ℹ️ Short Information ${det.totalPost ? `• Total: ${esc(det.totalPost)}` : ''}</h4><p>${esc(det.shortInfo)}</p></div>` : ''}
+      <div class="det-box"><h4>ℹ️ Short Information ${det.totalPost ? `• Total: ${esc(det.totalPost)}` : ''}</h4><p class="det-short-para">${esc(shortInfoClean)}</p></div>
       ${eligHtml}
       ${(datesHtml || feesHtml) ? `<div class="det-grid">${datesHtml}${feesHtml}</div>` : ''}
       ${tablesHtml}
+      ${buildHowToApplySection(item, det)}
       ${docsHtml}
       ${extraHtml}
       ${actionsHtml}
@@ -1170,12 +1259,15 @@ function triggerDesktopAlerts(newOnes) {
 function syncAdminUI() {
   const isAdm = Boolean(state.isAdmin);
   const hidden = getHiddenSet();
-  document.getElementById('btnAddItem').classList.toggle('hidden', !isAdm);
-  document.getElementById('btnCafeSettings').classList.toggle('hidden', !isAdm);
-  document.getElementById('btnAdminLogout').classList.toggle('hidden', !isAdm);
-  document.getElementById('logoEditPill').classList.toggle('hidden', !isAdm);
-  document.getElementById('logoTrigger').classList.toggle('is-admin', isAdm);
-  document.getElementById('logoTrigger').title = isAdm ? 'Click to upload Cafe Logo' : (state.config.cafeName || 'Sargam Digital Cafe');
+  document.getElementById('btnAddItem')?.classList.toggle('hidden', !isAdm);
+  document.getElementById('btnCafeSettings')?.classList.toggle('hidden', !isAdm);
+  document.getElementById('btnAdminLogout')?.classList.toggle('hidden', !isAdm);
+  document.getElementById('logoEditPill')?.classList.toggle('hidden', !isAdm);
+  const logoTrig = document.getElementById('logoTrigger');
+  if (logoTrig) {
+    logoTrig.classList.toggle('is-admin', isAdm);
+    logoTrig.title = isAdm ? 'Click to upload Cafe Logo' : (state.config.cafeName || 'Sargam Digital Cafe');
+  }
 
   const hideDoc = !isAdm && hidden.has('doc_scanner');
   const hideAiStudio = !isAdm && hidden.has('resume_tools');
@@ -1242,14 +1334,16 @@ function syncAdminUI() {
   }
 
   const authBtn = document.getElementById('btnAdminAuth');
-  if (isAdm) {
-    authBtn.textContent = `🔓 ${state.adminUser || 'Admin'}`;
-    authBtn.classList.add('btn-admin-on');
-    authBtn.title = 'Open Admin Panel';
-  } else {
-    authBtn.textContent = '🔒 Admin';
-    authBtn.classList.remove('btn-admin-on');
-    authBtn.title = 'Admin Login';
+  if (authBtn) {
+    if (isAdm) {
+      authBtn.textContent = `🔓 ${state.adminUser || 'Admin'}`;
+      authBtn.classList.add('btn-admin-on');
+      authBtn.title = 'Open Admin Panel';
+    } else {
+      authBtn.textContent = '🔒 Admin';
+      authBtn.classList.remove('btn-admin-on');
+      authBtn.title = 'Admin Login';
+    }
   }
 }
 
@@ -1711,17 +1805,17 @@ document.getElementById('formCompleteReset').addEventListener('submit', async e 
   }
 });
 
-document.getElementById('btnToggleAdminPass').addEventListener('click', () => {
+document.getElementById('btnToggleAdminPass')?.addEventListener('click', () => {
   const inp = document.getElementById('adminPasswordInput');
-  inp.type = inp.type === 'password' ? 'text' : 'password';
+  if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
 });
 
-document.getElementById('btnAdminAuth').addEventListener('click', () => {
+document.getElementById('btnAdminAuth')?.addEventListener('click', () => {
   if (state.isAdmin) openCafeSettings();
   else openAdminModal();
 });
 
-document.getElementById('btnAdminLogout').addEventListener('click', async () => {
+document.getElementById('btnAdminLogout')?.addEventListener('click', async () => {
   try {
     await fetchJson('./api/auth/logout', { method: 'POST' });
   } catch {}
@@ -2110,6 +2204,9 @@ document.getElementById('btnOpenGemini').addEventListener('click', async () => {
 });
 
 document.getElementById('cardsGrid').addEventListener('click', async e => {
+  if (e.target.closest('a.open-page-link, a.card-title-link')) {
+    return;
+  }
   const directEl = e.target.closest('[data-direct]');
   if (directEl) {
     if (directEl.getAttribute('href') === '#ai-photo-maker') {

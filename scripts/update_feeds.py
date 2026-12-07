@@ -1230,6 +1230,171 @@ def add_unique(lst: list[str], line: str) -> None:
         lst.append(t)
 
 
+def make_post_slug(title: str, item_id: str = "", used: set[str] | None = None) -> str:
+    s = re.sub(r"^(?:BPSC\s*Official|BSSC\s*Official|BPSSC\s*Official|BTSC\s*Official)\s*:\s*", "", str(title or ""), flags=re.I)
+    s = re.sub(r"\|\s*Last\s*Date.*$", "", s, flags=re.I)
+    s = re.sub(r"\[[^\]]+\]", " ", s)
+    s = s.replace("&", " and ").lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    if len(s) > 72:
+        cut = s[:72]
+        if "-" in cut and s[72:73] not in ("", "-"):
+            cut = cut.rsplit("-", 1)[0]
+        s = cut.strip("-")
+    if len(s) < 6:
+        tail = re.sub(r"[^a-z0-9]+", "-", str(item_id or "update").lower()).strip("-")
+        s = f"post-{tail}" if tail else "sargam-update"
+    if used is not None:
+        base = s
+        n = 2
+        while s in used:
+            s = f"{base}-{n}"
+            n += 1
+        used.add(s)
+    return s
+
+
+def clean_short_info(raw: str, title: str = "", cat: str = "forms", official_domain: str = "", last_date: str = "", total_post: str = "", advt_no: str = "") -> str:
+    txt = re.sub(r"\s+", " ", str(raw or "")).strip()
+    txt = re.sub(r"^(?:Short\s*Information|Post\s*(?:Name|Brief)\s*:?)\s*[:\-–]*\s*", "", txt, flags=re.I).strip()
+    txt = re.sub(r"(?:WWW\.SARKARIRESULT\.[A-Z]+|Sarkari\s*Result(?:\.com)?|BiharHelp\.in|FreeJobAlert\.com|FastJobSearchers\.com)", "", txt, flags=re.I).strip()
+    txt = re.sub(r"\s{2,}", " ", txt).strip(" ,;:-")
+    # Remove trailing ellipsis or cut-off tail if source itself ended mid-word
+    if txt.endswith("...") or txt.endswith("…"):
+        without_ell = txt.rstrip(".… ").strip()
+        last_sent = max(without_ell.rfind("."), without_ell.rfind("।"))
+        if last_sent >= 80:
+            txt = without_ell[: last_sent + 1].strip()
+        else:
+            words = without_ell.rsplit(" ", 1)[0].strip(" ,;:-")
+            txt = (words + ".") if len(words) > 40 else ""
+    if len(txt) > 680:
+        cand = txt[:680]
+        end_p = max(cand.rfind(". "), cand.rfind("। "))
+        if end_p >= 220:
+            txt = cand[: end_p + 1].strip()
+        else:
+            txt = cand.rsplit(" ", 1)[0].strip(" ,;:-") + "."
+    if len(txt) >= 55:
+        if txt[-1] not in ".!?।":
+            txt += "."
+        return txt
+
+    # Build a complete, helpful paragraph when scraped Short Information is absent or thin
+    clean_tit = re.sub(r"\|\s*Last\s*Date.*$", "", str(title or ""), flags=re.I).strip()
+    dom_str = official_domain or "the official portal"
+    cat_phrase = {
+        "admit_cards": "admit card, exam date, and exam city slip schedule",
+        "answer_keys": "provisional/final answer key PDF and objection schedule",
+        "results": "official result, merit list, and scorecard details",
+        "admission": "online admission application, counselling dates, and seat allotment",
+        "scholarships": "scholarship registration, income eligibility, and DBT payment schedule",
+        "schemes": "government welfare scheme benefits, eligibility rules, and registration steps",
+        "offline_forms": "offline application form download, postal submission, and document verification",
+        "govt_portals": "verified citizen service portal features, login instructions, and direct services",
+        "universities": "university exam form, notice schedule, and student portal updates",
+    }.get(cat, "online application schedule, eligibility criteria, and recruitment notification")
+    parts = [f"The concerned authority has released an official notification for {clean_tit} on {dom_str} covering {cat_phrase}."]
+    if advt_no:
+        parts.append(f"Candidates can refer to Advertisement / Notice No. {advt_no} for complete official terms.")
+    if total_post:
+        parts.append(f"This update covers {total_post} notified positions / seats as per the official notice.")
+    if last_date:
+        parts.append(f"Eligible applicants should review all document requirements and complete the process before {last_date}.")
+    else:
+        parts.append("Applicants are advised to read the official notification carefully and prepare scanned documents in advance before submitting online.")
+    return " ".join(parts)
+
+
+def normalize_doc_line(raw: str) -> list[str]:
+    txt = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not txt or len(txt) < 3:
+        return []
+    # Scrub common broken scraped boilerplate prefixes/fragments
+    txt = re.sub(r"^(?:Kindly\s*)?(?:Check\s*(?:and|&)?\s*(?:Collect|College)|Ready\s*(?:and\s*)?Scan|Collect|College)\s*(?:the\s*)?(?:All\s*)?(?:Documents?|Form)?\s*(?:Related\s*to\s*(?:Recruitment|Application)\s*Form)?\s*[\-–—:]*\s*", "", txt, flags=re.I).strip()
+    txt = re.sub(r"^(?:Kindly\s*Check\s*(?:and|&)?\s*(?:Collect|College)\s*(?:the)?\s*[\-–—:]*\s*)", "", txt, flags=re.I).strip()
+    txt = re.sub(r"^(?:Before\s*Apply\s*Online\s*Must\s*Check\s*(?:All\s*)?Columns\s*Carefully)\s*[\-–—:]*\s*", "", txt, flags=re.I).strip()
+    txt = re.sub(r",?\s*\b(?:Etc\.?|All\s*Document|Basic\s*Details)\b\.?", "", txt, flags=re.I).strip(" ,.-–:")
+    if not txt or re.match(r"^(?:Document|Documents|Required\s*Documents?|College\s*the\s*All\s*Document|Check\s*All|Kindly\s*Check)$", txt, re.I):
+        return []
+    if re.search(r"Sarkari\s*Result|Read\s*(?:the\s*)?(?:Full\s*)?Notification|Before\s*(?:Apply|Submit)|Check\s*Your\s*Details\s*Before|Take\s*A\s*Print\s*Out\s*Of\s*Final", txt, re.I):
+        return []
+
+    # Expand comma-separated lists like "Photo, Sign, ID Proof" into crisp readable bullets
+    if "," in txt and len(txt) <= 130 and txt.count(",") >= 1 and not re.search(r"\(", txt):
+        chunks = [c.strip(" .,-–:") for c in txt.split(",")]
+        map_lbl = {
+            "photo": "Passport Size Recent Color Photograph",
+            "photograph": "Passport Size Recent Color Photograph",
+            "sign": "Scanned Candidate Signature (White Paper, Black/Blue Ink)",
+            "signature": "Scanned Candidate Signature (White Paper, Black/Blue Ink)",
+            "id proof": "Valid Government Photo ID Proof (Aadhaar / PAN / Voter ID)",
+            "eligibility": "Required Educational Qualification Marksheets & Certificates",
+            "address details": "Permanent & Correspondence Address Proof (Niwas / Aadhaar)",
+            "hand writing": "Scanned Handwritten Declaration (If Prescribed)",
+            "thumb": "Left/Right Thumb Impression Scan (If Applicable)",
+        }
+        out = []
+        for ch in chunks:
+            if len(ch) < 3:
+                continue
+            low = ch.lower()
+            mapped = map_lbl.get(low)
+            if not mapped:
+                mapped = ch[:1].upper() + ch[1:]
+            out.append(mapped)
+        return out
+
+    # Normalize casing & punctuation for single line
+    txt = txt[0].upper() + txt[1:] if len(txt) > 1 else txt.upper()
+    return [txt] if len(txt) >= 4 else []
+
+
+def build_how_to_apply(title: str, cat: str = "forms", official_domain: str = "", advt_no: str = "", has_login: bool = False, has_pay: bool = False) -> list[str]:
+    dom = official_domain or "the official portal"
+    advt_txt = f" (Advt / Notice No. {advt_no})" if advt_no else ""
+    if cat == "admit_cards":
+        return [
+            f"Visit the official portal ({dom}) using the verified link above{advt_txt}.",
+            "Click on the 'Download Admit Card / Hall Ticket / Exam City' link on the dashboard.",
+            "Enter your Registration Number / Roll Number, Date of Birth (DOB), and security captcha.",
+            "Verify your Exam Date, Shift Timing, Exam City, and Candidate Photo printed on the admit card.",
+            "Download the PDF and take a clear A4 printout along with one original Aadhaar/Photo ID for the exam center.",
+        ]
+    if cat == "answer_keys":
+        return [
+            f"Open the official website ({dom}) or click the 'Download Answer Key PDF' button above.",
+            "Log in with your Registration ID / Roll Number and Password (if candidate login is required) or open the direct PDF notice.",
+            "Match your Question Booklet Set / Shift code carefully against the official provisional or final Answer Key.",
+            "If you find any discrepancy, use the 'Raise Objection' link before the closing deadline with valid textbook references.",
+        ]
+    if cat == "results":
+        return [
+            f"Go to the official result portal ({dom}) from the verified link panel above{advt_txt}.",
+            "Select the relevant Result / Merit List / Scorecard PDF link for your exam.",
+            "Check your Roll Number / Name in the merit PDF or log in using Application ID and Date of Birth for your Scorecard.",
+            "Download and print the Scorecard / Allotment Letter for document verification and counselling rounds.",
+        ]
+    if cat in ("scholarships", "schemes"):
+        return [
+            f"Visit the official government portal ({dom}) and confirm your eligibility criteria for {title[:80]}.",
+            "Keep Aadhaar Card, active Mobile Number, Bank Passbook (NPCI Aadhaar-seeded), Income, Caste, and Residence certificates ready.",
+            "Complete New Registration (OTP verification) and log in to enter bank, personal, and academic details accurately.",
+            "Upload clean PDF/JPG scans of required documents and verify all entries before final lock.",
+            "Download the Final Submitted Acknowledgement Receipt and track application / DBT payment status regularly on the portal.",
+        ]
+    steps = [
+        f"Open the verified official portal ({dom}) and carefully read the complete Official Notification PDF{advt_txt}.",
+        "Check age limit, educational qualification, category-wise seat distribution, and document requirements before starting.",
+        "Keep scanned passport-size photograph, signature, Aadhaar/Photo ID, and relevant marksheets ready in the prescribed file size.",
+        "Complete New Registration and Candidate Login, fill all personal and academic columns accurately, and upload required documents.",
+    ]
+    if has_pay or cat in ("forms", "admission"):
+        steps.append("Pay the prescribed application fee online via UPI, Debit/Credit Card, or Net Banking (if applicable to your category).")
+    steps.append("Preview the complete form, submit finally before the last date, and print/save the Final Confirmation Page PDF.")
+    return steps
+
+
 def split_docs_required_optional(raw_docs: list[str], title: str = "", cat: str = "forms") -> tuple[list[str], list[dict]]:
     opt_rx = re.compile(r"caste|category|sc/st|\bobc\b|\bncl\b|non-?creamy|\bews\b|income|domicile|niwas|residence|divyang|\bpwd\b|udid|ex-?serviceman|experience|\bnoc\b|\bncc\b|sports|marriage|affidavit|depend|applicable|if\s*any|optional", re.I)
     req, opt = [], []
@@ -1243,7 +1408,7 @@ def split_docs_required_optional(raw_docs: list[str], title: str = "", cat: str 
             return "BC/OBC Non-Creamy Layer reservation aur age relaxation ke liye zaruri."
         if "caste" in t or "sc/st" in t or "obc" in t or "category" in t:
             return "Sirf Reserved Category (BC/EBC/SC/ST) quota, fee chhoot ya PMS scholarship ke liye."
-        if "domicile" in t or "niwas" in t or "residence" in t:
+        if "domicile" in t or "niwas" in t or "residence" in t or "address" in t:
             return "Bihar / State niwasi reservation, female quota ya scholarship eligibility ke liye."
         if "income" in t:
             return "Scholarship income limit prove karne, EWS ya OBC-NCL certificate ke liye."
@@ -1254,19 +1419,17 @@ def split_docs_required_optional(raw_docs: list[str], title: str = "", cat: str 
         return "Sirf laagu hone (reservation / special category / scholarship) par chahiye — sabhi ke liye compulsory nahi."
 
     for d in (raw_docs or []):
-        c = re.sub(r"\s+", " ", str(d or "")).strip()
-        if len(c) < 3:
-            continue
-        if opt_rx.search(c):
-            key = c.lower()
-            if key not in seen_opt:
-                seen_opt.add(key)
-                opt.append({"name": c, "reason": infer_reason(c)})
-        else:
-            key = c.lower()
-            if key not in seen_req:
-                seen_req.add(key)
-                req.append(c)
+        for c in normalize_doc_line(d):
+            if opt_rx.search(c):
+                key = c.lower()
+                if key not in seen_opt:
+                    seen_opt.add(key)
+                    opt.append({"name": c, "reason": infer_reason(c)})
+            else:
+                key = c.lower()
+                if key not in seen_req:
+                    seen_req.add(key)
+                    req.append(c)
 
     if cat in ("admit_cards", "results", "answer_keys"):
         defaults_req = [
@@ -1402,17 +1565,16 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
                 active_tbl = None
 
         if len(cells) == 2 and re.search(r"Short\s*Information", cell_texts[0], re.I) and not short_info and len(cell_texts[1]) > 20:
-            v = cell_texts[1]
-            short_info = (v[:317] + "...") if len(v) > 320 else v
+            short_info = clean_short_info(cell_texts[1])
             continue
 
-        if len(cells) == 2 and 3 <= len(cell_texts[0]) <= 60 and 1 <= len(cell_texts[1]) <= 600 and "<li" not in cells[0].lower():
+        if len(cells) == 2 and 3 <= len(cell_texts[0]) <= 60 and 1 <= len(cell_texts[1]) <= 900 and "<li" not in cells[0].lower():
             k, v = cell_texts[0], cell_texts[1]
             if k.strip(" :").lower() == v.strip(" :").lower():
                 continue
             kv = f"{k}: {v}"
             if re.search(r"Short\s*Information", k, re.I) and not short_info and len(v) > 20:
-                short_info = (v[:317] + "...") if len(v) > 320 else v
+                short_info = clean_short_info(v)
                 continue
             if re.search(r"Total\s*Post|Vacanc", k, re.I) and not total_post:
                 total_post = v
@@ -1434,7 +1596,7 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
             if re.match(r"Short\s*Information", first, re.I):
                 joined = " ".join(c_lines[1:])
                 if not short_info and len(joined) > 20:
-                    short_info = joined[:317] + "..." if len(joined) > 320 else joined
+                    short_info = clean_short_info(joined)
             elif re.search(r"Important\s*Dates", first, re.I):
                 for ln in c_lines[1:]:
                     if len(ln) <= 135 and re.search(r"\d{2,4}|Before\s*Exam|As\s*per\s*Schedule|Notified\s*Soon|Begin|Last\s*Date|Exam\s*Date|Admit\s*Card|Result", ln, re.I):
@@ -1452,8 +1614,8 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
             elif re.search(r"How\s*to\s*|Documents|Document\s*Required", first, re.I):
                 for ln in c_lines[1:]:
                     if re.search(r"Document|Photo|Sign|Marksheet|Aadhaar|Certificate|ID\s*Proof|Thumb|Print", ln, re.I):
-                        dc = re.sub(r"^Kindly\s*(?:Check|Ready|Scan)\s*(?:and\s*)?(?:Collect|Scan)?\s*(?:the\s*)?(?:All\s*)?(?:Document)?\s*(?:Related\s*to\s*Recruitment\s*Form)?\s*[–\-:]*\s*", "", ln, flags=re.I)
-                        add_unique(documents, dc)
+                        for clean_doc in normalize_doc_line(ln):
+                            add_unique(documents, clean_doc)
     if active_tbl and active_tbl["rows"]:
         vacancy_tables.append(active_tbl)
 
@@ -1854,8 +2016,28 @@ def main():
         merged_det["fees"] = merged_det["fees"][:10]
         merged_det["ageLimit"] = merged_det["ageLimit"][:6]
         merged_det["eligibility"] = merged_det["eligibility"][:10]
-        raw_docs = merged_det["documents"][:10]
+        raw_docs = []
+        for rd in merged_det["documents"][:12]:
+            for nd in normalize_doc_line(rd):
+                add_unique(raw_docs, nd)
         req_docs, opt_docs = split_docs_required_optional(raw_docs, it["title"], it["category"])
+        merged_det["shortInfo"] = clean_short_info(
+            merged_det.get("shortInfo", ""),
+            title=it["title"],
+            cat=it["category"],
+            official_domain=it.get("officialDomain", ""),
+            last_date=it.get("lastDate", ""),
+            total_post=merged_det.get("totalPost", ""),
+            advt_no=grp["advt"],
+        )
+        merged_det["howToApply"] = build_how_to_apply(
+            it["title"],
+            it["category"],
+            it.get("officialDomain", ""),
+            advt_no=grp["advt"],
+            has_login=bool(roles.get("loginUrl")),
+            has_pay=bool(roles.get("paymentUrl")),
+        )
         merged_det["documents"] = raw_docs[:8]
         merged_det["documentsRequired"] = req_docs
         merged_det["documentsOptional"] = opt_docs
@@ -1930,11 +2112,36 @@ def main():
         except Exception:
             pass
 
+    active.sort(key=lambda x: x.get("sortTs", 0), reverse=True)
+    used_slugs: set[str] = set()
+    for it in active:
+        it["slug"] = make_post_slug(it.get("title", ""), it.get("id", ""), used_slugs)
+        if it["id"] in details_map:
+            details_map[it["id"]]["slug"] = it["slug"]
+            det_it = details_map[it["id"]]
+            det_it["shortInfo"] = clean_short_info(
+                det_it.get("shortInfo", ""),
+                title=it.get("title", ""),
+                cat=it.get("category", "forms"),
+                official_domain=it.get("officialDomain", ""),
+                last_date=it.get("lastDate", ""),
+                total_post=det_it.get("totalPost", ""),
+                advt_no=it.get("advtNo", ""),
+            )
+            if not det_it.get("howToApply"):
+                det_it["howToApply"] = build_how_to_apply(
+                    it.get("title", ""),
+                    it.get("category", "forms"),
+                    it.get("officialDomain", ""),
+                    advt_no=it.get("advtNo", ""),
+                    has_login=bool(it.get("loginUrl")),
+                    has_pay=bool(it.get("paymentUrl")),
+                )
+
     (PUB_DATA_DIR / "details_cache.json").write_text(json.dumps(details_map, ensure_ascii=False), encoding="utf-8")
 
-    active.sort(key=lambda x: x.get("sortTs", 0), reverse=True)
     feeds_payload = {
-        "schemaVer": 9,
+        "schemaVer": 10,
         "fetchedAt": NOW_IST.strftime("%d %b %Y, %I:%M:%S %p") + " IST",
         "fetchedIso": NOW_IST.isoformat(),
         "count": len(active),
@@ -1944,9 +2151,34 @@ def main():
     }
     (PUB_DATA_DIR / "feeds.json").write_text(json.dumps(feeds_payload, ensure_ascii=False), encoding="utf-8")
 
-    # Sync custom_items.json & config.json (+ logo if uploaded locally) into public/data/
+    # Sync custom_items.json with slugs & config.json (+ logo if uploaded locally) into public/data/
+    custom_for_sitemap = []
     if (DATA_DIR / "custom_items.json").exists():
-        shutil.copy2(DATA_DIR / "custom_items.json", PUB_DATA_DIR / "custom_items.json")
+        c_list = json.loads((DATA_DIR / "custom_items.json").read_text(encoding="utf-8"))
+        for ci in c_list:
+            ci["slug"] = make_post_slug(ci.get("title", ""), ci.get("id", ""), used_slugs)
+            if not ci.get("adminOnly"):
+                custom_for_sitemap.append(ci)
+        (DATA_DIR / "custom_items.json").write_text(json.dumps(c_list, ensure_ascii=False, indent=2), encoding="utf-8")
+        (PUB_DATA_DIR / "custom_items.json").write_text(json.dumps(c_list, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Generate SEO sitemap.xml
+    site_origin = "https://sargamcafe.pages.dev"
+    today_iso = NOW_IST.strftime("%Y-%m-%d")
+    url_nodes = [
+        f"  <url><loc>{site_origin}/</loc><lastmod>{today_iso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>",
+        f"  <url><loc>{site_origin}/about-us</loc><lastmod>{today_iso}</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>",
+        f"  <url><loc>{site_origin}/contact-us</loc><lastmod>{today_iso}</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>",
+        f"  <url><loc>{site_origin}/privacy-policy</loc><lastmod>{today_iso}</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>",
+        f"  <url><loc>{site_origin}/disclaimer</loc><lastmod>{today_iso}</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>",
+    ]
+    for post_it in custom_for_sitemap + active:
+        pslug = post_it.get("slug") or make_post_slug(post_it.get("title", ""), post_it.get("id", ""))
+        ts_val = post_it.get("sortTs") or 0
+        lm = datetime.datetime.fromtimestamp(ts_val / 1000, IST).strftime("%Y-%m-%d") if ts_val else today_iso
+        url_nodes.append(f"  <url><loc>{site_origin}/post/{pslug}</loc><lastmod>{lm}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>")
+    sitemap_xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(url_nodes) + "\n</urlset>\n"
+    (PUB_DIR / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
     cfg_src = DATA_DIR / "config.json"
     if cfg_src.exists():
         cfg = json.loads(cfg_src.read_text(encoding="utf-8"))
