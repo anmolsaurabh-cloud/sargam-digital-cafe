@@ -1140,6 +1140,97 @@ body.dark .verified-bar {
   word-break: break-all;
 }
 
+.advt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: #b45309;
+  letter-spacing: 0.2px;
+}
+body.dark .advt-badge {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #fcd34d;
+}
+
+.card-dates-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-muted);
+}
+.cd-pill.cd-last {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.28);
+  color: #dc2626;
+}
+body.dark .cd-pill.cd-last {
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.32);
+  color: #fca5a5;
+}
+
+.card-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.mini-btn.btn-login {
+  background: var(--purple-soft);
+  border-color: rgba(124, 58, 237, 0.32);
+  color: var(--purple);
+  font-weight: 700;
+  text-decoration: none;
+}
+.mini-btn.btn-pay {
+  background: var(--amber-soft);
+  border-color: rgba(217, 119, 6, 0.35);
+  color: var(--amber);
+  font-weight: 700;
+  text-decoration: none;
+}
+.mini-btn.btn-city {
+  background: var(--teal-soft);
+  border-color: rgba(13, 148, 136, 0.35);
+  color: var(--teal);
+  font-weight: 700;
+  text-decoration: none;
+}
+.mini-btn.btn-notif {
+  background: rgba(14, 165, 233, 0.1);
+  border-color: rgba(14, 165, 233, 0.32);
+  color: #0369a1;
+  font-weight: 700;
+  text-decoration: none;
+}
+body.dark .mini-btn.btn-notif {
+  color: #7dd3fc;
+}
+
+.freshness-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .mini-btn.btn-apply {
   background: var(--primary);
   border-color: var(--primary);

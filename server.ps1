@@ -256,7 +256,7 @@ function Get-PubTimestamp([string]$pubStr, [int]$rankIdx = 0, [double]$stepHours
   return [long]($now.ToUnixTimeMilliseconds() - $stepMs)
 }
 
-$script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|facebook|fb\.com|twitter|x\.com|t\.me|telegram|whatsapp|wa\.me|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|bit\.ly|tinyurl\.com|goo\.gl|ow\.ly|cutt\.ly|t\.co|blogspot|wordpress|medium\.com|w3\.org|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org)'
+$script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org|(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)'
 $script:OfficialGovTldRe = '(?i)\.(?:gov|nic|ac|edu|res|ernet|bank|mil)\.in$'
 $script:KnownOfficialHostRe = '(?i)(?:ibps|sbi\.bank|sbi\.co\.in|rbi\.org|bhel|ongc|iocl|ntpc|sail|nhpc|gail|licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|ppuponline|rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|sletregistration|bsebdeled|csbc|bpssc|bssc|upsc|ssc|nta)'
 $script:SuspectBlogHostRe = '(?i)(?:sarkari|rojgar|rikti|result|jobalert|fastjob|biharhelp|helping|freshers|naukri|jobportal|jobfind|career|news|times|blog|pdfdownload|coaching|academy|update|vacancy|guide|info)'
@@ -269,11 +269,12 @@ function Clean-OfficialUrl([string]$url) {
   $u = ($u -split '#')[0]
   $u = [regex]::Replace($u, '([?&])(?:utm_[^=&]+|fbclid|gclid)=[^&]*', '$1', 'IgnoreCase')
   $u = ($u -replace '[?&]+$', '').Replace('?&', '?')
+  $u = [regex]::Replace($u, '^(https?://[^/?#]+?)\.(?=[/?#]|$)', '$1')
   return $u
 }
 
 function Get-UrlHost([string]$url) {
-  if ($url -match '^https?://([^/:?#]+)') { return $Matches[1].ToLowerInvariant() }
+  if ($url -match '^https?://([^/:?#]+)') { return $Matches[1].TrimEnd('.').ToLowerInvariant() }
   return ""
 }
 
@@ -320,6 +321,191 @@ function Get-OfficialLinkScore([string]$url, [string]$label, [string]$cat = "for
   return $score
 }
 
+function Extract-AdvtNo([string]$text, [string]$url = "") {
+  $uPath = [System.Web.HttpUtility]::UrlDecode(($url -split '\?')[0])
+  $txt = if ($text) { $text } else { "" }
+  $checks = @(
+    @{ src = $txt; pat = '(?i)\b(?:Advt?\.?\s*No\.?|Advertisement\s*No\.?|Notification\s*No\.?|PR\s*No\.?|CEN\s*(?:No\.?\s*)?(?=[:\-–.\s]*0?\d))\s*[:\-–.]?\s*([A-Za-z0-9][A-Za-z0-9/\-\.]{0,14}\d[A-Za-z0-9/\-\.]{0,6})'; slash = $false; strict = $false },
+    @{ src = $txt; pat = '(?i)(?:विज्ञापन\s*(?:सं\.?|संख्या)|ज्ञापांक(?:\s*(?:सं\.?|संख्या))?)\s*[:\-–.]?\s*([A-Za-z0-9/\-\.]{1,18}\d[A-Za-z0-9/\-\.]{0,8})'; slash = $false; strict = $false },
+    @{ src = "$txt $uPath"; pat = '(?i)\b(CEN[\s\-]*0?\d/20\d{2})\b'; slash = $false; strict = $false },
+    @{ src = $uPath; pat = '(?i)/Advertisement/\d+_(\d{2}_2[4-9])_'; slash = $true; strict = $false },
+    @{ src = $uPath; pat = '(?i)/Advt/Notice-(\d{2}-\d{4})'; slash = $true; strict = $false },
+    @{ src = "$txt $uPath"; pat = '(?i)\b(\d{1,3}/202\d|\d{2}/2[4-7])\b'; slash = $false; strict = $true },
+    @{ src = $txt; pat = '(?i)\b(?:Memo\s*No\.?|Letter\s*No\.?)\s*[:\-–.]?\s*([A-Za-z0-9/\-\.]{1,14}\d[A-Za-z0-9/\-\.]{0,6})'; slash = $false; strict = $false }
+  )
+  foreach ($chk in $checks) {
+    if ($chk.src -match $chk.pat) {
+      $fullM = $Matches[0]
+      $val = $Matches[1]
+      $val = if ($chk.slash) { ($val -replace '[_\-]+', '/') } else { ($val -replace '\s+', ' ') }
+      $val = $val.Trim(' ', '.', '-', ':', '/')
+      if ($chk.strict -and $txt -notmatch '(?i)advt|notice|bpsc|bssc|csbc|steno|field|trainer|aedo|ज्ञापांक|विज्ञापन') { continue }
+      if ($val -match '(?i)project|prelim|pressnote|integrated|apprentice') { continue }
+      if ($val -match '^\d{4}/\d{2}/\d{2}$') { continue }
+      if ($val.Length -ge 3 -and $val -match '\d' -and $val -notmatch '^202\d$') {
+        if ($fullM -match 'ज्ञापांक' -and -not $val.StartsWith('ज्ञापांक')) { $val = "ज्ञापांक-$val" }
+        return $(if ($val.Length -gt 28) { $val.Substring(0, 28) } else { $val })
+      }
+    }
+  }
+  return ""
+}
+
+function Extract-RoleLinks($cleanActs, [string]$cat, [string]$title = "") {
+  $acts = if ($cleanActs) { @($cleanActs) } else { @() }
+  $pick = {
+    param([string]$rx, [string]$exRx = "")
+    foreach ($a in $acts) {
+      $u = Clean-OfficialUrl "$($a.url)"
+      $lbl = "$($a.label)"
+      $uPath = $u -replace '^https?://[^/]+', ''
+      $txt = "$lbl $uPath"
+      if (-not $u -or -not (Test-OfficialUrl $u)) { continue }
+      if ($exRx -and ($txt -match $exRx)) { continue }
+      if ($txt -match $rx) { return $u }
+    }
+    return ""
+  }
+  $exAdmit = '(?i)apply\s*online|new\s*registration|registration\.php|fill\s*form|/register\b'
+  $exRes = '(?i)apply\s*online|new\s*registration|registration\.php|admit\s*card|/register\b'
+  $loginU = & $pick '(?i)candidate\s*login|applicant\s*login|sign\s*in|\blogin\b|user\s*login|/login\b' '(?i)\.pdf(\?|$)'
+  $payU = & $pick '(?i)pay\s*(?:exam\s*)?fee|fee\s*payment|make\s*payment|payment\s*receipt|re-?payment|online\s*fee' '(?i)\.pdf(\?|$)'
+  $cityU = & $pick '(?i)exam\s*city|city\s*intimation|advance\s*city|city\s*slip' "$exAdmit|\.pdf(\?|$)"
+  $applyU = ""; $admitU = ""; $resU = ""; $notifU = ""; $primU = ""
+  if ($cat -eq "admit_cards" -or $title -match '(?i)admit\s*card|hall\s*ticket|exam\s*date|exam\s*city') {
+    $admitU = & $pick '(?i)admit\s*card|hall\s*ticket|call\s*letter|dummy|admitlogin' "$exAdmit|\.pdf(\?|$)"
+    if (-not $admitU) { $admitU = & $pick '(?i)admit\s*card|hall\s*ticket|call\s*letter|dummy|admitlogin' $exAdmit }
+    if (-not $admitU) { $admitU = & $pick '(?i)exam\s*(?:date|notice|schedule)|mains?\s*exam|time\s*table' $exAdmit }
+    if (-not $admitU) { $admitU = $cityU }
+    $notifU = & $pick '(?i)(?:exam|admit|schedule|date|postpone).*\.pdf|exam\s*notice|download\s*.*notice' $exAdmit
+    if (-not $notifU) { $notifU = & $pick '(?i)notification|advertisement|notice|\.pdf(\?|$)' $exAdmit }
+    $primU = $(if ($admitU) { $admitU } elseif ($cityU) { $cityU } elseif ($notifU) { $notifU } elseif ($loginU) { $loginU } elseif ($acts.Count -gt 0) { "$($acts[0].url)" } else { "" })
+  } elseif ($cat -eq "results" -or $title -match '(?i)\bresult\b|score\s*card|merit\s*list|answer\s*key|cut\s*off') {
+    $resU = & $pick '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card' "$exRes|\.pdf(\?|$)"
+    if (-not $resU) { $resU = & $pick '(?i)check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card' $exRes }
+    if (-not $resU) { $resU = & $pick '(?i)\.pdf(\?|$)' $exRes }
+    $notifU = & $pick '(?i)(?:result|cutoff|merit|key|select).*\.pdf|result\s*notice|press\s*note' $exRes
+    if (-not $notifU) { $notifU = & $pick '(?i)notification|advertisement|notice|\.pdf(\?|$)' $exRes }
+    $primU = $(if ($resU) { $resU } elseif ($notifU) { $notifU } elseif ($loginU) { $loginU } elseif ($acts.Count -gt 0) { "$($acts[0].url)" } else { "" })
+  } else {
+    $applyU = & $pick '(?i)apply\s*online|online\s*(?:form|application)|new\s*registration|/register\b|otr|counselling|applicant.*form' '(?i)official\s*website|login\.php|/login\b|\.pdf(\?|$)'
+    if (-not $applyU) { $applyU = & $pick '(?i)apply|registration|form|counselling|/register\b' '(?i)official\s*website|/login\b|\.pdf(\?|$)' }
+    if (-not $applyU) { $applyU = & $pick '(?i)apply|registration|form|counselling' '(?i)official\s*website|\.pdf(\?|$)' }
+    $notifU = & $pick '(?i)notification|advertisement|advt|prospectus|brochure|information\s*bulletin|\.pdf(\?|$)' '(?i)apply\s*online|new\s*registration|/register\b|login'
+    if (-not $notifU) { $notifU = & $pick '(?i)\.pdf(\?|$)' '(?i)/register\b|/login\b' }
+    $primU = $(if ($applyU) { $applyU } elseif ($loginU) { $loginU } elseif ($notifU) { $notifU } elseif ($acts.Count -gt 0) { "$($acts[0].url)" } else { "" })
+  }
+  $offSeed = if ($primU) { $primU } elseif ($acts.Count -gt 0) { "$($acts[0].url)" } else { "" }
+  $offU = Get-OfficialSiteUrl $offSeed $acts "" $title
+  if (-not $applyU -and ($cat -in @('forms','admission','scholarships','schemes','offline_forms','bihar_special'))) {
+    $applyU = if ($primU -and $primU -notmatch '(?i)\.pdf(\?|$)') { $primU } else { $offU }
+  }
+  return [PSCustomObject]@{
+    primaryUrl   = if ($primU) { $primU } else { $offU }
+    applyUrl     = $applyU
+    admitCardUrl = $admitU
+    examCityUrl  = $cityU
+    resultUrl    = $resU
+    loginUrl     = if ($loginU -ne $primU) { $loginU } else { "" }
+    paymentUrl   = $payU
+    notifUrl     = $notifU
+    officialUrl  = $offU
+  }
+}
+
+function Inspect-PortalHtml([string]$portalUrl, [string]$portalHtml, [string]$itemTitle, [string]$itemCat) {
+  $res = @{ ok = $true; extraActions = @(); advtNo = "" }
+  $u = Clean-OfficialUrl $portalUrl
+  if (-not $u -or -not $portalHtml) { return $res }
+  $pTitle = if ($portalHtml -match '(?i)<title[^>]*>([\s\S]*?)</title>') { Clean-Text $Matches[1] } else { "" }
+  $sample = Clean-Text $portalHtml.Substring(0, [Math]::Min(15000, $portalHtml.Length))
+  $combo = "$pTitle $($sample.Substring(0, [Math]::Min(3000, $sample.Length)))"
+  if ($portalHtml.Trim().Length -lt 650 -and $portalHtml -notmatch '(?i)<form|<input|apply|login|register') {
+    $res.ok = $false; return $res
+  }
+  if ($itemTitle -match '(?i)2027[\s\-–]+29|\b2027\b') {
+    if ($combo -match '(?i)2026[\s\-–]+28|2025[\s\-–]+27' -and $combo -notmatch '2027') {
+      $res.ok = $false; return $res
+    }
+  }
+  $res.advtNo = Extract-AdvtNo $combo $u
+  $extras = @(); $seenP = @{}; $baseUri = $null
+  try { $baseUri = [Uri]$u } catch {}
+  $sliceLen = [Math]::Min(40000, $portalHtml.Length)
+  foreach ($m in [regex]::Matches($portalHtml.Substring(0, $sliceLen), '<a[^>]+href=["\x27]([^"\x27#]+)["\x27][^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+    $rawH = [System.Web.HttpUtility]::HtmlDecode($m.Groups[1].Value.Trim())
+    if (-not $rawH -or $rawH -match '^(?:mailto:|tel:|javascript:)') { continue }
+    $absU = $rawH
+    if ($absU -notmatch '^https?://' -and $baseUri) {
+      try { $absU = ([Uri]::new($baseUri, $rawH)).AbsoluteUri } catch { continue }
+    }
+    $absU = Clean-OfficialUrl $absU
+    if (-not $absU -or $seenP.ContainsKey($absU) -or -not (Test-OfficialUrl $absU)) { continue }
+    $lbl = Clean-Text $m.Groups[2].Value
+    if (-not $lbl -or $lbl.Length -lt 3) {
+      if ($absU -match '(?i)\.pdf(\?|$)') { $lbl = "Official Notification PDF" }
+      elseif ($absU -match '(?i)/login') { $lbl = "Candidate Login" }
+      elseif ($absU -match '(?i)/register|apply') { $lbl = "Apply / Registration" }
+      else { continue }
+    }
+    if ("$lbl $absU" -match '(?i)apply|register|sign\s*in|login|admit|result|fee|pay|notification|advt|download|prospectus|brochure|exam\s*city|\.pdf(\?|$)') {
+      $seenP[$absU] = $true
+      if ($absU -match '(?i)\.pdf(\?|$)' -and $lbl -match '^(?i)(download|click here|view)$') { $lbl = "Official Notification PDF" }
+      elseif ($lbl -match '^(?i)sign\s*in$') { $lbl = "Candidate Login" }
+      if ($lbl.Length -gt 60) { $lbl = $lbl.Substring(0, 57) + "..." }
+      $sc = (Get-OfficialLinkScore $absU $lbl $itemCat) + 15
+      $extras += [PSCustomObject]@{ label = $lbl; url = $absU; score = $sc }
+    }
+  }
+  $res.extraActions = $extras
+  return $res
+}
+
+function Normalize-AdvtKey([string]$advt) {
+  $a = (($advt -replace '[\s\-_]+', '/').Trim().ToLowerInvariant())
+  return ($a -replace '/20(\d{2})$', '/$1')
+}
+
+function Get-CoreExamInfo([string]$title) {
+  $t = $title -replace '(?i)^(?:BPSC\s*Official|BSSC\s*Official|CSBC\s*Bihar\s*Police)\s*:\s*', ''
+  $t = $t -replace '[:(\[\|].*$', ''
+  $t = $t -replace '\b\d{2}-\d{2}-202\d\b', ' '
+  $t = $t -replace '\b(202\d)[\s\-–]+(?:20)?2\d\b', '$1'
+  $stage = "form"
+  if ($title -match '(?i)admit\s*card|hall\s*ticket|exam\s*date|exam\s*city|dummy') { $stage = "admit" }
+  elseif ($title -match '(?i)\bresult\b|score\s*card|merit\s*list|answer\s*key') { $stage = "result" }
+  elseif ($title -match '(?i)\badmission\b|entrance|counselling|deled') { $stage = "adm" }
+  $orgKey = ""
+  if ($title -match '(?i)\b(bpsc|bssc|csbc|bpssc|ssc|upsc|rrb|ibps|sbi|nta|rpsc|upsssc|uppsc|hssc)\b') { $orgKey = $Matches[1].ToLowerInvariant() }
+  elseif ($title -match '(?i)\b(bseb|bihar)\b') { $orgKey = "bihar" }
+  $stop = @('online','form','recruitment','vacancy','notification','out','apply','start','check','download','link','eligible','eligibility','salary','date','last','important','regarding','post','posts','various','exam','examination','pdf','new','update','official','india','the','for','and','of','in','to','adv','advt','no','admission','admissions','entrance','joint','notice','click','here','integrated','combined','preliminary','competitive','session')
+  $tn = $t.ToLowerInvariant() -replace '\bd\.?\s*el\.?\s*ed\b', 'deled' -replace '\bb\.?\s*ed\b', 'bed' -replace '\bbseb\b', 'bihar'
+  $seenTok = @{}
+  $toks = New-Object System.Collections.Generic.List[string]
+  foreach ($m in [regex]::Matches($tn, '[a-z0-9]+')) {
+    $w = $m.Value
+    if ($stop -notcontains $w -and $w.Length -gt 1 -and -not $seenTok.ContainsKey($w)) {
+      $seenTok[$w] = $true
+      $toks.Add($w)
+    }
+  }
+  return [PSCustomObject]@{ org = $orgKey; tokens = @($toks); stage = $stage }
+}
+
+function Get-CanonicalExamKey([string]$title, [string]$cat, [string]$advtNo = "") {
+  $info = Get-CoreExamInfo $title
+  $stage = $info.stage
+  if ($cat -eq "admit_cards") { $stage = "admit" }
+  elseif ($cat -eq "results") { $stage = "result" }
+  elseif ($cat -eq "admission") { $stage = "adm" }
+  $na = Normalize-AdvtKey $advtNo
+  if ($na -and $na.Length -ge 4 -and $info.org) {
+    return "advt:$($info.org):${na}:$stage"
+  }
+  $top5 = @($info.tokens | Select-Object -First 5)
+  return "tok:${stage}:$($top5 -join '_')"
+}
+
 function Pick-PurposeAndNotifUrls($cleanActs, [string]$cat) {
   if (-not $cleanActs -or $cleanActs.Count -eq 0) { return @{ direct = ""; notif = "" } }
   $matchFn = {
@@ -362,40 +548,47 @@ function Pick-PurposeAndNotifUrls($cleanActs, [string]$cat) {
 
 $script:ParentOfficialMap = @(
   @{ re = '(?i)bpsconline\.bihar\.gov\.in'; url = 'https://bpsc.bihar.gov.in/' },
-  @{ re = '(?i)onlinebssc\.com|bsscsteno\.cbrt\.co\.in|bsscfield\.cbrt\.co\.in'; url = 'https://bssc.bihar.gov.in/' },
+  @{ re = '(?i)onlinebssc\.com|bsscsteno\.cbrt\.co\.in|bsscfield\.cbrt\.co\.in|bssc.*\.cbrt\.co\.in'; url = 'https://bssc.bihar.gov.in/' },
   @{ re = '(?i)apply-csbc\.com'; url = 'https://csbc.bihar.gov.in/' },
   @{ re = '(?i)apply-bpssc\.com'; url = 'https://bpssc.bihar.gov.in/' },
   @{ re = '(?i)ibpsreg\.ibps\.in|ibpsonline\.ibps\.in'; url = 'https://www.ibps.in/' },
   @{ re = '(?i)upsconline\.nic\.in'; url = 'https://upsc.gov.in/' },
   @{ re = '(?i)exams\.nta\.nic\.in'; url = 'https://www.nta.ac.in/' },
-  @{ re = '(?i)bsebdeled\.com|biharboardonline'; url = 'https://biharboardonline.com/' },
+  @{ re = '(?i)deledregistration\.cbrt|bsebdeled\.com|biharboardonline'; url = 'https://biharboardonline.com/' },
   @{ re = '(?i)sletregistration\.cbrt'; url = 'https://biharslet.com/' }
 )
 
-function Get-OfficialSiteUrl([string]$applyU, $actions = $null, [string]$explicitOfficial = "") {
+function Get-OfficialSiteUrl([string]$applyU, $actions = $null, [string]$explicitOfficial = "", [string]$title = "") {
   if ($explicitOfficial -and (Test-OfficialUrl $explicitOfficial)) { return $explicitOfficial }
+  $candUrls = [System.Collections.Generic.List[string]]::new()
+  if ($applyU) { $candUrls.Add((Clean-OfficialUrl $applyU)) }
+  if ($actions) { foreach ($a in $actions) { if ($a.url) { $candUrls.Add((Clean-OfficialUrl "$($a.url)")) } } }
+  foreach ($m in $script:ParentOfficialMap) {
+    foreach ($cu in $candUrls) {
+      if ($cu -and ($cu -match $m.re)) { return $m.url }
+    }
+  }
   $bestSite = ""
   $bestS = -1
+  $nonBankTitle = ($title -match '(?i)\b(bpsc|bssc|csbc|bpssc|bseb|deled|ssc|upsc|rrb|nta|police|bihar)\b')
   if ($actions) {
     foreach ($a in $actions) {
       $u = Clean-OfficialUrl "$($a.url)"
       $lbl = "$($a.label)"
       if (-not $u -or -not (Test-OfficialUrl $u)) { continue }
       $h = Get-UrlHost $u
+      if ($nonBankTitle -and ($h -match '(?i)\.bank\.in$')) { continue }
       $s = 0
       if ($lbl -match '(?i)official\s*(?:website|site|portal|home)|home\s*page') { $s += 70 }
       if ($h -match $script:OfficialGovTldRe) { $s += 50 }
       elseif ($h -match $script:KnownOfficialHostRe) { $s += 25 }
       $pathP = ($u -replace '^https?://[^/]+', '').Trim('/')
       if ($pathP.Length -le 2 -and $h -notmatch '(?i)digialm|ibpsreg|s3waas') { $s += 25 }
-      if ($u -match '(?i)\.pdf(\?|$)|login|registration|apply') { $s -= 20 }
+      if ($u -match '(?i)\.pdf(\?|$)|login|registration|apply|/register\b') { $s -= 20 }
       if ($s -gt $bestS) { $bestS = $s; $bestSite = $u }
     }
   }
   if ($bestSite -and $bestS -ge 60) { return $bestSite }
-  foreach ($m in $script:ParentOfficialMap) {
-    if ($applyU -match $m.re) { return $m.url }
-  }
   if ($actions) {
     foreach ($a in $actions) {
       $u = Clean-OfficialUrl "$($a.url)"
@@ -1021,10 +1214,12 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     $headings = [regex]::Matches($html, '<h([2-4])[^>]*>([\s\S]{3,160}?)</h\1>[\s\S]{0,500}?<ul[^>]*>([\s\S]{5,3500}?)</ul>', 'IgnoreCase', [TimeSpan]::FromMilliseconds(800))
     foreach ($hm in $headings) {
       $sec = Clean-Text $hm.Groups[2].Value
+      if ($sec -match '(?i)related|recent|popular|trending|category|quick\s*link|menu|footer|sidebar|navigation') { continue }
       $lis = [regex]::Matches($hm.Groups[3].Value, '<li[^>]*>([\s\S]{3,400}?)</li>', 'IgnoreCase')
       foreach ($li in $lis) {
         $txt = Clean-Text $li.Groups[1].Value
         if ($txt.Length -lt 5 -or $txt.Length -gt 240) { continue }
+        if ($txt -match '(?i)Admission\s*Updates|Exam\s*Syllabus|Government\s*Schemes|Question\s*Papers|Career\s*Guidance') { continue }
         if ($sec -match '(?i)Important\s*Date|Date|Schedule|Exam') { Add-UniqueLine $dates $txt }
         elseif ($sec -match '(?i)Fee') { Add-UniqueLine $fees $txt }
         elseif ($sec -match '(?i)Age') { Add-UniqueLine $ageLimit $txt }
@@ -1096,23 +1291,25 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     $actions.Add([PSCustomObject]@{ label = $lbl; url = $href; score = $sc })
   }
 
-  $sortedActs = @($actions | Sort-Object -Property score -Descending | Select-Object -First 8)
+  $sortedActs = @($actions | Sort-Object -Property score -Descending | Select-Object -First 10)
   $cleanActs = @($sortedActs | ForEach-Object { [PSCustomObject]@{ label = $_.label; url = $_.url } })
-  $bestUrl = if ($cleanActs.Count -gt 0) { $cleanActs[0].url } else { "" }
-  $picked = Pick-PurposeAndNotifUrls $cleanActs $itemCat
-  $directApply = if ($picked.direct) { $picked.direct } else { $bestUrl }
-  if ($picked.notif) {
-    $notificationUrl = $picked.notif
-  } elseif (-not $notificationUrl) {
-    $notifObj = $cleanActs | Where-Object { "$($_.label) $($_.url)" -match '(?i)Notification|Notice|\.pdf' } | Select-Object -First 1
-    if ($notifObj) { $notificationUrl = $notifObj.url }
+  $roles = Extract-RoleLinks $cleanActs $itemCat
+  $pageAdvt = Extract-AdvtNo "$shortInfo $totalPost" "$($roles.notifUrl) $($roles.primaryUrl)"
+  if (-not $roles.notifUrl -and $notificationUrl -and (Test-OfficialUrl $notificationUrl)) {
+    $roles.notifUrl = $notificationUrl
   }
-  $orgOfficialSite = Get-OfficialSiteUrl $directApply $cleanActs
 
   $result = [PSCustomObject]@{
     ok              = $true
-    url             = $directApply
-    officialUrl     = $orgOfficialSite
+    url             = $roles.primaryUrl
+    officialUrl     = $roles.officialUrl
+    applyUrl        = $roles.applyUrl
+    admitCardUrl    = $roles.admitCardUrl
+    examCityUrl     = $roles.examCityUrl
+    resultUrl       = $roles.resultUrl
+    loginUrl        = $roles.loginUrl
+    paymentUrl      = $roles.paymentUrl
+    advtNo          = $pageAdvt
     shortInfo       = $shortInfo
     totalPost       = $totalPost
     dates           = @($dates | Select-Object -First 10)
@@ -1122,13 +1319,12 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     vacancyTables   = @($vacancyTables | Where-Object { $_.rows.Count -gt 0 } | Select-Object -First 3)
     documents       = @($documents | Select-Object -First 8)
     highlights      = @($highlights | Select-Object -First 12)
-    actions         = $cleanActs
-    applyUrl        = $directApply
-    notificationUrl = $notificationUrl
+    actions         = @($cleanActs | Select-Object -First 8)
+    notificationUrl = $roles.notifUrl
   }
   $script:DetailsCache[$targetUrl] = @{ at = (Get-Date); data = $result }
-  if ($directApply -and $directApply -ne $targetUrl) {
-    $script:DetailsCache[$directApply] = @{ at = (Get-Date); data = $result }
+  if ($roles.primaryUrl -and $roles.primaryUrl -ne $targetUrl) {
+    $script:DetailsCache[$roles.primaryUrl] = @{ at = (Get-Date); data = $result }
   }
   return $result
 }
@@ -1138,7 +1334,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
     if ($ageMins -lt 55) {
       $cached = Read-JsonFile $CachePath $null
-      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 8) {
+      if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 9) {
         Sync-DetailsCacheFromDisk
         return $cached
       }
@@ -1199,95 +1395,322 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $fastHttp.Dispose()
   }
 
-  $active = New-Object System.Collections.Generic.List[object]
-  $seenKey = @{}
-  $detailsById = @{}
-  $droppedNonOfficial = 0
-
+  $rawDetails = @{}
   foreach ($it in $candidates) {
-    $listingUrl = $it.url
-    $det = $null
-    if ($rawHtmlMap.ContainsKey($listingUrl)) {
-      $det = Get-PostDetails $listingUrl $it.category $rawHtmlMap[$listingUrl]
+    if ($rawHtmlMap.ContainsKey($it.url)) {
+      $rawDetails[$it.url] = Get-PostDetails $it.url $it.category $rawHtmlMap[$it.url]
     }
-    if ($it.category -ne 'universities' -and -not (Test-OfficialUrl $listingUrl)) {
-      $bestU = if ($det -and $det.applyUrl) { "$($det.applyUrl)" } else { "" }
-      $offU = if ($det -and $det.officialUrl) { "$($det.officialUrl)" } else { "" }
-      if (-not $bestU -or -not (Test-OfficialUrl $bestU)) {
-        $droppedNonOfficial++
-        continue
+  }
+
+  # Cross-source grouping by canonical exam key + Advt No
+  $grouped = @{}
+  $droppedNonOfficial = 0
+  foreach ($it in $candidates) {
+    $lu = $it.url
+    $det = if ($rawDetails.ContainsKey($lu)) { $rawDetails[$lu] } else { $null }
+    $actUrls = if ($det -and $det.actions) { ($det.actions | ForEach-Object { $_.url }) -join ' ' } else { "" }
+    $advt = Extract-AdvtNo $it.title "$lu $actUrls"
+    if (-not $advt -and $det -and $det.advtNo) { $advt = $det.advtNo }
+
+    if ($it.category -ne 'universities' -and -not (Test-OfficialUrl $lu)) {
+      if (-not $det -or -not $det.actions -or $det.actions.Count -eq 0) {
+        $droppedNonOfficial++; continue
       }
-      if (-not $offU -or -not (Test-OfficialUrl $offU)) {
-        $offU = Get-OfficialSiteUrl $bestU $(if ($det) { $det.actions } else { $null })
+    } elseif (-not (Test-OfficialUrl $lu)) {
+      $droppedNonOfficial++; continue
+    }
+
+    $ckey = if ($it.category -eq 'universities') { $it.id } else { Get-CanonicalExamKey $it.title $it.category $advt }
+    if (-not $grouped.ContainsKey($ckey)) {
+      $grouped[$ckey] = [PSCustomObject]@{ items = [System.Collections.Generic.List[object]]::new(); dets = [System.Collections.Generic.List[object]]::new(); advt = $advt }
+    }
+    $grouped[$ckey].items.Add($it)
+    if ($det) { $grouped[$ckey].dets.Add($det) }
+    if (-not $grouped[$ckey].advt -and $advt) { $grouped[$ckey].advt = $advt }
+  }
+
+  # Secondary cross-source dedup pass
+  function Get-GrpSig($grp) {
+    $it0 = $grp.items[0]
+    $ci = Get-CoreExamInfo $it0.title
+    $st = if ($it0.category -eq 'admit_cards') { 'admit' } elseif ($it0.category -eq 'results') { 'result' } elseif ($it0.category -eq 'admission') { 'adm' } else { $ci.stage }
+    $yrs = @($ci.tokens | Where-Object { $_ -match '^202\d$' })
+    $core = @($ci.tokens | Where-Object { $_ -notmatch '^202\d$' -and $_ -ne 'bihar' })
+    if ($core.Count -eq 0) { $core = @($ci.tokens | Where-Object { $_ -notmatch '^202\d$' }) }
+    $urls = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($x in $grp.items) {
+      $xu = Clean-OfficialUrl $x.url
+      if ((($xu -replace '^https?://[^/]+', '').Trim('/')).Length -gt 2) { [void]$urls.Add($xu.TrimEnd('/').ToLowerInvariant()) }
+    }
+    foreach ($d in $grp.dets) {
+      if ($d.actions) {
+        foreach ($a in $d.actions) {
+          $au = Clean-OfficialUrl "$($a.url)"
+          if ((($au -replace '^https?://[^/]+', '').Trim('/')).Length -gt 2) { [void]$urls.Add($au.TrimEnd('/').ToLowerInvariant()) }
+        }
       }
-      $it.url = $bestU
-      $it.applyUrl = $bestU
-      $it.officialUrl = $offU
-      $it.notifUrl = if ($det -and $det.notificationUrl) { "$($det.notificationUrl)" } else { "" }
-      $dom1 = Get-UrlHost $offU
-      $dom2 = Get-UrlHost $bestU
-      $it.officialDomain = if ($dom1) { $dom1 } else { $dom2 }
-      $it.verified = $true
-      $it.verifiedLevel = if ($dom2 -match $script:OfficialGovTldRe -or $dom1 -match $script:OfficialGovTldRe) { "govt" } else { "official" }
-      if ("$bestU $offU" -match '(?i)\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration') {
-        $it.isBihar = $true
+    }
+    $nAdvt = if ($grp.advt) { Normalize-AdvtKey $grp.advt } else { "" }
+    return [PSCustomObject]@{ stage = $st; org = $ci.org; yrs = $yrs; core = $core; urls = $urls; advt = $nAdvt }
+  }
+  $mKeys = @($grouped.Keys)
+  $sigs = @{}
+  foreach ($k in $mKeys) { $sigs[$k] = Get-GrpSig $grouped[$k] }
+  $absorbed = @{}
+  for ($i = 0; $i -lt $mKeys.Count; $i++) {
+    $ka = $mKeys[$i]
+    if ($absorbed.ContainsKey($ka) -or $grouped[$ka].items[0].category -eq 'universities') { continue }
+    $sa = $sigs[$ka]
+    for ($j = $i + 1; $j -lt $mKeys.Count; $j++) {
+      $kb = $mKeys[$j]
+      if ($absorbed.ContainsKey($kb) -or $grouped[$kb].items[0].category -eq 'universities') { continue }
+      $sb = $sigs[$kb]
+      $sharedU = $false
+      foreach ($u in $sa.urls) { if ($sb.urls.Contains($u)) { $sharedU = $true; break } }
+      if ($sa.stage -ne $sb.stage) { continue }
+      if (-not $sharedU) {
+        if ($sa.org -and $sb.org -and $sa.org -ne $sb.org) { continue }
+        if ($sa.advt -and $sb.advt -and $sa.advt -ne $sb.advt) { continue }
+        if ($sa.stage -eq 'adm' -and $sa.yrs.Count -gt 0 -and $sb.yrs.Count -gt 0 -and (($sa.yrs -join ',') -ne ($sb.yrs -join ','))) { continue }
       }
-    } elseif (-not (Test-OfficialUrl $listingUrl)) {
-      $droppedNonOfficial++
-      continue
-    } elseif (-not $it.officialUrl) {
-      $it.applyUrl = $listingUrl
-      $it.officialUrl = Get-OfficialSiteUrl $listingUrl
-      $dom0 = Get-UrlHost $it.officialUrl
-      $it.officialDomain = if ($dom0) { $dom0 } else { (Get-UrlHost $listingUrl) }
-      $it.verified = $true
+      $ordA = @($sa.core | Where-Object { $_ -match '^\d+(?:st|nd|rd|th)$' }) -join ','
+      $ordB = @($sb.core | Where-Object { $_ -match '^\d+(?:st|nd|rd|th)$' }) -join ','
+      if (-not $sharedU -and $ordA -and $ordB -and $ordA -ne $ordB) { continue }
+      $inter = @($sa.core | Where-Object { $sb.core -contains $_ })
+      $unionCount = (@($sa.core + $sb.core | Select-Object -Unique)).Count
+      $ov = if ($unionCount -gt 0) { $inter.Count / $unionCount } else { 0.0 }
+      $subMatch = ($inter.Count -eq $sa.core.Count -or $inter.Count -eq $sb.core.Count)
+      $tokMatch = ($inter.Count -ge 2 -and ($ov -ge 0.65 -or $subMatch)) -or ($sa.org -and ($sa.org -eq $sb.org) -and $inter.Count -ge 1 -and $subMatch)
+      if ($sharedU -or $tokMatch) {
+        $isAGovt = (@($grouped[$ka].items | Where-Object { $_.verifiedLevel -eq 'govt' })).Count -gt 0
+        $isBGovt = (@($grouped[$kb].items | Where-Object { $_.verifiedLevel -eq 'govt' })).Count -gt 0
+        foreach ($x in $grouped[$kb].items) { $grouped[$ka].items.Add($x) }
+        foreach ($d in $grouped[$kb].dets) { $grouped[$ka].dets.Add($d) }
+        if ((-not $grouped[$ka].advt -or ($isBGovt -and -not $isAGovt)) -and $grouped[$kb].advt) { $grouped[$ka].advt = $grouped[$kb].advt }
+        $absorbed[$kb] = $true
+        $sigs[$ka] = Get-GrpSig $grouped[$ka]
+        $sa = $sigs[$ka]
+      }
+    }
+  }
+  foreach ($kb in $absorbed.Keys) { $grouped.Remove($kb) }
+
+  # Parallel 1-hop fetch of unique non-PDF official portal targets to catch session mismatch & discover PDF/Login/Pay links
+  $portalTargets = New-Object System.Collections.Generic.List[object]
+  $seenPt = @{}
+  foreach ($ckey in $grouped.Keys) {
+    $grp = $grouped[$ckey]
+    $baseIt = $grp.items[0]
+    if ($baseIt.category -eq 'universities') { continue }
+    foreach ($det in $grp.dets) {
+      if ($det.actions) {
+        foreach ($a in ($det.actions | Select-Object -First 3)) {
+          $pu = Clean-OfficialUrl "$($a.url)"
+          if ($pu -and -not $seenPt.ContainsKey($pu) -and $pu -notmatch '(?i)\.(pdf|docx?|jpg|png)(\?|$)') {
+            $seenPt[$pu] = $true
+            $portalTargets.Add([PSCustomObject]@{ url = $pu; title = $baseIt.title; cat = $baseIt.category })
+          }
+        }
+      }
+    }
+    if ((Test-OfficialUrl $baseIt.url) -and -not $seenPt.ContainsKey($baseIt.url) -and $baseIt.url -notmatch '(?i)\.(pdf|docx?|jpg|png)(\?|$)') {
+      $seenPt[$baseIt.url] = $true
+      $portalTargets.Add([PSCustomObject]@{ url = $baseIt.url; title = $baseIt.title; cat = $baseIt.category })
+    }
+  }
+
+  $portalInfoMap = @{}
+  $portalHttp = New-Object System.Net.Http.HttpClient
+  $portalHttp.Timeout = [TimeSpan]::FromSeconds(6)
+  $portalHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
+  try {
+    $maxCheck = [Math]::Min(280, $portalTargets.Count)
+    $batchSize = 25
+    for ($off = 0; $off -lt $maxCheck; $off += $batchSize) {
+      $endIdx = [Math]::Min($maxCheck - 1, $off + $batchSize - 1)
+      $tMap = @()
+      for ($k = $off; $k -le $endIdx; $k++) {
+        $pt = $portalTargets[$k]
+        try { $tMap += [PSCustomObject]@{ pt = $pt; task = $portalHttp.GetStringAsync($pt.url) } } catch {}
+      }
+      foreach ($tm in $tMap) {
+        try {
+          $ph = $tm.task.GetAwaiter().GetResult()
+          if ($ph) {
+            $portalInfoMap[$tm.pt.url] = Inspect-PortalHtml $tm.pt.url $ph $tm.pt.title $tm.pt.cat
+          }
+        } catch {}
+      }
+    }
+  } finally {
+    $portalHttp.Dispose()
+  }
+
+  $active = New-Object System.Collections.Generic.List[object]
+  $detailsById = @{}
+
+  foreach ($ckey in $grouped.Keys) {
+    $grp = $grouped[$ckey]
+    $grpItems = @($grp.items | Sort-Object -Property @{ Expression = { if ($_.verifiedLevel -eq 'govt') { 1 } else { 0 } }; Descending = $true }, @{ Expression = { if ($_.lastDate) { 1 } else { 0 } }; Descending = $true }, @{ Expression = { [long]$_.sortTs }; Descending = $true })
+    $it = $grpItems[0]
+
+    if ($it.category -eq 'universities') {
+      $it | Add-Member -NotePropertyName advtNo -NotePropertyValue $grp.advt -Force
+      if (-not $it.officialUrl) { $it | Add-Member -NotePropertyName officialUrl -NotePropertyValue (Get-OfficialSiteUrl $it.url) -Force }
+      $it.officialDomain = $(if ($it.officialUrl) { Get-UrlHost $it.officialUrl } else { Get-UrlHost $it.url })
+      $it | Add-Member -NotePropertyName verified -NotePropertyValue $true -Force
       $it.verifiedLevel = if ($it.officialDomain -match $script:OfficialGovTldRe) { "govt" } else { "official" }
+      $active.Add($it)
+      continue
     }
 
-    $dKey = "$($it.title.ToLowerInvariant())|$($it.url)"
-    if ($seenKey.ContainsKey($dKey)) { continue }
-    $seenKey[$dKey] = $true
+    $pooledActs = New-Object System.Collections.Generic.List[object]
+    $seenActU = @{}
+    $mergedDates = New-Object System.Collections.Generic.List[string]
+    $mergedFees = New-Object System.Collections.Generic.List[string]
+    $mergedAge = New-Object System.Collections.Generic.List[string]
+    $mergedElig = New-Object System.Collections.Generic.List[string]
+    $mergedDocs = New-Object System.Collections.Generic.List[string]
+    $mergedHigh = New-Object System.Collections.Generic.List[string]
+    $mergedTables = @()
+    $mShort = ""; $mTotal = ""
 
-    if ($det) {
-      $det.url = $it.url
-      if ($det.dates) {
-        foreach ($dLn in $det.dates) {
-          if ($dLn -match '(?i)Post\s*Date|Update') {
-            $cleanD = ($dLn -replace '(?i)Post\s*Date\s*/?\s*Update\s*:?', '').Trim()
-            $tsDet = Get-PubTimestamp $cleanD
-            if ($tsDet -gt 0) {
-              $it.sortTs = $tsDet
-              $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
-              $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-              $it.isNew = (($nowMs - $tsDet) -le (3 * 24 * 3600 * 1000))
+    if (Test-OfficialUrl $it.url) {
+      $seenActU[$it.url] = $true
+      $sc0 = (Get-OfficialLinkScore $it.url $it.title $it.category) + 20
+      $tLbl = if ($it.title.Length -gt 100) { $it.title.Substring(0, 100) } else { $it.title }
+      $pooledActs.Add([PSCustomObject]@{ label = $tLbl; url = $it.url; score = $sc0 })
+      if ($it.notifUrl -and (Test-OfficialUrl $it.notifUrl) -and -not $seenActU.ContainsKey($it.notifUrl)) {
+        $seenActU[$it.notifUrl] = $true
+        $scN = (Get-OfficialLinkScore $it.notifUrl "Notification PDF" $it.category) + 15
+        $pooledActs.Add([PSCustomObject]@{ label = "Official Notification PDF"; url = $it.notifUrl; score = $scN })
+      }
+    }
+
+    foreach ($det in $grp.dets) {
+      if (-not $mShort -and $det.shortInfo) { $mShort = $det.shortInfo }
+      if (-not $mTotal -and $det.totalPost) { $mTotal = $det.totalPost }
+      foreach ($x in $det.dates) { if (-not $mergedDates.Contains($x)) { $mergedDates.Add($x) } }
+      foreach ($x in $det.fees) { if (-not $mergedFees.Contains($x)) { $mergedFees.Add($x) } }
+      foreach ($x in $det.ageLimit) { if (-not $mergedAge.Contains($x)) { $mergedAge.Add($x) } }
+      foreach ($x in $det.eligibility) { if (-not $mergedElig.Contains($x)) { $mergedElig.Add($x) } }
+      foreach ($x in $det.documents) { if (-not $mergedDocs.Contains($x)) { $mergedDocs.Add($x) } }
+      foreach ($x in $det.highlights) { if (-not $mergedHigh.Contains($x)) { $mergedHigh.Add($x) } }
+      if ($mergedTables.Count -eq 0 -and $det.vacancyTables) { $mergedTables = $det.vacancyTables }
+      if ($det.actions) {
+        foreach ($a in $det.actions) {
+          $au = Clean-OfficialUrl "$($a.url)"
+          if (-not $au -or -not (Test-OfficialUrl $au)) { continue }
+          $pi = if ($portalInfoMap.ContainsKey($au)) { $portalInfoMap[$au] } else { $null }
+          if ($pi -and -not $pi.ok) { continue }
+          if (-not $seenActU.ContainsKey($au)) {
+            $seenActU[$au] = $true
+            $pooledActs.Add([PSCustomObject]@{ label = "$($a.label)"; url = $au; score = (Get-OfficialLinkScore $au "$($a.label)" $it.category) })
+          }
+          if ($pi) {
+            if (-not $grp.advt -and $pi.advtNo) { $grp.advt = $pi.advtNo }
+            foreach ($ea in $pi.extraActions) {
+              if (-not $seenActU.ContainsKey($ea.url) -and (Test-OfficialUrl $ea.url)) {
+                $seenActU[$ea.url] = $true
+                $pooledActs.Add($ea)
+              }
             }
-            break
           }
         }
       }
-      $qual = ""
-      if ($det.eligibility -and $det.eligibility.Count -gt 0) {
-        $qual = "$($det.eligibility[0])"
-      } elseif ($det.vacancyTables) {
-        foreach ($tbl in $det.vacancyTables) {
-          $ec = -1
-          for ($hi = 0; $hi -lt $tbl.headers.Count; $hi++) {
-            if ($tbl.headers[$hi] -match '(?i)Eligibility|Qualification|Education|Degree') { $ec = $hi; break }
-          }
-          if ($ec -ge 0 -and $tbl.rows.Count -gt 0 -and $tbl.rows[0].Count -gt $ec) {
-            $qual = "$($tbl.rows[0][$ec])"
-            if ($qual) { break }
-          }
-        }
-      }
-      if ($qual) {
-        $qual = ($qual -replace '^[^:]{2,35}:\s*', '').Trim()
-        if ($qual.Length -gt 70) { $qual = $qual.Substring(0, 67) + "..." }
-        $it | Add-Member -NotePropertyName qualification -NotePropertyValue $qual -Force
-      }
-      $detailsById[$it.id] = $det
-      $script:DetailsById[$it.id] = $det
     }
+
+    $sortedPooled = @($pooledActs | Sort-Object -Property score -Descending | Select-Object -First 10)
+    $cleanPooled = @($sortedPooled | ForEach-Object { [PSCustomObject]@{ label = $_.label; url = $_.url } })
+    if ($cleanPooled.Count -eq 0) { $droppedNonOfficial++; continue }
+
+    $roles = Extract-RoleLinks $cleanPooled $it.category $it.title
+    $primU = $roles.primaryUrl
+    if (-not $primU -or -not (Test-OfficialUrl $primU)) { $droppedNonOfficial++; continue }
+
+    $it.url = $primU
+    $it | Add-Member -NotePropertyName applyUrl -NotePropertyValue $roles.applyUrl -Force
+    $it | Add-Member -NotePropertyName admitCardUrl -NotePropertyValue $roles.admitCardUrl -Force
+    $it | Add-Member -NotePropertyName examCityUrl -NotePropertyValue $roles.examCityUrl -Force
+    $it | Add-Member -NotePropertyName resultUrl -NotePropertyValue $roles.resultUrl -Force
+    $it | Add-Member -NotePropertyName loginUrl -NotePropertyValue $roles.loginUrl -Force
+    $it | Add-Member -NotePropertyName paymentUrl -NotePropertyValue $roles.paymentUrl -Force
+    $it | Add-Member -NotePropertyName notifUrl -NotePropertyValue $roles.notifUrl -Force
+    $it | Add-Member -NotePropertyName officialUrl -NotePropertyValue $roles.officialUrl -Force
+    $dom1 = Get-UrlHost $roles.officialUrl; $dom2 = Get-UrlHost $primU
+    $it.officialDomain = if ($dom1) { $dom1 } else { $dom2 }
+    $it | Add-Member -NotePropertyName advtNo -NotePropertyValue $grp.advt -Force
+    $it | Add-Member -NotePropertyName verified -NotePropertyValue $true -Force
+    $it.verifiedLevel = if ($dom2 -match $script:OfficialGovTldRe -or $dom1 -match $script:OfficialGovTldRe) { "govt" } else { "official" }
+    if ((@($grpItems | Where-Object { $_.isBihar })).Count -gt 0 -or "$primU $($roles.officialUrl)" -match '(?i)\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration|deledregistration') {
+      $it.isBihar = $true
+    }
+    $maxTs = [long](($grpItems | ForEach-Object { [long]$_.sortTs } | Measure-Object -Maximum).Maximum)
+    if ($maxTs -gt [long]$it.sortTs) {
+      $it.sortTs = $maxTs
+      $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds($maxTs).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+    }
+    if (-not $it.lastDate) {
+      $wld = $grpItems | Where-Object { $_.lastDate } | Select-Object -First 1
+      if ($wld) { $it.lastDate = $wld.lastDate; $it.daysLeft = $wld.daysLeft; $it.closingSoon = $wld.closingSoon }
+    }
+
+    foreach ($dLn in $mergedDates) {
+      if ($dLn -match '(?i)Post\s*Date|Update') {
+        $cleanD = ($dLn -replace '(?i)Post\s*Date\s*/?\s*Update\s*:?', '').Trim()
+        $tsDet = Get-PubTimestamp $cleanD
+        if ($tsDet -gt [long]$it.sortTs) {
+          $it.sortTs = $tsDet
+          $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+        }
+        break
+      }
+    }
+    $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $it.isNew = (($nowMs - [long]$it.sortTs) -le (4 * 24 * 3600 * 1000))
+
+    $qual = ""
+    if ($mergedElig.Count -gt 0) { $qual = $mergedElig[0] }
+    elseif ($mergedTables) {
+      foreach ($tbl in $mergedTables) {
+        $ec = -1
+        for ($hi = 0; $hi -lt $tbl.headers.Count; $hi++) {
+          if ($tbl.headers[$hi] -match '(?i)Eligibility|Qualification|Education|Degree') { $ec = $hi; break }
+        }
+        if ($ec -ge 0 -and $tbl.rows.Count -gt 0 -and $tbl.rows[0].Count -gt $ec) {
+          $qual = "$($tbl.rows[0][$ec])"; if ($qual) { break }
+        }
+      }
+    }
+    if ($qual) {
+      $qual = ($qual -replace '^[^:]{2,35}:\s*', '').Trim()
+      if ($qual.Length -gt 70) { $qual = $qual.Substring(0, 67) + "..." }
+      $it | Add-Member -NotePropertyName qualification -NotePropertyValue $qual -Force
+    }
+
+    $detFinal = [PSCustomObject]@{
+      ok              = $true
+      url             = $primU
+      officialUrl     = $roles.officialUrl
+      applyUrl        = $primU
+      loginUrl        = $roles.loginUrl
+      paymentUrl      = $roles.paymentUrl
+      examCityUrl     = $roles.examCityUrl
+      notificationUrl = $roles.notifUrl
+      advtNo          = $grp.advt
+      shortInfo       = $mShort
+      totalPost       = $mTotal
+      dates           = @($mergedDates | Select-Object -First 10)
+      fees            = @($mergedFees | Select-Object -First 10)
+      ageLimit        = @($mergedAge | Select-Object -First 6)
+      eligibility     = @($mergedElig | Select-Object -First 10)
+      vacancyTables   = $mergedTables
+      documents       = @($mergedDocs | Select-Object -First 8)
+      highlights      = @($mergedHigh | Select-Object -First 12)
+      actions         = @($cleanPooled | Select-Object -First 8)
+    }
+    $detailsById[$it.id] = $detFinal
+    $script:DetailsById[$it.id] = $detFinal
     $active.Add($it)
   }
 
@@ -1307,7 +1730,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   }
 
   $payload = [PSCustomObject]@{
-    schemaVer          = 8
+    schemaVer          = 9
     fetchedAt          = (Get-Date).ToString("dd MMM yyyy, hh:mm:ss tt")
     fetchedIso         = (Get-Date).ToString("o")
     count              = $sortedActive.Count
@@ -1687,7 +2110,7 @@ try {
             $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
             $cached = Read-JsonFile $CachePath $null
           }
-          if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 8) {
+          if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 9) {
             Sync-DetailsCacheFromDisk
             if ($ageMins -ge 55) {
               $started = Start-BackgroundScrape

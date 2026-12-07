@@ -15,6 +15,7 @@ import shutil
 import ssl
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zlib
@@ -221,13 +222,12 @@ BLOCKED_PORTAL_HOSTS_RE = re.compile(
     r"dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|"
     r"livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|"
     r"prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|"
-    r"adda247|oliveboard|facebook|fb\.com|twitter|x\.com|t\.me|telegram|"
-    r"whatsapp|wa\.me|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|"
-    r"snapchat|reddit\.com|quora\.com|arattai|"
+    r"adda247|oliveboard|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|"
+    r"instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|"
     r"play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|"
-    r"linktr\.ee|bit\.ly|tinyurl\.com|goo\.gl|ow\.ly|cutt\.ly|t\.co|blogspot|"
-    r"wordpress|medium\.com|w3\.org|schema\.org|fonts\.|googleapis|addtoany|"
-    r"gravatar|cloudflare|jsdelivr|wikipedia\.org)",
+    r"linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|"
+    r"gravatar|cloudflare|jsdelivr|wikipedia\.org|"
+    r"(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)",
     re.I,
 )
 
@@ -260,12 +260,13 @@ def clean_official_url(url: str) -> str:
     u = htmllib.unescape(url.strip()).split("#")[0]
     u = re.sub(r"([?&])(?:utm_[^=&]+|fbclid|gclid)=[^&]*", r"\1", u, flags=re.I)
     u = re.sub(r"[?&]+$", "", u).replace("?&", "?")
+    u = re.sub(r"^(https?://[^/?#]+?)\.(?=[/?#]|$)", r"\1", u)
     return u
 
 
 def extract_host(url: str) -> str:
     m = re.match(r"^https?://([^/:?#]+)", url or "", re.I)
-    return m.group(1).lower() if m else ""
+    return m.group(1).rstrip(".").lower() if m else ""
 
 
 def is_official_url(url: str) -> bool:
@@ -382,30 +383,37 @@ def pick_purpose_and_notif_urls(clean_actions: list[dict], cat: str) -> tuple[st
 
 PARENT_OFFICIAL_MAP = (
     (re.compile(r"bpsconline\.bihar\.gov\.in", re.I), "https://bpsc.bihar.gov.in/"),
-    (re.compile(r"onlinebssc\.com|bsscsteno\.cbrt\.co\.in|bsscfield\.cbrt\.co\.in", re.I), "https://bssc.bihar.gov.in/"),
+    (re.compile(r"onlinebssc\.com|bsscsteno\.cbrt\.co\.in|bsscfield\.cbrt\.co\.in|bssc.*\.cbrt\.co\.in", re.I), "https://bssc.bihar.gov.in/"),
     (re.compile(r"apply-csbc\.com", re.I), "https://csbc.bihar.gov.in/"),
     (re.compile(r"apply-bpssc\.com", re.I), "https://bpssc.bihar.gov.in/"),
     (re.compile(r"ibpsreg\.ibps\.in|ibpsonline\.ibps\.in", re.I), "https://www.ibps.in/"),
     (re.compile(r"upsconline\.nic\.in", re.I), "https://upsc.gov.in/"),
     (re.compile(r"exams\.nta\.nic\.in", re.I), "https://www.nta.ac.in/"),
-    (re.compile(r"bsebdeled\.com|biharboardonline", re.I), "https://biharboardonline.com/"),
+    (re.compile(r"deledregistration\.cbrt|bsebdeled\.com|biharboardonline", re.I), "https://biharboardonline.com/"),
     (re.compile(r"sletregistration\.cbrt", re.I), "https://biharslet.com/"),
 )
 
 
-def derive_official_site(apply_u: str, actions: list[dict] | None = None, explicit_official: str = "") -> str:
+def derive_official_site(apply_u: str, actions: list[dict] | None = None, explicit_official: str = "", title: str = "") -> str:
     if explicit_official and is_official_url(explicit_official):
         return explicit_official
     acts = actions or []
+    candidate_urls = [clean_official_url(apply_u)] + [clean_official_url(a.get("url", "")) for a in acts]
+    for rx, parent in PARENT_OFFICIAL_MAP:
+        if any(cu and rx.search(cu) for cu in candidate_urls):
+            return parent
     # Prefer action explicitly labeled Official Website / Home Page / Commission / Board site
     best_site = ""
     best_s = -1
+    non_bank_title = bool(re.search(r"\b(bpsc|bssc|csbc|bpssc|bseb|deled|ssc|upsc|rrb|nta|police|bihar)\b", title or "", re.I))
     for a in acts:
         u = clean_official_url(a.get("url", ""))
         lbl = a.get("label", "")
         if not u or not is_official_url(u):
             continue
         h = extract_host(u)
+        if non_bank_title and re.search(r"\.bank\.in$", h, re.I):
+            continue
         s = 0
         if re.search(r"official\s*(?:website|site|portal|home)|home\s*page", lbl, re.I):
             s += 70
@@ -416,16 +424,13 @@ def derive_official_site(apply_u: str, actions: list[dict] | None = None, explic
         path_p = re.sub(r"^https?://[^/]+", "", u).strip("/")
         if len(path_p) <= 2 and not re.search(r"digialm|ibpsreg|s3waas", h, re.I):
             s += 25
-        if re.search(r"\.pdf(\?|$)|login|registration|apply", u, re.I):
+        if re.search(r"\.pdf(\?|$)|login|registration|apply|/register\b", u, re.I):
             s -= 20
         if s > best_s:
             best_s = s
             best_site = u
     if best_site and best_s >= 60:
         return best_site
-    for rx, parent in PARENT_OFFICIAL_MAP:
-        if rx.search(apply_u or ""):
-            return parent
     for a in acts:
         u = clean_official_url(a.get("url", ""))
         h = extract_host(u)
@@ -435,6 +440,216 @@ def derive_official_site(apply_u: str, actions: list[dict] | None = None, explic
     if h0 and OFFICIAL_GOV_TLD_RE.search(h0) and not re.search(r"s3waas|cdn", h0, re.I):
         return f"https://{h0}/"
     return best_site or apply_u
+
+
+def extract_advt_no(text: str, url: str = "") -> str:
+    url_path = urllib.parse.unquote((url or "").split("?")[0])
+    txt = text or ""
+    candidates = (
+        (txt, r"\b(?:Advt?\.?\s*No\.?|Advertisement\s*No\.?|Notification\s*No\.?|PR\s*No\.?|CEN\s*(?:No\.?\s*)?(?=[:\-–.\s]*0?\d))\s*[:\-–.]?\s*([A-Za-z0-9][A-Za-z0-9/\-\.]{0,14}\d[A-Za-z0-9/\-\.]{0,6})"),
+        (txt, r"(?:विज्ञापन\s*(?:सं\.?|संख्या)|ज्ञापांक(?:\s*(?:सं\.?|संख्या))?)\s*[:\-–.]?\s*([A-Za-z0-9/\-\.]{1,18}\d[A-Za-z0-9/\-\.]{0,8})"),
+        (f"{txt} {url_path}", r"\b(CEN[\s\-]*0?\d/20\d{2})\b"),
+        (url_path, r"/Advertisement/\d+_(\d{2}_2[4-9])_"),
+        (url_path, r"/Advt/Notice-(\d{2}-\d{4})"),
+        (f"{txt} {url_path}", r"\b(\d{1,3}/202\d|\d{2}/2[4-7])\b"),
+        (txt, r"\b(?:Memo\s*No\.?|Letter\s*No\.?)\s*[:\-–.]?\s*([A-Za-z0-9/\-\.]{1,14}\d[A-Za-z0-9/\-\.]{0,6})"),
+    )
+    for idx, (src, pat) in enumerate(candidates):
+        m = re.search(pat, src, re.I)
+        if m:
+            val = re.sub(r"[_\-]+", "/" if idx in (3, 4) else "-", re.sub(r"\s+", " ", m.group(1))).strip(" .-:/")
+            if idx == 5 and not re.search(r"advt|notice|bpsc|bssc|csbc|steno|field|trainer|aedo|ज्ञापांक|विज्ञापन", txt, re.I):
+                continue
+            if re.search(r"project|prelim|pressnote|integrated|apprentice", val, re.I):
+                continue
+            if re.match(r"^\d{4}/\d{2}/\d{2}$", val):
+                continue
+            if len(val) >= 3 and re.search(r"\d", val) and not re.match(r"^202\d$", val):
+                if re.search(r"ज्ञापांक", m.group(0), re.I) and not val.lower().startswith("ज्ञापांक"):
+                    return f"ज्ञापांक-{val}"[:28]
+                return val[:28]
+    return ""
+
+
+def extract_role_links(clean_actions: list[dict], cat: str, title: str = "") -> dict[str, str]:
+    acts = clean_actions or []
+
+    def pick(rx: str, ex_rx: str = "") -> str:
+        for a in acts:
+            u = clean_official_url(a.get("url", ""))
+            lbl = a.get("label", "")
+            u_path = re.sub(r"^https?://[^/]+", "", u)
+            txt = f"{lbl} {u_path}"
+            if not u or not is_official_url(u):
+                continue
+            if ex_rx and re.search(ex_rx, txt, re.I):
+                continue
+            if re.search(rx, txt, re.I):
+                return u
+        return ""
+
+    ex_bad_for_admit = r"apply\s*online|new\s*registration|registration\.php|fill\s*form|/register\b"
+    ex_bad_for_result = r"apply\s*online|new\s*registration|registration\.php|admit\s*card|/register\b"
+
+    login_u = pick(r"candidate\s*login|applicant\s*login|sign\s*in|\blogin\b|user\s*login|/login\b", r"\.pdf(\?|$)")
+    payment_u = pick(r"pay\s*(?:exam\s*)?fee|fee\s*payment|make\s*payment|payment\s*receipt|re-?payment|online\s*fee", r"\.pdf(\?|$)")
+    exam_city_u = pick(r"exam\s*city|city\s*intimation|advance\s*city|city\s*slip", f"{ex_bad_for_admit}|\\.pdf(\\?|$)")
+
+    if cat == "admit_cards" or re.search(r"admit\s*card|hall\s*ticket|exam\s*date|exam\s*city", title, re.I):
+        admit_u = (
+            pick(r"admit\s*card|hall\s*ticket|call\s*letter|dummy|admitlogin", f"{ex_bad_for_admit}|\\.pdf(\\?|$)")
+            or pick(r"admit\s*card|hall\s*ticket|call\s*letter|dummy|admitlogin", ex_bad_for_admit)
+            or pick(r"exam\s*(?:date|notice|schedule)|mains?\s*exam|time\s*table", ex_bad_for_admit)
+            or exam_city_u
+        )
+        notif_u = (
+            pick(r"(?:exam|admit|schedule|date|postpone).*\.pdf|exam\s*notice|download\s*.*notice", ex_bad_for_admit)
+            or pick(r"notification|advertisement|notice|\.pdf(\?|$)", ex_bad_for_admit)
+        )
+        apply_u = ""
+        result_u = ""
+        primary_u = admit_u or exam_city_u or notif_u or login_u or (acts[0]["url"] if acts else "")
+    elif cat == "results" or re.search(r"\bresult\b|score\s*card|merit\s*list|answer\s*key|cut\s*off", title, re.I):
+        result_u = (
+            pick(r"check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card", f"{ex_bad_for_result}|\\.pdf(\\?|$)")
+            or pick(r"check\s*result|download\s*result|score\s*card|merit\s*list|answer\s*key|cut\s*off|final\s*select|\bresult\b|rank\s*card", ex_bad_for_result)
+            or pick(r"\.pdf(\?|$)", ex_bad_for_result)
+        )
+        notif_u = (
+            pick(r"(?:result|cutoff|merit|key|select).*\.pdf|result\s*notice|press\s*note", ex_bad_for_result)
+            or pick(r"notification|advertisement|notice|\.pdf(\?|$)", ex_bad_for_result)
+        )
+        apply_u = ""
+        admit_u = ""
+        primary_u = result_u or notif_u or login_u or (acts[0]["url"] if acts else "")
+    else:
+        apply_u = (
+            pick(r"apply\s*online|online\s*(?:form|application)|new\s*registration|/register\b|otr|counselling|applicant.*form", r"official\s*website|login\.php|/login\b|\.pdf(\?|$)")
+            or pick(r"apply|registration|form|counselling|/register\b", r"official\s*website|/login\b|\.pdf(\?|$)")
+            or pick(r"apply|registration|form|counselling", r"official\s*website|\.pdf(\?|$)")
+        )
+        notif_u = (
+            pick(r"notification|advertisement|advt|prospectus|brochure|information\s*bulletin|\.pdf(\?|$)", r"apply\s*online|new\s*registration|/register\b|login")
+            or pick(r"\.pdf(\?|$)", r"/register\b|/login\b")
+        )
+        admit_u = ""
+        result_u = ""
+        primary_u = apply_u or login_u or notif_u or (acts[0]["url"] if acts else "")
+
+    official_u = derive_official_site(primary_u or (acts[0]["url"] if acts else ""), acts, title=title)
+    if not apply_u and cat in ("forms", "admission", "scholarships", "schemes", "offline_forms", "bihar_special"):
+        apply_u = primary_u if (primary_u and not re.search(r"\.pdf(\?|$)", primary_u, re.I)) else official_u
+    return {
+        "primaryUrl": primary_u or official_u,
+        "applyUrl": apply_u,
+        "admitCardUrl": admit_u,
+        "examCityUrl": exam_city_u,
+        "resultUrl": result_u,
+        "loginUrl": login_u if login_u != primary_u else "",
+        "paymentUrl": payment_u,
+        "notifUrl": notif_u,
+        "officialUrl": official_u,
+    }
+
+
+def inspect_portal_page(portal_url: str, item_title: str, item_cat: str) -> dict:
+    """1-hop scan on verified official portal: detects dead/wrong-session pages & extracts Login/PDF/Apply links."""
+    res = {"ok": True, "session_mismatch": False, "empty_stub": False, "extra_actions": [], "advt_no": ""}
+    u = clean_official_url(portal_url)
+    if not u or re.search(r"\.(pdf|docx?|xlsx?|jpg|jpeg|png)(\?|$)", u, re.I):
+        return res
+    h_txt = fetch_text(u, timeout=6)
+    if not h_txt:
+        return res
+    m_t = re.search(r"<title[^>]*>([\s\S]*?)</title>", h_txt, re.I)
+    page_title = clean_text(m_t.group(1)) if m_t else ""
+    body_sample = clean_text(h_txt[:15000])
+    combined = f"{page_title} {body_sample[:3000]}"
+
+    # Reject empty SPA stubs or wrong session portals (e.g. 2026-28 shown for 2027-29 form)
+    if len(h_txt.strip()) < 650 and not re.search(r"<form|<input|apply|login|register", h_txt, re.I):
+        res["empty_stub"] = True
+        res["ok"] = False
+        return res
+    if re.search(r"2027[\s\-–]+29|\b2027\b", item_title, re.I):
+        if re.search(r"2026[\s\-–]+28|2025[\s\-–]+27", combined, re.I) and not re.search(r"2027", combined, re.I):
+            res["session_mismatch"] = True
+            res["ok"] = False
+            return res
+
+    res["advt_no"] = extract_advt_no(combined, u)
+
+    # Extract official direct links from the portal landing page itself (Sign in, Register, Advt PDF, Pay Fee)
+    seen_p = set()
+    for href_raw, a_raw in re.findall(r'<a[^>]+href=["\']([^"\'#]+)["\'][^>]*>([\s\S]*?)</a>', h_txt[:40000], re.I):
+        href_abs = urllib.parse.urljoin(u, htmllib.unescape(href_raw.strip()))
+        href_abs = clean_official_url(href_abs)
+        if not href_abs or href_abs in seen_p or not is_official_url(href_abs):
+            continue
+        lbl = clean_text(a_raw)
+        if not lbl or len(lbl) < 3:
+            if re.search(r"\.pdf(\?|$)", href_abs, re.I):
+                lbl = "Official Notification PDF"
+            elif re.search(r"/login", href_abs, re.I):
+                lbl = "Candidate Login"
+            elif re.search(r"/register|apply", href_abs, re.I):
+                lbl = "Apply / Registration"
+            else:
+                continue
+        if re.search(r"apply|register|sign\s*in|login|admit|result|fee|pay|notification|advt|download|prospectus|brochure|exam\s*city|\.pdf(\?|$)", f"{lbl} {href_abs}", re.I):
+            seen_p.add(href_abs)
+            if re.search(r"\.pdf(\?|$)", href_abs, re.I) and lbl.lower() in ("download", "click here", "view"):
+                lbl = "Official Notification PDF"
+            elif lbl.lower() in ("sign in", "signin"):
+                lbl = "Candidate Login"
+            res["extra_actions"].append({"label": lbl[:60], "url": href_abs, "_score": score_official_link(href_abs, lbl, item_cat) + 15})
+    return res
+
+
+def normalize_advt_key(advt: str) -> str:
+    a = re.sub(r"[\s\-_]+", "/", (advt or "").strip().lower())
+    a = re.sub(r"/20(\d{2})$", r"/\1", a)
+    return a
+
+
+def core_exam_tokens(title: str) -> tuple[str, list[str], str]:
+    t = re.sub(r"^(?:BPSC\s*Official|BSSC\s*Official|CSBC\s*Bihar\s*Police)\s*:\s*", "", title or "", flags=re.I)
+    t = re.sub(r"[:(\[\|].*$", "", t)
+    t = re.sub(r"\b\d{2}-\d{2}-202\d\b", " ", t)
+    t = re.sub(r"\b(202\d)[\s\-–]+(?:20)?2\d\b", r"\1", t)
+    stage = "form"
+    full_t = title or ""
+    if re.search(r"admit\s*card|hall\s*ticket|exam\s*date|exam\s*city|dummy", full_t, re.I):
+        stage = "admit"
+    elif re.search(r"\bresult\b|score\s*card|merit\s*list|answer\s*key", full_t, re.I):
+        stage = "result"
+    elif re.search(r"\badmission\b|entrance|counselling|deled", full_t, re.I):
+        stage = "adm"
+    org_m = re.search(r"\b(bpsc|bssc|csbc|bpssc|ssc|upsc|rrb|ibps|sbi|nta|rpsc|upsssc|uppsc|hssc)\b", full_t, re.I) or re.search(r"\b(bseb|bihar)\b", full_t, re.I)
+    org = org_m.group(1).lower() if org_m else ""
+    if org == "bseb":
+        org = "bihar"
+    stop = {"online", "form", "recruitment", "vacancy", "notification", "out", "apply", "start", "check", "download", "link", "eligible", "eligibility", "salary", "date", "last", "important", "regarding", "post", "posts", "various", "exam", "examination", "pdf", "new", "update", "official", "india", "the", "for", "and", "of", "in", "to", "adv", "advt", "no", "admission", "admissions", "entrance", "joint", "notice", "click", "here", "integrated", "combined", "preliminary", "competitive", "session"}
+    t_norm = re.sub(r"\bd\.?\s*el\.?\s*ed\b", "deled", t.lower())
+    t_norm = re.sub(r"\bb\.?\s*ed\b", "bed", t_norm)
+    t_norm = re.sub(r"\bbseb\b", "bihar", t_norm)
+    tokens = list(dict.fromkeys(w for w in re.findall(r"[a-z0-9]+", t_norm) if w not in stop and len(w) > 1))
+    return org, tokens, stage
+
+
+def canonical_exam_key(title: str, cat: str, advt_no: str = "") -> str:
+    org, tokens, stage_t = core_exam_tokens(title)
+    stage = stage_t
+    if cat == "admit_cards":
+        stage = "admit"
+    elif cat == "results":
+        stage = "result"
+    elif cat == "admission":
+        stage = "adm"
+    na = normalize_advt_key(advt_no)
+    if na and len(na) >= 4 and org:
+        return f"advt:{org}:{na}:{stage}"
+    return f"tok:{stage}:{'_'.join(tokens[:5])}"
 
 
 def verify_url_live(url: str) -> bool:
@@ -1056,9 +1271,13 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
 
     for tag, h_raw, ul_raw in re.findall(r"<h([2-4])[^>]*>([\s\S]{3,160}?)</h\1>[\s\S]{0,450}?<ul[^>]*>([\s\S]{5,3500}?)</ul>", html, re.I):
         sec = clean_text(h_raw)
+        if re.search(r"related|recent|popular|trending|category|quick\s*link|menu|footer|sidebar|navigation", sec, re.I):
+            continue
         for li_raw in re.findall(r"<li[^>]*>([\s\S]{3,400}?)</li>", ul_raw, re.I):
             txt = clean_text(li_raw)
             if not (5 <= len(txt) <= 240):
+                continue
+            if re.search(r"Admission\s*Updates|Exam\s*Syllabus|Government\s*Schemes|Question\s*Papers|Career\s*Guidance", txt, re.I):
                 continue
             if re.search(r"Important\s*Date|Date|Schedule|Exam", sec, re.I):
                 add_unique(dates, txt)
@@ -1106,21 +1325,21 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
         actions.append({"label": lbl, "url": href, "_score": score_official_link(href, f"{lbl} {combo_txt}", item_cat)})
 
     actions.sort(key=lambda a: a.get("_score", 0), reverse=True)
-    clean_actions = [{"label": a["label"], "url": a["url"]} for a in actions[:8]]
-    best_official_url = clean_actions[0]["url"] if clean_actions else ""
-    direct_apply, picked_notif = pick_purpose_and_notif_urls(clean_actions, item_cat)
-    if not direct_apply:
-        direct_apply = best_official_url
-    if picked_notif:
-        notif_url = picked_notif
-    elif not notif_url:
-        notif_url = next((a["url"] for a in clean_actions if re.search(r"Notification|Notice|\.pdf", f"{a['label']} {a['url']}", re.I)), "")
-    org_official_site = derive_official_site(direct_apply or best_official_url, clean_actions)
+    clean_actions = [{"label": a["label"], "url": a["url"]} for a in actions[:10]]
+    roles = extract_role_links(clean_actions, item_cat)
+    page_advt = extract_advt_no(f"{short_info} {total_post}", f"{roles['notifUrl']} {roles['primaryUrl']}")
 
     return {
         "ok": True,
-        "url": direct_apply or best_official_url,
-        "officialUrl": org_official_site,
+        "url": roles["primaryUrl"],
+        "officialUrl": roles["officialUrl"],
+        "applyUrl": roles["applyUrl"],
+        "admitCardUrl": roles["admitCardUrl"],
+        "examCityUrl": roles["examCityUrl"],
+        "resultUrl": roles["resultUrl"],
+        "loginUrl": roles["loginUrl"],
+        "paymentUrl": roles["paymentUrl"],
+        "advtNo": page_advt,
         "shortInfo": short_info,
         "totalPost": total_post,
         "dates": dates[:10],
@@ -1130,9 +1349,8 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
         "vacancyTables": [t for t in vacancy_tables if t["rows"]][:3],
         "documents": documents[:8],
         "highlights": highlights[:12],
-        "actions": clean_actions,
-        "applyUrl": direct_apply or best_official_url,
-        "notificationUrl": notif_url,
+        "actions": clean_actions[:8],
+        "notificationUrl": roles["notifUrl"] or notif_url,
     }
 
 
@@ -1186,99 +1404,271 @@ def main():
             except Exception:
                 pass
 
-    # Live HTTP reachability verify across unique resolved target URLs
-    verify_targets = set()
-    for it in candidates:
-        det = raw_details.get(it["url"])
-        if det and det.get("applyUrl"):
-            verify_targets.add(det["applyUrl"])
-        if det and det.get("officialUrl"):
-            verify_targets.add(det["officialUrl"])
-    live_status_map = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
-        vfuts = {ex.submit(verify_url_live, u): u for u in verify_targets}
-        for vf in concurrent.futures.as_completed(vfuts):
-            u = vfuts[vf]
-            try:
-                live_status_map[u] = bool(vf.result())
-            except Exception:
-                live_status_map[u] = True
-
-    # Strictly keep ONLY items with verified official site URLs + Direct Apply URL
-    active = []
-    details_map = {}
-    seen_key = set()
+    # Cross-source merge + 1-hop official portal deep check & session validation
+    # First attach detail metadata and pool actions for canonical duplicates across sources
+    grouped: dict[str, dict] = {}
     dropped_non_official = 0
     for it in candidates:
         listing_url = it["url"]
         det = raw_details.get(listing_url)
+        act_urls = " ".join(a.get("url", "") for a in (det.get("actions") or [])) if det else ""
+        advt = extract_advt_no(it["title"], f"{listing_url} {act_urls}") or (det.get("advtNo", "") if det else "")
         if it["category"] != "universities" and not is_official_url(listing_url):
-            best_u = det.get("applyUrl", "") if det else ""
-            off_u = det.get("officialUrl", "") if det else ""
-            if best_u and not live_status_map.get(best_u, True) and off_u and live_status_map.get(off_u, True):
-                best_u = off_u
-            if not best_u or not is_official_url(best_u):
+            if not det or not det.get("actions"):
                 dropped_non_official += 1
                 continue
-            if not off_u or not is_official_url(off_u):
-                off_u = derive_official_site(best_u, det.get("actions") if det else None)
-            it["url"] = best_u
-            it["applyUrl"] = best_u
-            it["officialUrl"] = off_u
-            it["notifUrl"] = det.get("notificationUrl", "") if det else ""
-            it["officialDomain"] = extract_host(off_u) or extract_host(best_u)
-            it["verified"] = True
-            it["verifiedLevel"] = "govt" if (OFFICIAL_GOV_TLD_RE.search(extract_host(best_u)) or OFFICIAL_GOV_TLD_RE.search(extract_host(off_u))) else "official"
-            if re.search(r"\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration", f"{best_u} {off_u}", re.I):
-                it["isBihar"] = True
         elif not is_official_url(listing_url):
             dropped_non_official += 1
             continue
-        elif not it.get("officialUrl"):
-            it["applyUrl"] = listing_url
-            it["officialUrl"] = derive_official_site(listing_url)
-            it["officialDomain"] = extract_host(it["officialUrl"]) or extract_host(listing_url)
+
+        ckey = it["id"] if it["category"] == "universities" else canonical_exam_key(it["title"], it["category"], advt)
+        if ckey not in grouped:
+            grouped[ckey] = {"items": [it], "dets": [det] if det else [], "advt": advt}
+        else:
+            grouped[ckey]["items"].append(it)
+            if det:
+                grouped[ckey]["dets"].append(det)
+            if not grouped[ckey]["advt"] and advt:
+                grouped[ckey]["advt"] = advt
+
+    # Secondary cross-source dedup pass: merge same-stage groups sharing a non-root portal URL or high core-token overlap
+    def grp_sig(grp: dict) -> tuple[str, str, set[str], set[str], set[str], set[str]]:
+        it0 = grp["items"][0]
+        org, toks, st_t = core_exam_tokens(it0["title"])
+        stage = "admit" if it0["category"] == "admit_cards" else "result" if it0["category"] == "results" else "adm" if it0["category"] == "admission" else st_t
+        yrs = {w for w in toks if re.match(r"^202\d$", w)}
+        core = {w for w in toks if not re.match(r"^202\d$", w) and w not in {"bihar"}}
+        if not core:
+            core = {w for w in toks if not re.match(r"^202\d$", w)}
+        urls = set()
+        for x in grp["items"]:
+            xu = clean_official_url(x.get("url", ""))
+            if len(re.sub(r"^https?://[^/]+", "", xu).strip("/")) > 2:
+                urls.add(xu.rstrip("/").lower())
+        for d in grp["dets"]:
+            for a in (d.get("actions") or []):
+                au = clean_official_url(a.get("url", ""))
+                if len(re.sub(r"^https?://[^/]+", "", au).strip("/")) > 2:
+                    urls.add(au.rstrip("/").lower())
+        return stage, org, yrs, core, urls, ({normalize_advt_key(grp["advt"])} if grp.get("advt") else set())
+
+    merged_keys = list(grouped.keys())
+    sigs = {k: grp_sig(grouped[k]) for k in merged_keys}
+    absorbed = set()
+    for i, ka in enumerate(merged_keys):
+        if ka in absorbed or grouped[ka]["items"][0]["category"] == "universities":
+            continue
+        st_a, org_a, yrs_a, core_a, urls_a, advt_a = sigs[ka]
+        for kb in merged_keys[i + 1:]:
+            if kb in absorbed or grouped[kb]["items"][0]["category"] == "universities":
+                continue
+            st_b, org_b, yrs_b, core_b, urls_b, advt_b = sigs[kb]
+            shared_url = bool(urls_a & urls_b)
+            if st_a != st_b:
+                continue
+            if not shared_url:
+                if org_a and org_b and org_a != org_b:
+                    continue
+                if advt_a and advt_b and advt_a != advt_b:
+                    continue
+                if st_a == "adm" and yrs_a and yrs_b and yrs_a != yrs_b:
+                    continue
+            ord_a = {w for w in core_a if re.match(r"^\d+(?:st|nd|rd|th)$", w)}
+            ord_b = {w for w in core_b if re.match(r"^\d+(?:st|nd|rd|th)$", w)}
+            if not shared_url and ord_a and ord_b and ord_a != ord_b:
+                continue
+            union = core_a | core_b
+            inter = core_a & core_b
+            overlap = (len(inter) / len(union)) if union else 0.0
+            tok_match = (len(inter) >= 2 and (overlap >= 0.65 or core_a <= core_b or core_b <= core_a)) or (org_a == org_b and bool(org_a) and len(inter) >= 1 and (core_a <= core_b or core_b <= core_a))
+            if shared_url or tok_match:
+                is_b_govt = any(x.get("verifiedLevel") == "govt" for x in grouped[kb]["items"])
+                is_a_govt = any(x.get("verifiedLevel") == "govt" for x in grouped[ka]["items"])
+                grouped[ka]["items"].extend(grouped[kb]["items"])
+                grouped[ka]["dets"].extend(grouped[kb]["dets"])
+                if (not grouped[ka]["advt"] or (is_b_govt and not is_a_govt)) and grouped[kb]["advt"]:
+                    grouped[ka]["advt"] = grouped[kb]["advt"]
+                absorbed.add(kb)
+                sigs[ka] = grp_sig(grouped[ka])
+                st_a, org_a, yrs_a, core_a, urls_a, advt_a = sigs[ka]
+    for kb in absorbed:
+        grouped.pop(kb, None)
+
+    # Collect unique non-PDF primary portal URLs for 1-hop verification (catches session mismatch & pulls PDFs/Login links)
+    portal_check_targets = []
+    seen_pt = set()
+    for ckey, grp in grouped.items():
+        base_it = grp["items"][0]
+        if base_it["category"] == "universities":
+            continue
+        for det in grp["dets"]:
+            for a in (det.get("actions") or [])[:3]:
+                u = clean_official_url(a.get("url", ""))
+                if u and u not in seen_pt and not re.search(r"\.(pdf|docx?|jpg|png)(\?|$)", u, re.I):
+                    seen_pt.add(u)
+                    portal_check_targets.append((u, base_it["title"], base_it["category"]))
+        if is_official_url(base_it["url"]) and base_it["url"] not in seen_pt and not re.search(r"\.(pdf|docx?|jpg|png)(\?|$)", base_it["url"], re.I):
+            seen_pt.add(base_it["url"])
+            portal_check_targets.append((base_it["url"], base_it["title"], base_it["category"]))
+
+    portal_info_map = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
+        pfuts = {ex.submit(inspect_portal_page, u, tit, cat): u for (u, tit, cat) in portal_check_targets[:280]}
+        for pf in concurrent.futures.as_completed(pfuts):
+            u = pfuts[pf]
+            try:
+                portal_info_map[u] = pf.result()
+            except Exception:
+                pass
+
+    active = []
+    details_map = {}
+    for ckey, grp in grouped.items():
+        # Pick best representative item (prefer Direct Govt -> highest sortTs -> BiharHelp/SarkariResult with richer lastDate)
+        grp_items = grp["items"]
+        grp_items.sort(key=lambda x: (1 if x.get("verifiedLevel") == "govt" else 0, 1 if x.get("lastDate") else 0, x.get("sortTs", 0)), reverse=True)
+        it = grp_items[0]
+
+        if it["category"] == "universities":
+            it["advtNo"] = grp["advt"]
+            if not it.get("officialUrl"):
+                it["officialUrl"] = derive_official_site(it["url"])
+            it["officialDomain"] = extract_host(it["officialUrl"]) or extract_host(it["url"])
             it["verified"] = True
             it["verifiedLevel"] = "govt" if OFFICIAL_GOV_TLD_RE.search(it["officialDomain"]) else "official"
-
-        dedup_key = (it["title"].lower(), it["url"])
-        if dedup_key in seen_key:
+            active.append(it)
             continue
-        seen_key.add(dedup_key)
 
-        if det:
-            det["url"] = it["url"]
-            if det.get("dates"):
-                for d_ln in det["dates"]:
-                    if re.search(r"Post\s*Date|Update", d_ln, re.I):
-                        ts_det = parse_pub_ts(d_ln)
-                        if ts_det > 0:
-                            it["sortTs"] = ts_det
-                            it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
-                            it["isNew"] = (int(NOW_IST.timestamp() * 1000) - ts_det) <= 3 * 86400 * 1000
+        # Pool ALL verified official actions from every duplicate source & 1-hop official portal links
+        pooled_acts = []
+        seen_act_u = set()
+        merged_det = {"ok": True, "shortInfo": "", "totalPost": "", "dates": [], "fees": [], "ageLimit": [], "eligibility": [], "vacancyTables": [], "documents": [], "highlights": [], "actions": []}
+
+        # Keep direct official item link first if present
+        if is_official_url(it["url"]):
+            seen_act_u.add(it["url"])
+            pooled_acts.append({"label": it.get("title", "Official Notice")[:100], "url": it["url"], "_score": score_official_link(it["url"], it["title"], it["category"]) + 20})
+            if it.get("notifUrl") and is_official_url(it["notifUrl"]) and it["notifUrl"] not in seen_act_u:
+                seen_act_u.add(it["notifUrl"])
+                pooled_acts.append({"label": "Official Notification PDF", "url": it["notifUrl"], "_score": score_official_link(it["notifUrl"], "Notification PDF", it["category"]) + 15})
+
+        for det in grp["dets"]:
+            if not merged_det["shortInfo"] and det.get("shortInfo"):
+                merged_det["shortInfo"] = det["shortInfo"]
+            if not merged_det["totalPost"] and det.get("totalPost"):
+                merged_det["totalPost"] = det["totalPost"]
+            for fkey in ("dates", "fees", "ageLimit", "eligibility", "documents", "highlights"):
+                for v in (det.get(fkey) or []):
+                    if v not in merged_det[fkey]:
+                        merged_det[fkey].append(v)
+            if not merged_det["vacancyTables"] and det.get("vacancyTables"):
+                merged_det["vacancyTables"] = det["vacancyTables"]
+            for a in (det.get("actions") or []):
+                au = clean_official_url(a.get("url", ""))
+                if not au or not is_official_url(au):
+                    continue
+                pinfo = portal_info_map.get(au)
+                if pinfo and not pinfo.get("ok", True):
+                    # Disqualify stale 2026-28 session or dead 450-byte stub portals!
+                    continue
+                if au not in seen_act_u:
+                    seen_act_u.add(au)
+                    pooled_acts.append({"label": a.get("label", "Official Link"), "url": au, "_score": score_official_link(au, a.get("label", ""), it["category"])})
+                if pinfo:
+                    if not grp["advt"] and pinfo.get("advt_no"):
+                        grp["advt"] = pinfo["advt_no"]
+                    for ea in (pinfo.get("extra_actions") or []):
+                        eau = ea["url"]
+                        if eau not in seen_act_u and is_official_url(eau):
+                            seen_act_u.add(eau)
+                            pooled_acts.append(ea)
+
+        pooled_acts.sort(key=lambda a: a.get("_score", 0), reverse=True)
+        clean_pooled = [{"label": a["label"], "url": a["url"]} for a in pooled_acts[:10]]
+        if not clean_pooled:
+            dropped_non_official += 1
+            continue
+
+        roles = extract_role_links(clean_pooled, it["category"], it["title"])
+        primary_u = roles["primaryUrl"]
+        if not primary_u or not is_official_url(primary_u):
+            dropped_non_official += 1
+            continue
+
+        it["url"] = primary_u
+        it["applyUrl"] = roles["applyUrl"]
+        it["admitCardUrl"] = roles["admitCardUrl"]
+        it["examCityUrl"] = roles["examCityUrl"]
+        it["resultUrl"] = roles["resultUrl"]
+        it["loginUrl"] = roles["loginUrl"]
+        it["paymentUrl"] = roles["paymentUrl"]
+        it["notifUrl"] = roles["notifUrl"]
+        it["officialUrl"] = roles["officialUrl"]
+        it["officialDomain"] = extract_host(roles["officialUrl"]) or extract_host(primary_u)
+        it["advtNo"] = grp["advt"]
+        it["verified"] = True
+        it["verifiedLevel"] = "govt" if (OFFICIAL_GOV_TLD_RE.search(extract_host(primary_u)) or OFFICIAL_GOV_TLD_RE.search(it["officialDomain"])) else "official"
+        if any(x.get("isBihar") for x in grp_items) or re.search(r"\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration|deledregistration", f"{primary_u} {roles['officialUrl']}", re.I):
+            it["isBihar"] = True
+        # Merge newest publish date & earliest non-empty lastDate across pooled items
+        max_ts = max(x.get("sortTs", 0) for x in grp_items)
+        if max_ts > it.get("sortTs", 0):
+            it["sortTs"] = max_ts
+            it["pubDate"] = datetime.datetime.fromtimestamp(max_ts / 1000, IST).strftime("%d %b %Y, %I:%M %p")
+        if not it.get("lastDate"):
+            with_ld = next((x for x in grp_items if x.get("lastDate")), None)
+            if with_ld:
+                it["lastDate"] = with_ld["lastDate"]
+                it["daysLeft"] = with_ld["daysLeft"]
+                it["closingSoon"] = with_ld["closingSoon"]
+
+        merged_det["url"] = primary_u
+        merged_det["officialUrl"] = roles["officialUrl"]
+        merged_det["applyUrl"] = primary_u
+        merged_det["loginUrl"] = roles["loginUrl"]
+        merged_det["paymentUrl"] = roles["paymentUrl"]
+        merged_det["examCityUrl"] = roles["examCityUrl"]
+        merged_det["notificationUrl"] = roles["notifUrl"]
+        merged_det["advtNo"] = grp["advt"]
+        merged_det["actions"] = clean_pooled[:8]
+        merged_det["dates"] = merged_det["dates"][:10]
+        merged_det["fees"] = merged_det["fees"][:10]
+        merged_det["ageLimit"] = merged_det["ageLimit"][:6]
+        merged_det["eligibility"] = merged_det["eligibility"][:10]
+        merged_det["documents"] = merged_det["documents"][:8]
+        merged_det["highlights"] = merged_det["highlights"][:12]
+
+        for d_ln in merged_det["dates"]:
+            if re.search(r"Post\s*Date|Update", d_ln, re.I):
+                ts_det = parse_pub_ts(d_ln)
+                if ts_det > it.get("sortTs", 0):
+                    it["sortTs"] = ts_det
+                    it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
+                break
+        it["isNew"] = (int(NOW_IST.timestamp() * 1000) - it.get("sortTs", 0)) <= 4 * 86400 * 1000
+
+        qual = ""
+        if merged_det["eligibility"]:
+            qual = merged_det["eligibility"][0]
+        elif merged_det["vacancyTables"]:
+            for tbl in merged_det["vacancyTables"]:
+                ec = next((i for i, h in enumerate(tbl.get("headers", [])) if re.search(r"Eligibility|Qualification|Education|Degree", h, re.I)), -1)
+                if ec >= 0 and tbl.get("rows"):
+                    qual = tbl["rows"][0][ec] if ec < len(tbl["rows"][0]) else ""
+                    if qual:
                         break
-            qual = ""
-            if det.get("eligibility"):
-                qual = det["eligibility"][0]
-            elif det.get("vacancyTables"):
-                for tbl in det["vacancyTables"]:
-                    ec = next((i for i, h in enumerate(tbl.get("headers", [])) if re.search(r"Eligibility|Qualification|Education|Degree", h, re.I)), -1)
-                    if ec >= 0 and tbl.get("rows"):
-                        qual = tbl["rows"][0][ec] if ec < len(tbl["rows"][0]) else ""
-                        if qual:
-                            break
-            if qual:
-                qual = re.sub(r"^[^:]{2,35}:\s*", "", qual).strip()
-                it["qualification"] = (qual[:68] + "...") if len(qual) > 70 else qual
+        if qual:
+            qual = re.sub(r"^[^:]{2,35}:\s*", "", qual).strip()
+            it["qualification"] = (qual[:68] + "...") if len(qual) > 70 else qual
 
-            details_map[it["id"]] = det
+        details_map[it["id"]] = merged_det
         active.append(it)
 
     (PUB_DATA_DIR / "details_cache.json").write_text(json.dumps(details_map, ensure_ascii=False), encoding="utf-8")
 
     active.sort(key=lambda x: x.get("sortTs", 0), reverse=True)
     feeds_payload = {
-        "schemaVer": 8,
+        "schemaVer": 9,
         "fetchedAt": NOW_IST.strftime("%d %b %Y, %I:%M:%S %p") + " IST",
         "fetchedIso": NOW_IST.isoformat(),
         "count": len(active),

@@ -14,6 +14,7 @@ const state = {
   univPurpose: 'all',
   biharFilter: 'all',
   qualFilter: 'all',
+  freshFilter: 'all',
   sortBy: 'latest',
   onlySaved: false,
   viewMode: localStorage.getItem('sdc_view') || 'grid',
@@ -561,6 +562,47 @@ function matchesQualFilter(it) {
   return true;
 }
 
+function buildCardActionPills(it) {
+  const btns = [];
+  const seenU = new Set();
+  const addPill = (cls, label, href, title) => {
+    if (!href || seenU.has(href)) return;
+    seenU.add(href);
+    btns.push(`<a class="mini-btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(title)}" data-direct="1">${esc(label)}</a>`);
+  };
+
+  if (it.category === 'admit_cards') {
+    const admitU = it.admitCardUrl || it.applyUrl || it.url;
+    addPill('btn-apply', /\.pdf(\?|$)/i.test(admitU) ? '📅 Exam Notice ↗' : '🎫 Admit Card ↗', admitU, 'Download Admit Card / Exam Notice');
+    if (it.examCityUrl) addPill('btn-city', '📍 Exam City ↗', it.examCityUrl, 'Check Exam City Intimation');
+    if (it.loginUrl) addPill('btn-login', '🔐 Login ↗', it.loginUrl, 'Candidate Login');
+    if (it.notifUrl) addPill('btn-notif', '📄 Notice PDF ↗', it.notifUrl, 'Official Exam Notification PDF');
+    if (it.officialUrl) addPill('btn-official', '🏛️ Official Site ↗', it.officialUrl, 'Official Website');
+  } else if (it.category === 'results') {
+    const resU = it.resultUrl || it.applyUrl || it.url;
+    addPill('btn-apply', getActionCtaLabel(it), resU, 'Check Result / Answer Key');
+    if (it.loginUrl) addPill('btn-login', '🔐 Login ↗', it.loginUrl, 'Candidate Login');
+    if (it.notifUrl) addPill('btn-notif', '📄 Result PDF ↗', it.notifUrl, 'Official Result Notice PDF');
+    if (it.officialUrl) addPill('btn-official', '🏛️ Official Site ↗', it.officialUrl, 'Official Website');
+  } else {
+    const applyU = it.applyUrl || it.url;
+    addPill('btn-apply', getActionCtaLabel(it), applyU, 'Direct Apply / Form Link');
+    if (it.loginUrl) addPill('btn-login', '🔐 Login ↗', it.loginUrl, 'Candidate Login');
+    if (it.paymentUrl) addPill('btn-pay', '💳 Pay Fee ↗', it.paymentUrl, 'Exam / Application Fee Payment');
+    if (it.notifUrl) addPill('btn-notif', '📄 Notice PDF ↗', it.notifUrl, 'Official Notification PDF');
+    if (it.officialUrl) addPill('btn-official', '🏛️ Official Site ↗', it.officialUrl, 'Official Website');
+  }
+  return btns.join('');
+}
+
+function matchesFreshFilter(it) {
+  if (state.freshFilter === 'all') return true;
+  const ts = getItemSortTs(it);
+  const ageDays = ts > 0 ? (Date.now() - ts) / 86400000 : 999;
+  const isRecent = Boolean(it.isNew) || ageDays <= 5;
+  return state.freshFilter === 'new' ? isRecent : !isRecent;
+}
+
 function renderCards() {
   const all = getAllItems();
   updateCounts(all);
@@ -591,9 +633,10 @@ function renderCards() {
       if (!pHay.includes(state.univPurpose.toLowerCase())) return false;
     }
     if (!matchesQualFilter(it)) return false;
+    if (!matchesFreshFilter(it)) return false;
 
     if (q) {
-      const hay = `${it.title} ${it.summary || ''} ${it.docs || ''} ${it.officialDomain || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
+      const hay = `${it.title} ${it.advtNo || ''} ${it.summary || ''} ${it.docs || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -612,27 +655,22 @@ function renderCards() {
 
   const vBadge = document.getElementById('verifiedCounterChip');
   if (vBadge) {
-    vBadge.textContent = `🛡️ ${renderedList.length} Verified Official Links`;
+    vBadge.textContent = `🛡️ ${renderedList.length} Verified Official Posts`;
   }
 
   const grid = document.getElementById('cardsGrid');
   grid.classList.toggle('list-view', state.viewMode === 'list');
   if (renderedList.length === 0) {
-    grid.innerHTML = `<div class="empty-state">Is filter me koi matching item nahi mila. Search / Qualification filter clear karein${state.isAdmin ? ' ya "+ Add Link" se add karein' : ''}.</div>`;
+    grid.innerHTML = `<div class="empty-state">Is filter me koi matching item nahi mila. Search / Filter clear karein${state.isAdmin ? ' ya "+ Add Link" se add karein' : ''}.</div>`;
     return;
   }
 
   grid.innerHTML = renderedList.map((it, idx) => {
     const qual = getCardQualification(it);
-    const applyHref = it.applyUrl || it.url;
-    const officialHref = it.officialUrl || '';
-    const notifHref = it.notifUrl || '';
-    const domLabel = getOfficialDomainLabel(it);
-    const isGovtDom = /\.(?:gov|nic|ac|edu|res|mil|bank)\.in$/i.test(domLabel) || it.verifiedLevel === 'govt';
-    const showDualOfficial = Boolean(officialHref && applyHref && officialHref !== applyHref);
-    const showNotifBtn = Boolean(notifHref && notifHref !== applyHref && notifHref !== officialHref);
     const isSaved = state.bookmarks.has(it.id);
-    const ctaText = getActionCtaLabel(it);
+    const advtTxt = it.advtNo || '';
+    const notifDateTxt = it.pubDate || '';
+    const actionPillsHtml = buildCardActionPills(it);
 
     return `
     <article class="item-card" data-idx="${idx}" data-cat="${esc(it.category)}" style="--stagger:${Math.min(idx, 12)}">
@@ -642,11 +680,17 @@ function renderCards() {
             <span class="cat-badge cat-${esc(it.category)}">${esc(CAT_LABELS[it.category] || it.category)}</span>
             ${it.closingSoon ? `<span class="urgent-tag">${esc(formatDaysLeft(it.daysLeft))}</span>` : ''}
             ${it.isNew && !it.closingSoon ? '<span class="new-tag">NEW</span>' : ''}
+            ${advtTxt ? `<span class="advt-badge" title="Advertisement / Gyapank Number">📋 Advt / ज्ञापांक: ${esc(advtTxt)}</span>` : ''}
           </div>
           <button type="button" class="mini-btn btn-bm ${isSaved ? 'saved' : ''}" data-bm="${esc(it.id)}" title="${isSaved ? 'Remove from Saved' : 'Bookmark / Save Form'}">${isSaved ? '🔖' : '☆'}</button>
         </div>
         <h3 class="card-title">${esc(it.title)}</h3>
-        ${domLabel ? `<div class="verified-bar"><span>${isGovtDom ? '🛡️ Govt Verified' : '✓ Official Verified'}</span><code>${esc(domLabel)}</code></div>` : ''}
+        ${(notifDateTxt || it.lastDate) ? `
+          <div class="card-dates-row">
+            ${notifDateTxt ? `<span class="cd-pill cd-notif">📅 Notice: <b>${esc(notifDateTxt)}</b></span>` : ''}
+            ${it.lastDate ? `<span class="cd-pill cd-last">⏳ Last Date: <b>${esc(it.lastDate)}</b></span>` : ''}
+          </div>
+        ` : ''}
         ${qual && (!it.isCustom || it.category === 'bihar_special') ? `<div class="qual-pill">🎓 <span><b>Qualification:</b> ${esc(qual)}</span></div>` : ''}
         ${it.category === 'universities' && (it.uPurpose || it.uCourse || it.uSem || it.uSession) ? `
           <div class="univ-meta-chips">
@@ -656,12 +700,13 @@ function renderCards() {
             ${it.uSession ? `<span class="um-chip um-session">🗓️ ${esc(it.uSession)}</span>` : ''}
           </div>
         ` : ''}
+        <div class="card-quick-links">${actionPillsHtml}</div>
         ${it.summary ? `<p class="card-summary">${esc(it.summary)}</p>` : ''}
       </div>
 
       <div class="card-footer">
         <div>
-          ${it.lastDate ? `<span class="last-date">Last Date: ${esc(it.lastDate)}</span>${it.pubDate ? ` <span style="opacity:.75;font-size:11px">• ${esc(it.pubDate)}</span>` : ''}` : `<span>${esc(it.badge || (it.pubDate ? `🕒 ${it.pubDate}` : 'Click for details'))}</span>`}
+          <span>${esc(it.badge || 'Details ke liye card kholein')}</span>
         </div>
         <div class="card-btns">
           ${it.isCustom && state.isAdmin ? `
@@ -669,10 +714,7 @@ function renderCards() {
             <button class="mini-btn ${it.pinned ? 'pinned' : ''}" data-pin="${esc(it.id)}" title="Pin / Unpin">★</button>
             <button class="mini-btn del" data-del="${esc(it.id)}" title="Delete">🗑</button>
           ` : ''}
-          <button class="mini-btn wa" data-wa="${idx}" title="Copy WhatsApp Post">📲 WA</button>
-          ${showNotifBtn ? `<a class="mini-btn" href="${esc(notifHref)}" target="_blank" rel="noopener" title="Download Notification PDF" data-direct="1">📄 Notice ↗</a>` : ''}
-          ${showDualOfficial ? `<a class="mini-btn btn-official" href="${esc(officialHref)}" target="_blank" rel="noopener" title="Verified Official Website" data-direct="1">🏛️ Official ↗</a>` : ''}
-          <a class="mini-btn btn-apply" href="${esc(applyHref)}" target="_blank" rel="noopener" title="Direct Related Link" data-direct="1">${esc(ctaText)}</a>
+          <button class="mini-btn wa" data-wa="${idx}" title="Copy WhatsApp Post">📲 WhatsApp</button>
         </div>
       </div>
     </article>`;
@@ -750,20 +792,27 @@ function wireInteractiveDocChecklist(body, itemId) {
 }
 
 function buildOfficialLinksBanner(item, det) {
-  const applyHref = (det && det.applyUrl) || item.applyUrl || item.url;
+  const applyHref = item.applyUrl || item.admitCardUrl || item.resultUrl || (det && det.applyUrl) || item.url;
   const officialHref = (det && det.officialUrl) || item.officialUrl || '';
   const notifHref = (det && det.notificationUrl) || item.notifUrl || '';
+  const loginHref = (det && det.loginUrl) || item.loginUrl || '';
+  const payHref = (det && det.paymentUrl) || item.paymentUrl || '';
+  const cityHref = (det && det.examCityUrl) || item.examCityUrl || '';
+  const advt = (det && det.advtNo) || item.advtNo || '';
   const dom = getOfficialDomainLabel(item) || (officialHref.match(/^https?:\/\/([^/:?#]+)/i)?.[1] || '');
   return `
     <div class="det-official-banner">
       <div>
-        <div style="font-size:12px;font-weight:700;color:var(--green)">🛡️ Verified Official Government / Institutional Source</div>
-        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${dom ? `Official Host: <b>${esc(dom)}</b>` : 'Direct Official Portal'}${item.pubDate ? ` • Verified: ${esc(item.pubDate)}` : ''}</div>
+        <div style="font-size:12px;font-weight:700;color:var(--green)">🛡️ Verified Official Portal${advt ? ` • 📋 Advt / ज्ञापांक: ${esc(advt)}` : ''}</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${dom ? `Official Site: <b>${esc(dom)}</b>` : 'Direct Official Portal'}${item.pubDate ? ` • Notice Date: ${esc(item.pubDate)}` : ''}</div>
       </div>
       <div class="det-official-btns">
         <a class="btn btn-primary" href="${esc(applyHref)}" target="_blank" rel="noopener">🚀 ${esc(getActionCtaLabel(item))}</a>
+        ${cityHref && cityHref !== applyHref ? `<a class="btn btn-outline" href="${esc(cityHref)}" target="_blank" rel="noopener">📍 Exam City ↗</a>` : ''}
+        ${loginHref && loginHref !== applyHref ? `<a class="btn btn-outline" href="${esc(loginHref)}" target="_blank" rel="noopener">🔐 Login ↗</a>` : ''}
+        ${payHref && payHref !== applyHref ? `<a class="btn btn-outline" href="${esc(payHref)}" target="_blank" rel="noopener">💳 Pay Fee ↗</a>` : ''}
+        ${notifHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">📄 Notice PDF ↗</a>` : ''}
         ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">🏛️ Official Website ↗</a>` : ''}
-        ${notifHref && notifHref !== applyHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">📄 Notice PDF ↗</a>` : ''}
         <button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 Copy Link</button>
       </div>
     </div>`;
@@ -1146,11 +1195,19 @@ document.querySelectorAll('#quickChips [data-q]').forEach(chip => {
 const heroAiPhotoBtn = document.getElementById('heroAiPhotoBtn');
 if (heroAiPhotoBtn) heroAiPhotoBtn.addEventListener('click', () => openAiPhotoMakerModal());
 
-// Interactive Qualification, Bookmark, Sort & List/Grid View Controls
+// Interactive Qualification, Freshness (New vs Old), Bookmark, Sort & List/Grid View Controls
 document.querySelectorAll('#qualFilterChips [data-qual]').forEach(btn => {
   btn.addEventListener('click', () => {
     state.qualFilter = btn.dataset.qual;
     document.querySelectorAll('#qualFilterChips [data-qual]').forEach(b => b.classList.toggle('active', b.dataset.qual === state.qualFilter));
+    renderCards();
+  });
+});
+
+document.querySelectorAll('#freshnessChips [data-fresh]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.freshFilter = btn.dataset.fresh;
+    document.querySelectorAll('#freshnessChips [data-fresh]').forEach(b => b.classList.toggle('active', b.dataset.fresh === state.freshFilter));
     renderCards();
   });
 });
@@ -1257,13 +1314,26 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     searchInput.focus();
   }
-  if (e.key === 'Escape') ['modalDetails', 'modalAiPhoto', 'modalSettings', 'modalAddItem', 'modalAdminLogin', 'modalResetPassword'].forEach(closeModal);
+  if (e.key === 'Escape') {
+    document.getElementById('notifDropdown')?.classList.add('hidden');
+    ['modalDetails', 'modalAiPhoto', 'modalSettings', 'modalAddItem', 'modalAdminLogin', 'modalResetPassword'].forEach(closeModal);
+  }
 });
 
 document.getElementById('btnRefresh').addEventListener('click', () => loadFeeds(true));
 
 const notifDd = document.getElementById('notifDropdown');
-document.getElementById('btnNotifBell').addEventListener('click', () => notifDd.classList.toggle('hidden'));
+const btnNotifBell = document.getElementById('btnNotifBell');
+btnNotifBell.addEventListener('click', e => {
+  e.stopPropagation();
+  notifDd.classList.toggle('hidden');
+});
+notifDd.addEventListener('click', e => e.stopPropagation());
+document.addEventListener('click', e => {
+  if (!notifDd.classList.contains('hidden') && !notifDd.contains(e.target) && !btnNotifBell.contains(e.target)) {
+    notifDd.classList.add('hidden');
+  }
+});
 document.getElementById('btnMarkRead').addEventListener('click', () => {
   state.feeds.forEach(i => state.seenIds.add(i.id));
   localStorage.setItem('sdc_seen_ids', JSON.stringify([...state.seenIds].slice(-350)));
