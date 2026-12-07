@@ -333,7 +333,7 @@ def score_official_link(url: str, label: str, cat: str = "forms") -> int:
             score += 22
         elif re.search(r"official\s*website", combo, re.I):
             score += 15
-        if re.search(r"apply\s*online|registration|new\s*reg|check\s*result|score\s*card", combo, re.I):
+        if re.search(r"apply\s*online|registration|new\s*reg|check\s*result|score\s*card|an?wer[_\s-]*key|response[_\s-]*sheet", combo, re.I):
             score -= 70
     else:
         if re.search(r"apply\s*online|online\s*form|registration|otr|applicant\s*login|login|apply\s*for", combo, re.I):
@@ -1299,7 +1299,14 @@ def clean_short_info(raw: str, title: str = "", cat: str = "forms", official_dom
         parts.append(f"Candidates can refer to Advertisement / Notice No. {advt_no} for complete official terms.")
     if total_post:
         parts.append(f"This update covers {total_post} notified positions / seats as per the official notice.")
-    if last_date:
+    if cat in ("admit_cards", "answer_keys", "results"):
+        if cat == "admit_cards":
+            parts.append("Applicants are advised to download their official admit card, check exam city and shift timing carefully, and carry an original valid Photo ID to the exam center.")
+        elif cat == "answer_keys":
+            parts.append("Candidates should verify their responses against the official provisional or final answer key PDF and submit any objections before the closing deadline.")
+        else:
+            parts.append("Candidates can check their roll number in the official result PDF or scorecard and keep a printout for document verification and counselling.")
+    elif last_date:
         parts.append(f"Eligible applicants should review all document requirements and complete the process before {last_date}.")
     else:
         parts.append("Applicants are advised to read the official notification carefully and prepare scanned documents in advance before submitting online.")
@@ -1461,7 +1468,11 @@ def split_docs_required_optional(raw_docs: list[str], title: str = "", cat: str 
     for dr in defaults_req:
         if len(req) >= 5:
             break
-        if not any(dr.split()[0].lower() in x.lower() for x in req):
+        first_kw = dr.split()[0].lower()
+        if "printed admit card" in dr.lower() and any("photo" in x.lower() for x in req):
+            dr = "Printed Copy of Official Admit Card / Hall Ticket"
+            first_kw = "printed"
+        if not any(first_kw in x.lower() for x in req):
             req.append(dr)
     for do in defaults_opt:
         if len(opt) >= 5:
@@ -1551,13 +1562,13 @@ def get_post_details(target_url: str, item_cat: str = "forms") -> dict | None:
             continue
 
         if active_tbl is not None:
-            if len(cell_texts) >= 2 and not re.search(r"How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful|Important\s*Dates|Application\s*Fee", joined_head, re.I):
+            if len(cell_texts) >= 2 and not re.search(r"How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful|Important\s*Dates|Application\s*Fee|Download\s*(?:Pre|Mains|Admit|Result|Notice|PDF)|Click\s*Here|Apply\s*Online|Check\s*Result|Official\s*Website", joined_head, re.I):
                 if len(cell_texts[0]) >= 2:
                     active_tbl["rows"].append(cell_texts)
                 ec = active_tbl.get("_elig_col", -1)
-                if ec >= 0 and ec < len(cell_texts) and len(cell_texts[ec]) >= 3:
+                if ec >= 0 and ec < len(cell_texts) and len(cell_texts[ec]) >= 4:
                     add_unique(eligibility, f"{cell_texts[0]}: {cell_texts[ec]}")
-                elif len(active_tbl["headers"]) == 3 and len(cell_texts) >= 3 and len(cell_texts[2]) >= 4:
+                elif len(active_tbl["headers"]) == 3 and len(cell_texts) >= 3 and len(cell_texts[2]) >= 8 and not re.search(r"Marks|Total|Age|Seat|Vacanc|Post", active_tbl["headers"][2], re.I) and re.search(r"Pass|Class|Graduate|Degree|Diploma|10th|12th|B\.|M\.|ITI|BSc|BA|BCom", cell_texts[2], re.I):
                     add_unique(eligibility, f"{cell_texts[0]} ({cell_texts[1]} Post): {cell_texts[2]}")
             else:
                 if active_tbl["rows"]:

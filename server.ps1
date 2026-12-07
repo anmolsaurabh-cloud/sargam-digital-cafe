@@ -317,7 +317,7 @@ function Get-OfficialLinkScore([string]$url, [string]$label, [string]$cat = "for
     elseif ($combo -match '(?i)exam\s*(?:date|notice|schedule)|mains?\s*exam|pre\s*exam|time\s*table|schedule') { $score += 65 }
     elseif ($combo -match '(?i)notification|notice|pdf') { $score += 22 }
     elseif ($combo -match '(?i)official\s*website') { $score += 15 }
-    if ($combo -match '(?i)apply\s*online|registration|new\s*reg|check\s*result|score\s*card') { $score -= 70 }
+    if ($combo -match '(?i)apply\s*online|registration|new\s*reg|check\s*result|score\s*card|an?wer[_\s-]*key|response[_\s-]*sheet') { $score -= 70 }
   } else {
     if ($combo -match '(?i)apply\s*online|online\s*form|registration|otr|applicant\s*login|login|apply\s*for') { $score += 65 }
     elseif ($combo -match '(?i)notification|advertisement|notice|prospectus|brochure') { $score += 25 }
@@ -1186,7 +1186,12 @@ function Clean-ShortInfo([string]$raw, [string]$title = "", [string]$cat = "form
   $parts.Add("The concerned authority has released an official notification for $cleanTit on $domStr covering $catPhrase.")
   if ($advtNo) { $parts.Add("Candidates can refer to Advertisement / Notice No. $advtNo for complete official terms.") }
   if ($totalPost) { $parts.Add("This update covers $totalPost notified positions / seats as per the official notice.") }
-  if ($lastDate) { $parts.Add("Eligible applicants should review all document requirements and complete the process before $lastDate.") }
+  if ($cat -in @('admit_cards','answer_keys','results')) {
+    if ($cat -eq 'admit_cards') { $parts.Add("Applicants are advised to download their official admit card, check exam city and shift timing carefully, and carry an original valid Photo ID to the exam center.") }
+    elseif ($cat -eq 'answer_keys') { $parts.Add("Candidates should verify their responses against the official provisional or final answer key PDF and submit any objections before the closing deadline.") }
+    else { $parts.Add("Candidates can check their roll number in the official result PDF or scorecard and keep a printout for document verification and counselling.") }
+  }
+  elseif ($lastDate) { $parts.Add("Eligible applicants should review all document requirements and complete the process before $lastDate.") }
   else { $parts.Add("Applicants are advised to read the official notification carefully and prepare scanned documents in advance before submitting online.") }
   return ($parts -join ' ')
 }
@@ -1332,8 +1337,13 @@ function Split-DocsRequiredOptional($rawDocs, [string]$title = "", [string]$cat 
   }
   foreach ($dr in $defReq) {
     if ($req.Count -ge 5) { break }
-    $fw = ($dr -split '\s+')[0].ToLowerInvariant()
-    if (-not (@($req | Where-Object { $_.ToLowerInvariant().Contains($fw) })).Count) { $req.Add($dr) }
+    $drUse = $dr
+    $fw = ($drUse -split '\s+')[0].ToLowerInvariant()
+    if ($drUse.ToLowerInvariant().Contains("printed admit card") -and (@($req | Where-Object { $_.ToLowerInvariant().Contains("photo") })).Count) {
+      $drUse = "Printed Copy of Official Admit Card / Hall Ticket"
+      $fw = "printed"
+    }
+    if (-not (@($req | Where-Object { $_.ToLowerInvariant().Contains($fw) })).Count) { $req.Add($drUse) }
   }
   foreach ($do in $defOpt) {
     if ($opt.Count -ge 5) { break }
@@ -1467,11 +1477,11 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
     }
 
     if ($activeTable) {
-      if ($cellTexts.Count -ge 2 -and $joinedHead -notmatch '(?i)How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful|Important\s*Dates|Application\s*Fee') {
+      if ($cellTexts.Count -ge 2 -and $joinedHead -notmatch '(?i)How\s*to\s*Fill|Important\s*Links|Sarkari\s*Result|Interested\s*Candidates|Some\s*Useful|Important\s*Dates|Application\s*Fee|Download\s*(?:Pre|Mains|Admit|Result|Notice|PDF)|Click\s*Here|Apply\s*Online|Check\s*Result|Official\s*Website') {
         if ($cellTexts[0].Length -ge 2) { $activeTable.rows.Add(@($cellTexts)) }
-        if ($eligCol -ge 0 -and $eligCol -lt $cellTexts.Count -and $cellTexts[$eligCol].Length -ge 3) {
+        if ($eligCol -ge 0 -and $eligCol -lt $cellTexts.Count -and $cellTexts[$eligCol].Length -ge 4) {
           Add-UniqueLine $eligibility "$($cellTexts[0]): $($cellTexts[$eligCol])"
-        } elseif ($activeTable.headers.Count -eq 3 -and $cellTexts.Count -ge 3 -and $cellTexts[2].Length -ge 4) {
+        } elseif ($activeTable.headers.Count -eq 3 -and $cellTexts.Count -ge 3 -and $cellTexts[2].Length -ge 8 -and ($activeTable.headers[2] -notmatch '(?i)Marks|Total|Age|Seat|Vacanc|Post') -and ($cellTexts[2] -match '(?i)Pass|Class|Graduate|Degree|Diploma|10th|12th|B\.|M\.|ITI|BSc|BA|BCom')) {
           Add-UniqueLine $eligibility "$($cellTexts[0]) ($($cellTexts[1]) Post): $($cellTexts[2])"
         }
       } else {

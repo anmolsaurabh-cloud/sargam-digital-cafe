@@ -39,7 +39,10 @@ function buildFallbackShortInfo(item) {
   const parts = [`The concerned authority has released an official notification for ${cleanTitle} on ${dom} covering ${catPhrase}.`];
   if (item.advtNo) parts.push(`Candidates can refer to Advertisement / Notice No. ${item.advtNo} for complete official terms.`);
   if (item.seats) parts.push(`This notice covers ${item.seats} as per the official circular.`);
-  if (item.lastDate) parts.push(`Eligible candidates should verify documents and submit applications before ${item.lastDate}.`);
+  if (item.category === 'admit_cards') parts.push('Applicants should download their official admit card, verify exam center and shift timing carefully, and carry a valid original Photo ID to the exam center.');
+  else if (item.category === 'answer_keys') parts.push('Candidates should check official answers against their question booklet set and submit any online objections before the closing deadline.');
+  else if (item.category === 'results') parts.push('Candidates can verify their roll number in the official result PDF or scorecard and keep a printout for counselling and document verification.');
+  else if (item.lastDate) parts.push(`Eligible candidates should verify documents and submit applications before ${item.lastDate}.`);
   else parts.push('Candidates should read the full official notification carefully and prepare scanned documents in advance.');
   return parts.join(' ');
 }
@@ -225,7 +228,7 @@ export async function onRequestGet({ params, request, env }) {
   const tablesHtml = tables.map(tbl => `
     <section class="det-box">
       <h3>${esc(tbl.title || 'Vacancy & Seat Details')}</h3>
-      <div class="tbl-wrap"><table class="det-table">
+      <div class="det-table-wrap tbl-wrap"><table class="det-table">
         <thead><tr>${(tbl.headers || []).map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
         <tbody>${(tbl.rows || []).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
       </table></div>

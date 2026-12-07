@@ -2346,13 +2346,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Discrete admin shortcut & cached-SPA escape: /admin, #admin, ?admin=1, or Ctrl+Shift+A always opens /admin.html cleanly
+// Discrete admin shortcut & cached-SPA escape (avoids Cloudflare .html 308 loop via query string):
 if (/^\/admin\/?$/i.test(window.location.pathname) || new URLSearchParams(window.location.search).get('admin') === '1' || window.location.hash === '#admin') {
-  window.location.replace('/admin.html');
+  window.location.replace('/admin?fresh=' + Date.now());
 }
 window.addEventListener('keydown', e => {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
     e.preventDefault();
-    window.location.href = '/admin.html';
+    window.location.href = '/admin?fresh=' + Date.now();
   }
 });
