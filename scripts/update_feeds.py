@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import ssl
+import subprocess
 import urllib.request
 import xml.etree.ElementTree as ET
 import zlib
@@ -28,6 +29,7 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/json,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-IN,en-US;q=0.9,en;q=0.8",
+    "Accept-Encoding": "gzip, deflate",
     "Upgrade-Insecure-Requests": "1",
 }
 
@@ -45,11 +47,35 @@ def fetch_text(url: str, timeout: int = 10) -> str | None:
         req = urllib.request.Request(url, headers=HEADERS)
         with urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX) as resp:
             raw = resp.read()
-            if resp.headers.get("Content-Encoding") == "gzip":
+            enc = (resp.headers.get("Content-Encoding") or "").lower()
+            if enc == "gzip":
                 raw = zlib.decompress(raw, 16 + zlib.MAX_WBITS)
-            return raw.decode("utf-8", errors="replace")
+            elif enc == "deflate":
+                raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+            txt = raw.decode("utf-8", errors="replace")
+            if txt and len(txt) > 100:
+                return txt
     except Exception:
-        return None
+        pass
+    # Fallback to curl (avoids Python urllib TLS/HTTP2 blocks on CloudFront/WAF)
+    curl_bin = shutil.which("curl") or shutil.which("curl.exe")
+    if curl_bin:
+        try:
+            proc = subprocess.run(
+                [
+                    curl_bin, "-fsSL", "--compressed", "--max-time", str(timeout),
+                    "-A", HEADERS["User-Agent"],
+                    "-H", f"Accept-Language: {HEADERS['Accept-Language']}",
+                    url,
+                ],
+                capture_output=True,
+                timeout=timeout + 3,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout.decode("utf-8", errors="replace")
+        except Exception:
+            pass
+    return None
 
 
 def clean_text(s: str) -> str:
@@ -872,10 +898,10 @@ def main():
     all_items: list[dict] = []
     tasks = [
         lambda: parse_bihar_universities(),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/latestjob.php", "forms", 85),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/admitcard.php", "admit_cards", 45),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/admission.php", "admission", 30),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/result.php", "results", 24),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/latestjob/", "forms", 85),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/admitcard/", "admit_cards", 45),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/admission/", "admission", 30),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/result/", "results", 24),
         lambda: parse_fastjobsearchers(34),
         lambda: parse_biharhelp(16),
         lambda: parse_freejobalert(18),

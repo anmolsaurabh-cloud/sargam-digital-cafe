@@ -4,8 +4,9 @@ on:
   push:
     branches: ["main", "master"]
   schedule:
-    # Runs automatically every 1 hour (24x7)
-    - cron: "0 * * * *"
+    # Off-peak minutes avoid GitHub Actions :00 congestion & keep <= 1-2h sync 24x7
+    - cron: "17 * * * *"
+    - cron: "47 */2 * * *"
   workflow_dispatch:
 
 permissions:

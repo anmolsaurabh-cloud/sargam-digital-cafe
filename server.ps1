@@ -1,5 +1,6 @@
 ﻿param(
-  [int]$Port = 8080
+  [int]$Port = 8080,
+  [switch]$ScrapeOnly
 )
 
 $ErrorActionPreference = 'Continue'
@@ -9,8 +10,10 @@ $DataDir = Join-Path $RootDir "data"
 $ConfigPath = Join-Path $DataDir "config.json"
 $CustomPath = Join-Path $DataDir "custom_items.json"
 $CachePath = Join-Path $DataDir "feeds_cache.json"
+$PubFeedsPath = Join-Path (Join-Path $PublicDir "data") "feeds.json"
 $DetailsCachePath = Join-Path $DataDir "details_cache.json"
 $PubDetailsCachePath = Join-Path (Join-Path $PublicDir "data") "details_cache.json"
+$SyncLockPath = Join-Path $DataDir "sync.lock"
 $AdminPath = Join-Path $DataDir "admin.json"
 
 if (-not (Test-Path $DataDir)) { New-Item -Path $DataDir -ItemType Directory -Force | Out-Null }
@@ -24,6 +27,8 @@ $script:HttpClient.Timeout = [TimeSpan]::FromSeconds(10)
 $script:HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
 $script:DetailsCache = @{}
 $script:DetailsById = @{}
+$script:DetailsCacheMtime = [DateTime]::MinValue
+$script:LastBgSyncTrigger = [DateTime]::MinValue
 
 function Read-JsonFile($path, $defaultObj) {
   if (Test-Path $path) {
@@ -36,8 +41,55 @@ function Read-JsonFile($path, $defaultObj) {
 }
 
 function Write-JsonFile($path, $obj) {
+  $dir = Split-Path -Parent $path
+  if ($dir -and -not (Test-Path $dir)) { New-Item -Path $dir -ItemType Directory -Force | Out-Null }
   $json = $obj | ConvertTo-Json -Depth 12
-  [System.IO.File]::WriteAllText($path, $json, [System.Text.UTF8Encoding]::new($false))
+  $tmp = "$path.tmp.$PID"
+  [System.IO.File]::WriteAllText($tmp, $json, [System.Text.UTF8Encoding]::new($false))
+  [System.IO.File]::Copy($tmp, $path, $true)
+  Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+}
+
+function Sync-DetailsCacheFromDisk {
+  if (-not (Test-Path $DetailsCachePath)) { return }
+  try {
+    $mtime = (Get-Item $DetailsCachePath).LastWriteTimeUtc
+    if ($mtime -gt $script:DetailsCacheMtime -or $script:DetailsById.Count -eq 0) {
+      $dc = Read-JsonFile $DetailsCachePath $null
+      if ($dc) {
+        $next = @{}
+        foreach ($prop in $dc.PSObject.Properties) { $next[$prop.Name] = $prop.Value }
+        $script:DetailsById = $next
+        $script:DetailsCacheMtime = $mtime
+      }
+    }
+  } catch {}
+}
+
+function Test-ScrapeRunning {
+  if (Test-Path $SyncLockPath) {
+    try {
+      $ageSec = ((Get-Date) - (Get-Item $SyncLockPath).LastWriteTime).TotalSeconds
+      if ($ageSec -lt 300) { return $true }
+      Remove-Item $SyncLockPath -Force -ErrorAction SilentlyContinue
+    } catch {}
+  }
+  return $false
+}
+
+function Start-BackgroundScrape {
+  if (Test-ScrapeRunning) { return $false }
+  if (((Get-Date) - $script:LastBgSyncTrigger).TotalMinutes -lt 5) { return $false }
+  try {
+    $script:LastBgSyncTrigger = Get-Date
+    $selfPath = Join-Path $RootDir "server.ps1"
+    Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList @(
+      "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$selfPath`"", "-ScrapeOnly"
+    ) | Out-Null
+    return $true
+  } catch {
+    return $false
+  }
 }
 
 function Fetch-Text($url) {
@@ -884,15 +936,10 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
 function Get-LiveFeeds([bool]$forceRefresh = $false) {
   if (-not $forceRefresh -and (Test-Path $CachePath)) {
     $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
-    if ($ageMins -lt 90) {
+    if ($ageMins -lt 55) {
       $cached = Read-JsonFile $CachePath $null
       if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 7) {
-        if ($script:DetailsById.Count -eq 0 -and (Test-Path $DetailsCachePath)) {
-          $dc = Read-JsonFile $DetailsCachePath $null
-          if ($dc) {
-            foreach ($prop in $dc.PSObject.Properties) { $script:DetailsById[$prop.Name] = $prop.Value }
-          }
-        }
+        Sync-DetailsCacheFromDisk
         return $cached
       }
     }
@@ -900,10 +947,10 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
 
   $all = New-Object System.Collections.Generic.List[object]
   foreach ($x in (Parse-BiharUniversities)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/latestjob.php" "forms" 85)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admitcard.php" "admit_cards" 45)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admission.php" "admission" 30)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/result.php" "results" 24)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/latestjob/" "forms" 85)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admitcard/" "admit_cards" 45)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admission/" "admission" 30)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/result/" "results" 24)) { $all.Add($x) }
   foreach ($x in (Parse-FastJobSearchers 34)) { $all.Add($x) }
   foreach ($x in (Parse-BiharHelp 16)) { $all.Add($x) }
   foreach ($x in (Parse-FreeJobAlert 18)) { $all.Add($x) }
@@ -1049,6 +1096,9 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     items              = $sortedActive
   }
   Write-JsonFile $CachePath $payload
+  if (Test-Path (Split-Path $PubFeedsPath)) {
+    Write-JsonFile $PubFeedsPath $payload
+  }
   return $payload
 }
 
@@ -1196,15 +1246,51 @@ function Send-LocalResetEmail($adminObj, [string]$toEmail, [string]$resetUrl) {
   throw "Local recovery email / mailer abhi setup nahi hai. Admin Panel me email settings save karein."
 }
 
+if ($ScrapeOnly) {
+  try {
+    [System.IO.File]::WriteAllText($SyncLockPath, "$PID", [System.Text.UTF8Encoding]::new($false))
+    $res = Get-LiveFeeds $true
+    Write-Output "Synced feeds=$($res.count) expiredHidden=$($res.expiredHidden) at $($res.fetchedAt)"
+  } finally {
+    Remove-Item $SyncLockPath -Force -ErrorAction SilentlyContinue
+  }
+  exit 0
+}
+
+Sync-DetailsCacheFromDisk
+
+function Invoke-AutoSyncIfStale {
+  $needsSync = $false
+  if (-not (Test-Path $CachePath)) {
+    $needsSync = $true
+  } else {
+    try {
+      $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
+      if ($ageMins -ge 55) { $needsSync = $true }
+    } catch { $needsSync = $true }
+  }
+  if ($needsSync) {
+    $null = Start-BackgroundScrape
+  }
+}
+
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Prefixes.Add("http://127.0.0.1:$Port/")
 $listener.Start()
 Write-Output "Sargam Digital Cafe v4 running at http://localhost:$Port/"
+Invoke-AutoSyncIfStale
 
 try {
   while ($listener.IsListening) {
-    $ctx = $listener.GetContext()
+    $async = $listener.BeginGetContext($null, $null)
+    while (-not $async.AsyncWaitHandle.WaitOne(15000)) {
+      Invoke-AutoSyncIfStale
+      if (-not $listener.IsListening) { break }
+    }
+    if (-not $listener.IsListening) { break }
+    $ctx = $listener.EndGetContext($async)
+    Invoke-AutoSyncIfStale
     $req = $ctx.Request
     $path = $req.Url.AbsolutePath.ToLowerInvariant()
     $method = $req.HttpMethod.ToUpperInvariant()
@@ -1371,17 +1457,34 @@ try {
       }
       elseif ($path -eq "/api/feeds" -and $method -eq "GET") {
         $force = ($req.QueryString["refresh"] -eq "1")
-        $feeds = Get-LiveFeeds $force
-        Send-Json $ctx $feeds
+        if ($force) {
+          $feeds = Get-LiveFeeds $true
+          Send-Json $ctx $feeds
+        } else {
+          $cached = $null
+          $ageMins = 9999
+          if (Test-Path $CachePath) {
+            $ageMins = ((Get-Date) - (Get-Item $CachePath).LastWriteTime).TotalMinutes
+            $cached = Read-JsonFile $CachePath $null
+          }
+          if ($cached -and $cached.items -and $cached.items.Count -gt 0 -and $null -ne $cached.expiredHidden -and $cached.schemaVer -ge 7) {
+            Sync-DetailsCacheFromDisk
+            if ($ageMins -ge 55) {
+              $started = Start-BackgroundScrape
+              $cached | Add-Member -NotePropertyName syncing -NotePropertyValue ([bool]($started -or (Test-ScrapeRunning))) -Force
+            }
+            Send-Json $ctx $cached
+          } else {
+            $feeds = Get-LiveFeeds $true
+            Send-Json $ctx $feeds
+          }
+        }
       }
       elseif ($path -eq "/api/details" -and $method -eq "GET") {
         $id = $req.QueryString["id"]
         $u = $req.QueryString["url"]
         if ($id) {
-          if ($script:DetailsById.Count -eq 0 -and (Test-Path $DetailsCachePath)) {
-            $dc = Read-JsonFile $DetailsCachePath $null
-            if ($dc) { foreach ($prop in $dc.PSObject.Properties) { $script:DetailsById[$prop.Name] = $prop.Value } }
-          }
+          Sync-DetailsCacheFromDisk
           if ($script:DetailsById.ContainsKey($id)) {
             Send-Json $ctx $script:DetailsById[$id]
             continue

@@ -56,7 +56,7 @@ function updateClock() {
 }
 
 async function fetchJson(url, opts = {}) {
-  const res = await fetch(url, { credentials: 'same-origin', ...opts });
+  const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...opts });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
@@ -287,10 +287,18 @@ let renderedList = [];
 const detailCache = new Map();
 let staticDetailsPromise = null;
 let staticDetailsMap = null;
+let lastFetchedIso = '';
+let lastFeedCheckAt = 0;
+let lastAutoForceAt = 0;
+let syncingFollowupTimer = null;
 
-async function getStaticDetailsMap() {
+async function getStaticDetailsMap(forceBust = false) {
+  if (forceBust) {
+    staticDetailsPromise = null;
+    staticDetailsMap = null;
+  }
   if (!staticDetailsPromise) {
-    staticDetailsPromise = fetchJson('./data/details_cache.json')
+    staticDetailsPromise = fetchJson(`./data/details_cache.json?t=${Date.now()}`)
       .then(m => { staticDetailsMap = m || {}; return staticDetailsMap; })
       .catch(() => { staticDetailsMap = {}; return staticDetailsMap; });
   }
@@ -799,12 +807,16 @@ async function refreshCustomItems() {
 async function loadFeeds(force = false) {
   const icon = document.getElementById('refreshIcon');
   icon.classList.add('spinning');
+  lastFeedCheckAt = Date.now();
   try {
     const url = state.serverMode === 'local'
-      ? `/api/feeds${force ? '?refresh=1' : ''}`
-      : `./data/feeds.json${force ? `?t=${Date.now()}` : ''}`;
+      ? `/api/feeds${force ? '?refresh=1' : `?_=${Date.now()}`}`
+      : `./data/feeds.json?t=${Date.now()}`;
     const data = await fetchJson(url);
     const incoming = data.items || [];
+    const iso = String(data.fetchedIso || data.fetchedAt || '');
+    const feedUpdated = Boolean(iso && lastFetchedIso && iso !== lastFetchedIso);
+    if (iso) lastFetchedIso = iso;
 
     const brandNew = incoming.filter(item => !state.seenIds.has(item.id));
     if (state.seenIds.size > 0 && brandNew.length > 0) {
@@ -818,14 +830,25 @@ async function loadFeeds(force = false) {
     state.feeds = incoming;
     state.expiredHidden = data.expiredHidden || 0;
     document.getElementById('syncChip').textContent = state.serverMode === 'local'
-      ? `Live (1h Sync) • ${data.fetchedAt || 'Synced'}`
+      ? `Live (1h Sync) • ${data.fetchedAt || 'Synced'}${data.syncing ? ' (Updating...)' : ''}`
       : `Cloud 24x7 (1h Sync) • ${data.fetchedAt || 'Synced'}`;
     document.getElementById('metaInfo').textContent = `Click any card for full details • ${state.expiredHidden} expired posts auto-hidden • Auto-sync every 1 hour`;
     renderTicker();
     renderNotifications();
     renderCards();
-    if (!staticDetailsMap) {
-      getStaticDetailsMap().then(() => renderCards());
+    if (!staticDetailsMap || feedUpdated || force) {
+      if (feedUpdated || force) detailCache.clear();
+      getStaticDetailsMap(feedUpdated || force).then(() => renderCards());
+    }
+    if (data.syncing && state.serverMode === 'local') {
+      if (syncingFollowupTimer) clearTimeout(syncingFollowupTimer);
+      syncingFollowupTimer = setTimeout(() => loadFeeds(false), 20000);
+    } else if (!force && state.serverMode === 'local' && data.fetchedIso) {
+      const parsedMs = Date.parse(data.fetchedIso);
+      if (!Number.isNaN(parsedMs) && (Date.now() - parsedMs) > 65 * 60 * 1000 && (Date.now() - lastAutoForceAt) > 10 * 60 * 1000) {
+        lastAutoForceAt = Date.now();
+        setTimeout(() => loadFeeds(true), 250);
+      }
     }
     if (force) showToast(state.serverMode === 'local' ? 'Sabhi forms, universities & schemes update ho gayi!' : 'Cloud feed reload ho gaya! (Har 1 ghante auto-update hota hai)');
   } catch {
@@ -1504,4 +1527,9 @@ document.getElementById('cardsGrid').addEventListener('click', async e => {
 updateClock();
 setInterval(updateClock, 1000);
 loadAll().then(() => checkUrlResetToken());
-setInterval(() => loadFeeds(false), 15 * 60 * 1000);
+setInterval(() => loadFeeds(false), 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && (Date.now() - lastFeedCheckAt) > 5 * 60 * 1000) {
+    loadFeeds(false);
+  }
+});
