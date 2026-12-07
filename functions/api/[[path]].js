@@ -419,11 +419,24 @@ export async function onRequest(context) {
 
     if (path === '/api/custom' && method === 'GET') {
       const sess = await verifySession(request, env, adminRec);
-      let items = null;
-      if (hasKv) items = await env.SDC_DATA.get('custom_items', 'json');
-      if (!Array.isArray(items)) {
-        const raw = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
-        items = Array.isArray(raw) ? raw : (raw.items || []);
+      const rawStatic = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
+      const staticItems = Array.isArray(rawStatic) ? rawStatic : (rawStatic.items || []);
+      let items = staticItems;
+      if (hasKv) {
+        const kvItems = await env.SDC_DATA.get('custom_items', 'json');
+        const deletedIds = new Set((await env.SDC_DATA.get('deleted_custom_ids', 'json')) || []);
+        if (Array.isArray(kvItems)) {
+          const kvMap = new Map(kvItems.map(x => [x.id, x]));
+          const staticIds = new Set(staticItems.map(x => x.id));
+          const extraKv = kvItems.filter(k => k && k.id && !staticIds.has(k.id) && !deletedIds.has(k.id));
+          const mergedStatic = staticItems
+            .filter(s => s && s.id && !deletedIds.has(s.id))
+            .map(s => {
+              const ko = kvMap.get(s.id);
+              return ko ? { ...s, pinned: ko.pinned !== undefined ? ko.pinned : s.pinned, adminOnly: ko.adminOnly !== undefined ? ko.adminOnly : s.adminOnly } : s;
+            });
+          items = [...extraKv, ...mergedStatic];
+        }
       }
       if (!sess) {
         const cfg = (hasKv ? await env.SDC_DATA.get('config', 'json') : null) || await readStaticJson(env, url.origin, '/data/config.json', {});
@@ -487,10 +500,20 @@ export async function onRequest(context) {
       if (!hasKv) return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) bind nahi hai — Cloudflare Pages Settings me KV add karein.' }, 503);
 
       const body = await request.json().catch(() => ({}));
-      let items = await env.SDC_DATA.get('custom_items', 'json');
-      if (!Array.isArray(items)) {
-        const raw = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
-        items = Array.isArray(raw) ? raw : (raw.items || []);
+      const rawStaticP = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
+      const staticListP = Array.isArray(rawStaticP) ? rawStaticP : (rawStaticP.items || []);
+      const deletedIdsP = new Set((await env.SDC_DATA.get('deleted_custom_ids', 'json')) || []);
+      let kvP = await env.SDC_DATA.get('custom_items', 'json');
+      let items = staticListP;
+      if (Array.isArray(kvP)) {
+        const kvMapP = new Map(kvP.map(x => [x.id, x]));
+        const staticIdsP = new Set(staticListP.map(x => x.id));
+        const extraKvP = kvP.filter(k => k && k.id && !staticIdsP.has(k.id) && !deletedIdsP.has(k.id));
+        const mergedStaticP = staticListP.filter(s => s && s.id && !deletedIdsP.has(s.id)).map(s => {
+          const ko = kvMapP.get(s.id);
+          return ko ? { ...s, pinned: ko.pinned !== undefined ? ko.pinned : s.pinned, adminOnly: ko.adminOnly !== undefined ? ko.adminOnly : s.adminOnly } : s;
+        });
+        items = [...extraKvP, ...mergedStaticP];
       }
 
       if (body.action === 'togglePin' && body.id) {
@@ -539,10 +562,24 @@ export async function onRequest(context) {
       if (!hasKv) return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) bind nahi hai — Cloudflare Pages Settings me KV add karein.' }, 503);
 
       const delId = url.searchParams.get('id') || '';
-      let items = await env.SDC_DATA.get('custom_items', 'json');
-      if (!Array.isArray(items)) {
-        const raw = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
-        items = Array.isArray(raw) ? raw : (raw.items || []);
+      const deletedIdsD = new Set((await env.SDC_DATA.get('deleted_custom_ids', 'json')) || []);
+      if (delId) {
+        deletedIdsD.add(delId);
+        await env.SDC_DATA.put('deleted_custom_ids', JSON.stringify([...deletedIdsD]));
+      }
+      const rawStaticD = await readStaticJson(env, url.origin, '/data/custom_items.json', []);
+      const staticListD = Array.isArray(rawStaticD) ? rawStaticD : (rawStaticD.items || []);
+      let kvD = await env.SDC_DATA.get('custom_items', 'json');
+      let items = staticListD.filter(s => s && s.id && !deletedIdsD.has(s.id));
+      if (Array.isArray(kvD)) {
+        const kvMapD = new Map(kvD.map(x => [x.id, x]));
+        const staticIdsD = new Set(staticListD.map(x => x.id));
+        const extraKvD = kvD.filter(k => k && k.id && !staticIdsD.has(k.id) && !deletedIdsD.has(k.id));
+        const mergedStaticD = items.map(s => {
+          const ko = kvMapD.get(s.id);
+          return ko ? { ...s, pinned: ko.pinned !== undefined ? ko.pinned : s.pinned, adminOnly: ko.adminOnly !== undefined ? ko.adminOnly : s.adminOnly } : s;
+        });
+        items = [...extraKvD, ...mergedStaticD];
       }
       items = items.filter(it => it.id !== delId);
       await env.SDC_DATA.put('custom_items', JSON.stringify(items));

@@ -1720,6 +1720,32 @@ def main():
         details_map[it["id"]] = merged_det
         active.append(it)
 
+    # Preserve recent Scholarship/Scheme/Bihar items from existing public feeds if a remote cloud runner couldn't reach all Indian portals
+    old_feeds_path = PUB_DATA_DIR / "feeds.json"
+    old_det_path = PUB_DATA_DIR / "details_cache.json"
+    if old_feeds_path.exists():
+        try:
+            old_f = json.loads(old_feeds_path.read_text(encoding="utf-8"))
+            old_det = json.loads(old_det_path.read_text(encoding="utf-8")) if old_det_path.exists() else {}
+            cur_ids = {x.get("id") for x in active}
+            cur_keys = {canonical_exam_key(x.get("title", ""), x.get("category", ""), x.get("advtNo", "")) for x in active}
+            now_ms = int(NOW_IST.timestamp() * 1000)
+            for ox in (old_f.get("items") or []):
+                oid = ox.get("id")
+                ocat = ox.get("category", "")
+                if not oid or oid in cur_ids:
+                    continue
+                if ocat in ("scholarships", "schemes") or (ox.get("isBihar") and (now_ms - ox.get("sortTs", 0)) <= 14 * 86400 * 1000):
+                    okey = canonical_exam_key(ox.get("title", ""), ocat, ox.get("advtNo", ""))
+                    if okey not in cur_keys:
+                        cur_ids.add(oid)
+                        cur_keys.add(okey)
+                        active.append(ox)
+                        if oid in old_det and oid not in details_map:
+                            details_map[oid] = old_det[oid]
+        except Exception:
+            pass
+
     (PUB_DATA_DIR / "details_cache.json").write_text(json.dumps(details_map, ensure_ascii=False), encoding="utf-8")
 
     active.sort(key=lambda x: x.get("sortTs", 0), reverse=True)
