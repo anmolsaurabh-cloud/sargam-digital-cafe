@@ -2000,6 +2000,10 @@ def main():
                 it["lastDate"] = with_ld["lastDate"]
                 it["daysLeft"] = with_ld["daysLeft"]
                 it["closingSoon"] = with_ld["closingSoon"]
+        if it.get("category") in ("admit_cards", "results", "answer_keys") and re.search(r"\(Closed\)", it.get("lastDate", ""), re.I):
+            it["lastDate"] = ""
+            it["daysLeft"] = None
+            it["closingSoon"] = False
 
         merged_det["url"] = primary_u
         merged_det["officialUrl"] = roles["officialUrl"]
@@ -2045,29 +2049,71 @@ def main():
         merged_det["verificationNote"] = it.get("verificationNote", "")
         merged_det["highlights"] = merged_det["highlights"][:12]
 
+        max_detail_dt = None
         for d_ln in merged_det["dates"]:
             if re.search(r"Post\s*Date|Update", d_ln, re.I):
                 ts_det = parse_pub_ts(d_ln)
-                if ts_det > it.get("sortTs", 0):
-                    it["sortTs"] = ts_det
-                    it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
+                if ts_det > 0:
+                    dt_pub_d = datetime.datetime.fromtimestamp(ts_det / 1000, IST).date()
+                    if max_detail_dt is None or dt_pub_d > max_detail_dt:
+                        max_detail_dt = dt_pub_d
+                    if ts_det > it.get("sortTs", 0):
+                        it["sortTs"] = ts_det
+                        it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
             if not it.get("startDate") and re.search(r"Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date", d_ln, re.I):
                 sd_v = re.sub(r"^[^:]{2,35}:\s*", "", d_ln).strip()
                 if 4 <= len(sd_v) <= 45 and re.search(r"\d", sd_v):
                     it["startDate"] = sd_v
-            if not it.get("lastDate") and re.search(r"Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)", d_ln, re.I):
-                ld_dt = parse_last_date(d_ln, False)
+            # Track the latest real event date in Important Dates
+            d_val_txt = re.sub(r"^[^:]{2,45}:\s*", "", d_ln).strip()
+            ev_dt = parse_last_date(d_val_txt, False)
+            if ev_dt and (max_detail_dt is None or ev_dt > max_detail_dt):
+                max_detail_dt = ev_dt
+
+            # Category-aware Last Date extraction (never label an old 2024/2025 Apply Last Date as Closed on a new Admit Card / Result)
+            is_open_cat = it["category"] in ("forms", "offline_forms", "admission", "scholarships", "schemes")
+            is_ak_obj = it["category"] == "answer_keys" and re.search(r"Objection|Challenge|Last\s*Date", d_ln, re.I) and not re.search(r"Application|Apply", d_ln, re.I)
+            is_adm_ex = it["category"] == "admit_cards" and re.search(r"Exam\s*Date|Interview\s*Date|Admit\s*Card", d_ln, re.I) and not re.search(r"Application|Apply", d_ln, re.I)
+            if (is_open_cat and re.search(r"Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)", d_ln, re.I)) or is_ak_obj or is_adm_ex:
+                ld_dt = parse_last_date(d_val_txt, False)
                 if ld_dt:
                     dl_d = (ld_dt - TODAY).days
                     it["lastDate"] = ld_dt.strftime("%d %b %Y") + (" (Closed)" if dl_d < 0 else "")
                     it["daysLeft"] = dl_d
                     it["closingSoon"] = (0 <= dl_d <= 5)
+
+        # Clean post-detail expiry check: hide closed forms/admissions and stale old exam/result notices
+        cat_now = it.get("category", "forms")
+        if cat_now in ("forms", "offline_forms", "admission", "scholarships", "schemes"):
+            if it.get("daysLeft") is not None and it["daysLeft"] < 0:
+                expired_hidden += 1
+                continue
+        elif cat_now == "answer_keys":
+            if it.get("daysLeft") is not None and it["daysLeft"] < -7:
+                expired_hidden += 1
+                continue
+        elif cat_now == "admit_cards":
+            if max_detail_dt and (max_detail_dt - TODAY).days < -14:
+                expired_hidden += 1
+                continue
+        elif cat_now == "results":
+            if max_detail_dt and (max_detail_dt - TODAY).days < -45:
+                expired_hidden += 1
+                continue
+
+        # Never let old notices masquerade at the top with TODAY's fallback sortTs
+        if max_detail_dt and max_detail_dt < TODAY and (TODAY - max_detail_dt).days > 10:
+            real_ms = int(datetime.datetime.combine(max_detail_dt, datetime.time(12, 0), tzinfo=IST).timestamp() * 1000)
+            if real_ms < it.get("sortTs", 0):
+                it["sortTs"] = real_ms
+                it["pubDate"] = max_detail_dt.strftime("%d %b %Y")
+
         if it["category"] in ("scholarships", "schemes") and not it.get("amount"):
             amt_src = f"{it.get('title', '')} {merged_det.get('shortInfo', '')}"
             m_amt = re.search(r"((?:Up\s*to\s*)?(?:₹|Rs\.?\s*)[\d,\.]+\s*(?:Lakh|Crore|K)?(?:\s*(?:Per\s*Year|Per\s*Month|/yr|/month|Subsidy|Scholarship|Anudan|Stipend|Aid))?)", amt_src, re.I)
             if m_amt:
                 it["amount"] = m_amt.group(1).strip()
-        it["isNew"] = (int(NOW_IST.timestamp() * 1000) - it.get("sortTs", 0)) <= 4 * 86400 * 1000
+        it["isNew"] = ((int(NOW_IST.timestamp() * 1000) - it.get("sortTs", 0)) <= 4 * 86400 * 1000) and not (it.get("daysLeft") is not None and it["daysLeft"] < 0)
 
         qual = ""
         if merged_det["eligibility"]:
@@ -2100,6 +2146,8 @@ def main():
                 oid = ox.get("id")
                 ocat = ox.get("category", "")
                 if not oid or oid in cur_ids:
+                    continue
+                if ox.get("daysLeft") is not None and ox["daysLeft"] < 0 and ocat in ("forms", "offline_forms", "admission", "scholarships", "schemes"):
                     continue
                 if ocat in ("scholarships", "schemes") or (ox.get("isBihar") and (now_ms - ox.get("sortTs", 0)) <= 14 * 86400 * 1000):
                     okey = canonical_exam_key(ox.get("title", ""), ocat, ox.get("advtNo", ""))

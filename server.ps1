@@ -2019,14 +2019,26 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       $wld = $grpItems | Where-Object { $_.lastDate } | Select-Object -First 1
       if ($wld) { $it.lastDate = $wld.lastDate; $it.daysLeft = $wld.daysLeft; $it.closingSoon = $wld.closingSoon }
     }
+    if (($it.category -in @('admit_cards','results','answer_keys')) -and ("$($it.lastDate)" -match '\(Closed\)')) {
+      $it.lastDate = ""
+      $it.daysLeft = $null
+      $it.closingSoon = $false
+    }
 
+    $maxDetailDt = $null
+    $isOpenCat = $it.category -in @('forms', 'offline_forms', 'admission', 'scholarships', 'schemes')
+    $todayDate = (Get-Date).Date
     foreach ($dLn in $mergedDates) {
       if ($dLn -match '(?i)Post\s*Date|Update') {
         $cleanD = ($dLn -replace '(?i)Post\s*Date\s*/?\s*Update\s*:?', '').Trim()
         $tsDet = Get-PubTimestamp $cleanD
-        if ($tsDet -gt [long]$it.sortTs) {
-          $it.sortTs = $tsDet
-          $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+        if ($tsDet -gt 0) {
+          $pubD = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().Date
+          if ($null -eq $maxDetailDt -or $pubD -gt $maxDetailDt) { $maxDetailDt = $pubD }
+          if ($tsDet -gt [long]$it.sortTs) {
+            $it.sortTs = $tsDet
+            $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+          }
         }
       }
       if (-not $it.PSObject.Properties['startDate'] -and $dLn -match '(?i)Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date') {
@@ -2035,16 +2047,41 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
           $it | Add-Member -NotePropertyName startDate -NotePropertyValue $sdV -Force
         }
       }
-      if (-not $it.lastDate -and $dLn -match '(?i)Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)') {
-        $ldDt = Parse-LastDate $dLn $false
+      $dValTxt = ($dLn -replace '^[^:]{2,45}:\s*', '').Trim()
+      $evDt = Parse-LastDate $dValTxt $false
+      if ($evDt -and ($null -eq $maxDetailDt -or $evDt -gt $maxDetailDt)) { $maxDetailDt = $evDt }
+
+      $isAkObj = ($it.category -eq 'answer_keys') -and ($dLn -match '(?i)Objection|Challenge|Last\s*Date') -and ($dLn -notmatch '(?i)Application|Apply')
+      $isAdmEx = ($it.category -eq 'admit_cards') -and ($dLn -match '(?i)Exam\s*Date|Interview\s*Date|Admit\s*Card') -and ($dLn -notmatch '(?i)Application|Apply')
+      if (($isOpenCat -and $dLn -match '(?i)Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)') -or $isAkObj -or $isAdmEx) {
+        $ldDt = Parse-LastDate $dValTxt $false
         if ($ldDt) {
-          $dlD = [int][Math]::Floor(($ldDt - (Get-Date).Date).TotalDays)
+          $dlD = [int][Math]::Floor(($ldDt - $todayDate).TotalDays)
           $it.lastDate = $ldDt.ToString("dd MMM yyyy") + $(if ($dlD -lt 0) { " (Closed)" } else { "" })
           $it.daysLeft = $dlD
           $it.closingSoon = ($dlD -ge 0 -and $dlD -le 5)
         }
       }
     }
+
+    $skipExpired = $false
+    if ($isOpenCat -and $null -ne $it.daysLeft -and [int]$it.daysLeft -lt 0) { $skipExpired = $true }
+    elseif ($it.category -eq 'answer_keys' -and $null -ne $it.daysLeft -and [int]$it.daysLeft -lt -7) { $skipExpired = $true }
+    elseif ($it.category -eq 'admit_cards' -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -14) { $skipExpired = $true }
+    elseif ($it.category -eq 'results' -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -45) { $skipExpired = $true }
+    if ($skipExpired) {
+      $expiredHidden++
+      continue
+    }
+
+    if ($null -ne $maxDetailDt -and $maxDetailDt -lt $todayDate -and [int]($todayDate - $maxDetailDt).TotalDays -gt 10) {
+      $realMs = [DateTimeOffset]::new($maxDetailDt.Year, $maxDetailDt.Month, $maxDetailDt.Day, 12, 0, 0, [TimeSpan]::FromHours(5.5)).ToUnixTimeMilliseconds()
+      if ($realMs -lt [long]$it.sortTs) {
+        $it.sortTs = $realMs
+        $it.pubDate = $maxDetailDt.ToString("dd MMM yyyy")
+      }
+    }
+
     if (($it.category -in @('scholarships','schemes')) -and (-not $it.PSObject.Properties['amount'] -or -not $it.amount)) {
       $amtSrc = "$($it.title) $mShort"
       if ($amtSrc -match '(?i)((?:Up\s*to\s*)?(?:₹|Rs\.?\s*)[\d,\.]+\s*(?:Lakh|Crore|K)?(?:\s*(?:Per\s*Year|Per\s*Month|/yr|/month|Subsidy|Scholarship|Anudan|Stipend|Aid))?)') {
@@ -2052,7 +2089,7 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       }
     }
     $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $it.isNew = (($nowMs - [long]$it.sortTs) -le (4 * 24 * 3600 * 1000))
+    $it.isNew = (($nowMs - [long]$it.sortTs) -le (4 * 24 * 3600 * 1000)) -and -not ($null -ne $it.daysLeft -and [int]$it.daysLeft -lt 0)
 
     $qual = ""
     if ($mergedElig.Count -gt 0) { $qual = $mergedElig[0] }

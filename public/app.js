@@ -15,7 +15,7 @@ const state = {
   biharFilter: 'all',
   portalFilter: 'all',
   qualFilter: 'all',
-  freshFilter: 'all',
+  freshFilter: 'active',
   sortBy: 'bihar_latest',
   lang: localStorage.getItem('sdc_lang') || 'en',
   simpleMode: localStorage.getItem('sdc_simple') === '1' || new URLSearchParams(location.search).get('simple') === '1',
@@ -723,12 +723,26 @@ function buildCardActionPills(it) {
   return btns.join('');
 }
 
+function isItemExpired(it) {
+  if (!it || it.category === 'govt_portals' || it.category === 'schemes' || it.category === 'scholarships') {
+    // Scholarships/schemes only count as expired when an explicit numeric daysLeft < 0 exists
+    return Boolean(it && it.daysLeft !== null && it.daysLeft !== undefined && Number(it.daysLeft) < 0);
+  }
+  if (it.daysLeft !== null && it.daysLeft !== undefined && Number(it.daysLeft) < 0) return true;
+  if (/\(Closed\)/i.test(String(it.lastDate || ''))) return true;
+  return false;
+}
+
 function matchesFreshFilter(it) {
-  if (state.freshFilter === 'all') return true;
-  const ts = getItemSortTs(it);
-  const ageDays = ts > 0 ? (Date.now() - ts) / 86400000 : 999;
-  const isRecent = Boolean(it.isNew) || ageDays <= 5;
-  return state.freshFilter === 'new' ? isRecent : !isRecent;
+  const closed = isItemExpired(it);
+  if (state.freshFilter === 'active') return !closed;
+  if (state.freshFilter === 'new') {
+    if (closed) return false;
+    const ts = getItemSortTs(it);
+    const ageDays = ts > 0 ? (Date.now() - ts) / 86400000 : 999;
+    return Boolean(it.isNew) || ageDays <= 7;
+  }
+  return true;
 }
 
 function renderCards() {
@@ -784,9 +798,17 @@ function renderCards() {
   });
 
   if (state.category === 'closing_soon' || state.sortBy === 'closing') {
-    renderedList.sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999) || (isBiharItem(b) ? 1 : 0) - (isBiharItem(a) ? 1 : 0) || getItemSortTs(b) - getItemSortTs(a));
+    renderedList.sort((a, b) => {
+      const ea = isItemExpired(a) ? 1 : 0;
+      const eb = isItemExpired(b) ? 1 : 0;
+      if (ea !== eb) return ea - eb;
+      return (a.daysLeft ?? 999) - (b.daysLeft ?? 999) || (isBiharItem(b) ? 1 : 0) - (isBiharItem(a) ? 1 : 0) || getItemSortTs(b) - getItemSortTs(a);
+    });
   } else if (state.sortBy === 'bihar_latest' || !['pinned', 'jaruri_services', 'resume_tools', 'bg_remover', 'offline_forms'].includes(state.category)) {
     renderedList.sort((a, b) => {
+      const ea = isItemExpired(a) ? 1 : 0;
+      const eb = isItemExpired(b) ? 1 : 0;
+      if (ea !== eb) return ea - eb;
       if (state.sortBy !== 'latest') {
         const bb = isBiharItem(b) ? 1 : 0;
         const ba = isBiharItem(a) ? 1 : 0;
@@ -2324,13 +2346,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// Discrete admin shortcut: ?admin=1 or Ctrl+Shift+A opens hidden /admin portal (zero visible UI for visitors)
-if (new URLSearchParams(window.location.search).get('admin') === '1') {
-  window.location.replace('/admin');
+// Discrete admin shortcut & cached-SPA escape: /admin, #admin, ?admin=1, or Ctrl+Shift+A always opens /admin.html cleanly
+if (/^\/admin\/?$/i.test(window.location.pathname) || new URLSearchParams(window.location.search).get('admin') === '1' || window.location.hash === '#admin') {
+  window.location.replace('/admin.html');
 }
 window.addEventListener('keydown', e => {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
     e.preventDefault();
-    window.location.href = '/admin';
+    window.location.href = '/admin.html';
   }
 });
