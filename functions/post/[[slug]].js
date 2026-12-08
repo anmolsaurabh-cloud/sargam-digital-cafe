@@ -172,10 +172,15 @@ export async function onRequestGet({ params, request, env }) {
         }
       }
       if (me.totalPost) out.seats = me.totalPost;
-      if (me.applyUrl) out.url = me.applyUrl;
+      if (me.applyUrl !== undefined) {
+        out.url = String(me.applyUrl).trim() || (Array.isArray(me.extraLinks) && me.extraLinks[0] && me.extraLinks[0].url) || (Array.isArray(me.actions) && me.actions[0] && me.actions[0].url) || out.officialUrl || '';
+      }
       if (Array.isArray(me.tags)) out.tags = me.tags;
       if (Array.isArray(me.extraLinks)) {
         out.extraLinks = me.extraLinks.filter(l => l && l.url && String(l.url).trim()).map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
+      }
+      if (Array.isArray(me.actions)) {
+        out.actions = me.actions.filter(l => l && l.url && String(l.url).trim()).map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
       }
     }
     return out;
@@ -214,6 +219,7 @@ export async function onRequestGet({ params, request, env }) {
     ...(me.answerKeyUrl !== undefined ? { answerKeyUrl: me.answerKeyUrl } : {}),
     ...(me.objectionUrl !== undefined ? { objectionUrl: me.objectionUrl } : {}),
     ...(Array.isArray(me.extraLinks) ? { extraLinks: me.extraLinks } : {}),
+    ...(Array.isArray(me.actions) ? { actions: me.actions } : {}),
     ...(Array.isArray(me.howToApply) && me.howToApply.length ? { howToApply: me.howToApply } : {}),
     ...(Array.isArray(me.documentsRequired) && me.documentsRequired.length ? { documentsRequired: me.documentsRequired } : {}),
     ...(Array.isArray(me.documentsOptional) ? { documentsOptional: me.documentsOptional } : {}),
@@ -404,6 +410,16 @@ export async function onRequestGet({ params, request, env }) {
 
       <!-- AdSense In-Article Unit Slot 2 -->
       <div class="ad-slot-anchor" data-ad-slot="post-mid" aria-hidden="true"></div>
+
+      ${(() => {
+        const rawAct = (det && det.actions !== undefined) ? det.actions : (item.actions || []);
+        const actList = (Array.isArray(rawAct) ? rawAct : (rawAct && rawAct.url ? [rawAct] : [])).filter(a => a && a.url);
+        return actList.length ? `
+          <section class="det-box">
+            <h2>🔗 All Verified Official Portal Links</h2>
+            <div class="det-actions">${actList.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label || 'Open Link')} ↗</a>`).join('')}</div>
+          </section>` : '';
+      })()}
 
       <section class="wa-share-box">
         <div class="wa-head">

@@ -747,7 +747,7 @@ function buildCardActionPills(it) {
     if (it.officialUrl) addPill('btn-official', trUi('🏛️ Official Site ↗', '🏛️ आधिकारिक साइट ↗'), it.officialUrl, 'Official Website');
   }
   const exLinks = Array.isArray(it.extraLinks) ? it.extraLinks : (it.extraLinks && it.extraLinks.url ? [it.extraLinks] : []);
-  exLinks.slice(0, 3).forEach(lk => {
+  exLinks.forEach(lk => {
     if (lk && lk.url) addPill('btn-official', `${lk.label || 'Open Link'} ↗`, lk.url, lk.label || 'Additional Official Link');
   });
   return btns.join('');
@@ -1164,7 +1164,7 @@ function buildOfficialLinksBanner(item, det) {
         <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${dom ? `Official Site: <b>${esc(dom)}</b>` : 'Direct Official Portal'}${item.pubDate ? ` • Notice Date: ${esc(item.pubDate)}` : ''}</div>
       </div>
       <div class="det-official-btns">
-        <a class="btn btn-primary" href="${esc(applyHref)}" target="_blank" rel="noopener">🚀 ${esc(getActionCtaLabel(item))}</a>
+        ${applyHref ? `<a class="btn btn-primary" href="${esc(applyHref)}" target="_blank" rel="noopener">🚀 ${esc(getActionCtaLabel(item))}</a>` : ''}
         ${objHref && objHref !== applyHref ? `<a class="btn btn-outline" href="${esc(objHref)}" target="_blank" rel="noopener">📝 ${trUi('Raise Objection ↗', 'आपत्ति दर्ज ↗')}</a>` : ''}
         ${cityHref && cityHref !== applyHref ? `<a class="btn btn-outline" href="${esc(cityHref)}" target="_blank" rel="noopener">📍 ${trUi('Exam City ↗', 'परीक्षा शहर ↗')}</a>` : ''}
         ${loginHref && loginHref !== applyHref ? `<a class="btn btn-outline" href="${esc(loginHref)}" target="_blank" rel="noopener">🔐 ${trUi('Login ↗', 'लॉगिन ↗')}</a>` : ''}
@@ -1173,7 +1173,7 @@ function buildOfficialLinksBanner(item, det) {
         ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">🏛️ ${trUi('Official Website ↗', 'आधिकारिक साइट ↗')}</a>` : ''}
         ${extraBtnsHtml}
         <a class="btn btn-outline" href="${esc(getPostUrlClient(item))}">🔗 ${trUi('Open Full Page ↗', 'पूरा पेज ↗')}</a>
-        <button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 ${trUi('Copy Link', 'लिंक कॉपी')}</button>
+        ${applyHref ? `<button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 ${trUi('Copy Link', 'लिंक कॉपी')}</button>` : ''}
       </div>
     </div>`;
 }
@@ -1200,6 +1200,10 @@ async function openItemDetails(item) {
   if (item.isCustom) {
     const waText = buildWhatsAppPost(item, null);
     const customDocs = item.docs ? item.docs.split(',').map(x => x.trim()).filter(Boolean) : [];
+    const customActs = (Array.isArray(item.actions) ? item.actions : (item.actions && item.actions.url ? [item.actions] : [])).filter(a => a && a.url);
+    const customActionsHtml = customActs.length
+      ? `<div class="det-box"><h4>🔗 All Verified Official Portal Links</h4><div class="det-actions">${customActs.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label || 'Open Link')} ↗</a>`).join('')}</div></div>`
+      : '';
     const budgetHtml = (Array.isArray(item.budgetRows) && item.budgetRows.length) ? `
       <div class="det-box">
         <h4>📊 ${esc(item.budgetHeading || 'Kahan Kitna Kharch / Outlay Breakdown (Official Budget Data)')}</h4>
@@ -1217,7 +1221,7 @@ async function openItemDetails(item) {
         </div>
       </div>` : '';
     body.innerHTML = `
-      ${buildOfficialLinksBanner(item, null)}
+      ${buildOfficialLinksBanner(item, item)}
       <div class="det-grid">
         ${(item.startDate || item.lastDate || item.dateWindow) ? `<div class="det-box"><h4>📅 Application Dates (Kab Se Kab Tak)</h4>${item.startDate ? `<p>🟢 Start Date: <b>${esc(item.startDate)}</b></p>` : ''}${(item.lastDate || item.dateWindow) ? `<p>⏳ Last Date / Window: <b style="color:#dc2626">${esc(item.lastDate || item.dateWindow)}</b> ${item.closingSoon ? `(${esc(formatDaysLeft(item.daysLeft))})` : ''}</p>` : ''}</div>` : ''}
         ${(item.amount || item.fee) ? `<div class="det-box"><h4>💰 Benefit / Outlay / Fee</h4>${item.amount ? `<p>🎁 Benefit / Budget: <b style="color:var(--primary)">${esc(item.amount)}</b></p>` : ''}${item.fee ? `<p>Fee: ${esc(item.fee)}</p>` : ''}</div>` : ''}
@@ -1230,6 +1234,7 @@ async function openItemDetails(item) {
       </div>
       ${buildHowToApplySection(item, null)}
       ${buildInteractiveDocChecklist(item.id, customDocs, item.documentsRequired, item.documentsOptional, item)}
+      ${customActionsHtml}
       ${renderWhatsAppBox(waText)}
     `;
     wireInteractiveDocChecklist(body, item.id);
@@ -1280,8 +1285,9 @@ async function openItemDetails(item) {
       </div>
     `).join('');
     const docsHtml = buildInteractiveDocChecklist(item.id, docsArr, det.documentsRequired, det.documentsOptional, item);
-    const actionsHtml = (det.actions && det.actions.length)
-      ? `<div class="det-box"><h4>🔗 All Verified Official Portal Links</h4><div class="det-actions">${det.actions.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label)} ↗</a>`).join('')}</div></div>`
+    const detActArr = (Array.isArray(det.actions) ? det.actions : (det.actions && det.actions.url ? [det.actions] : [])).filter(a => a && a.url);
+    const actionsHtml = detActArr.length
+      ? `<div class="det-box"><h4>🔗 All Verified Official Portal Links</h4><div class="det-actions">${detActArr.map(a => `<a class="btn btn-primary" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.label || 'Open Link')} ↗</a>`).join('')}</div></div>`
       : '';
     const extraHtml = (!datesArr.length && !feesArr.length && !tables.length && det.highlights && det.highlights.length)
       ? `<div class="det-box"><h4>📌 Important Points</h4><ul class="det-bullets">${det.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>`

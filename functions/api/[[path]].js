@@ -429,14 +429,17 @@ function applyModerationToItem(item, modEntry, isCustom = false) {
       if (sv !== '' || clearableUrlKeys.has(k)) patched[k] = sv;
     }
   }
-  if (Array.isArray(modEntry.extraLinks)) {
-    patched.extraLinks = modEntry.extraLinks
-      .filter(l => l && l.url && String(l.url).trim())
-      .map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
-  }
+  const normLinkList = (arr) => (Array.isArray(arr) ? arr : (arr && arr.url ? [arr] : []))
+    .filter(l => l && l.url && String(l.url).trim())
+    .map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
+  if (Array.isArray(modEntry.extraLinks)) patched.extraLinks = normLinkList(modEntry.extraLinks);
+  if (Array.isArray(modEntry.actions)) patched.actions = normLinkList(modEntry.actions);
   if (modEntry.totalPost !== undefined && String(modEntry.totalPost).trim() !== '') patched.seats = modEntry.totalPost;
   if (modEntry.url !== undefined && String(modEntry.url).trim() !== '') patched.url = modEntry.url;
-  else if (modEntry.applyUrl && String(modEntry.applyUrl).trim() !== '') patched.url = modEntry.applyUrl;
+  else if (modEntry.applyUrl !== undefined) {
+    const fallbackU = (patched.extraLinks && patched.extraLinks[0] && patched.extraLinks[0].url) || (patched.actions && patched.actions[0] && patched.actions[0].url) || patched.officialUrl || '';
+    patched.url = String(modEntry.applyUrl).trim() || fallbackU;
+  }
   if (modEntry.isBihar !== undefined) patched.isBihar = Boolean(modEntry.isBihar);
   if (modEntry.pinned !== undefined) patched.pinned = Boolean(modEntry.pinned);
   patched.tags = Array.isArray(modEntry.tags) ? modEntry.tags : (Array.isArray(item.tags) ? item.tags : defaultTagForCategory(patched.category));
@@ -464,6 +467,11 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
   if (modEntry.objectionUrl !== undefined) next.objectionUrl = String(modEntry.objectionUrl || '').trim();
   if (Array.isArray(modEntry.extraLinks)) {
     next.extraLinks = modEntry.extraLinks
+      .filter(l => l && l.url && String(l.url).trim())
+      .map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
+  }
+  if (Array.isArray(modEntry.actions)) {
+    next.actions = modEntry.actions
       .filter(l => l && l.url && String(l.url).trim())
       .map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
   }

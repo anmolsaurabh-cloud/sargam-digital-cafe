@@ -1848,10 +1848,23 @@ body.dark .mod-kpi.k-rej { color: #fca5a5; }
 .extra-links-presets { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .extra-link-row {
   display: grid;
-  grid-template-columns: 1fr 1.6fr auto auto;
+  grid-template-columns: 1fr 1.5fr auto auto auto;
   gap: 6px;
   align-items: center;
 }
+.ex-scope-wrap {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ex-scope-wrap label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; margin: 0; }
 .smart-audit-bar {
   border-radius: 9px;
   padding: 8px 11px;

@@ -2619,6 +2619,14 @@ function Render-LocalPostHtml([object]$item, [object]$det, [object]$cfg, [object
       <!-- AdSense In-Article Unit Slot 2 -->
       <div class="ad-slot-anchor" data-ad-slot="post-mid" aria-hidden="true"></div>
 
+      $(
+        $rawActs = if ($det -and $det.PSObject.Properties['actions'] -and $null -ne $det.actions) { @($det.actions) } elseif ($item.PSObject.Properties['actions'] -and $null -ne $item.actions) { @($item.actions) } else { @() }
+        $validActs = @($rawActs | Where-Object { $_ -and $_.url })
+        if ($validActs.Count -gt 0) {
+          "<section class=`"det-box`"><h2>🔗 All Verified Official Portal Links</h2><div class=`"det-actions`">" + (($validActs | ForEach-Object { "<a class=`"btn btn-primary`" href=`"$(Escape-Html $_.url)`" target=`"_blank`" rel=`"noopener`">$(Escape-Html $(if ($_.label) { $_.label } else { 'Open Link' })) ↗</a>" }) -join "") + "</div></section>"
+        } else { "" }
+      )
+
       <section class="wa-share-box">
         <div class="wa-head">
           <h2>WhatsApp Group Post (Editable)</h2>
@@ -2753,11 +2761,26 @@ function Apply-ModerationToItem($item, $modPosts, [bool]$isCustom = $false) {
       }
       $copyObj | Add-Member -NotePropertyName extraLinks -NotePropertyValue ($exL.ToArray()) -Force
     }
+    if ($modEntry.PSObject.Properties['actions'] -and $null -ne $modEntry.actions) {
+      $actL = New-Object System.Collections.Generic.List[object]
+      foreach ($lk in @($modEntry.actions)) {
+        if ($lk -and $lk.url -and "$($lk.url)".Trim()) {
+          $actL.Add([PSCustomObject]@{ label = $(if ($lk.label) { "$($lk.label)".Trim() } else { "Official Link" }); url = "$($lk.url)".Trim() })
+        }
+      }
+      $copyObj | Add-Member -NotePropertyName actions -NotePropertyValue ($actL.ToArray()) -Force
+    }
     if ($modEntry.PSObject.Properties['totalPost'] -and "$($modEntry.totalPost)".Trim() -ne "") {
       $copyObj | Add-Member -NotePropertyName seats -NotePropertyValue "$($modEntry.totalPost)" -Force
     }
-    if ($modEntry.PSObject.Properties['applyUrl'] -and "$($modEntry.applyUrl)".Trim() -ne "") {
-      $copyObj | Add-Member -NotePropertyName url -NotePropertyValue "$($modEntry.applyUrl)" -Force
+    if ($modEntry.PSObject.Properties['applyUrl'] -and $null -ne $modEntry.applyUrl) {
+      $au = "$($modEntry.applyUrl)".Trim()
+      if (-not $au) {
+        if ($copyObj.PSObject.Properties['extraLinks'] -and @($copyObj.extraLinks).Count -gt 0) { $au = "$($copyObj.extraLinks[0].url)" }
+        elseif ($copyObj.PSObject.Properties['actions'] -and @($copyObj.actions).Count -gt 0) { $au = "$($copyObj.actions[0].url)" }
+        elseif ($copyObj.PSObject.Properties['officialUrl']) { $au = "$($copyObj.officialUrl)" }
+      }
+      $copyObj | Add-Member -NotePropertyName url -NotePropertyValue $au -Force
     }
     if ($modEntry.PSObject.Properties['isBihar'] -and $null -ne $modEntry.isBihar) {
       $copyObj | Add-Member -NotePropertyName isBihar -NotePropertyValue ([bool]$modEntry.isBihar) -Force
@@ -2800,6 +2823,15 @@ function Overlay-ModerationDetails($det, $modEntry) {
       }
     }
     $next | Add-Member -NotePropertyName extraLinks -NotePropertyValue ($exL.ToArray()) -Force
+  }
+  if ($modEntry.PSObject.Properties['actions'] -and $null -ne $modEntry.actions) {
+    $actL = New-Object System.Collections.Generic.List[object]
+    foreach ($lk in @($modEntry.actions)) {
+      if ($lk -and $lk.url -and "$($lk.url)".Trim()) {
+        $actL.Add([PSCustomObject]@{ label = $(if ($lk.label) { "$($lk.label)".Trim() } else { "Official Link" }); url = "$($lk.url)".Trim() })
+      }
+    }
+    $next | Add-Member -NotePropertyName actions -NotePropertyValue ($actL.ToArray()) -Force
   }
   if ($modEntry.PSObject.Properties['howToApply'] -and @($modEntry.howToApply).Count -gt 0) {
     $l = New-Object System.Collections.Generic.List[string]; foreach ($x in @($modEntry.howToApply)) { $l.Add("$x") }

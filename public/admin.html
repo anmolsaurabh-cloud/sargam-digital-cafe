@@ -418,9 +418,14 @@
 
         <div class="extra-links-box" id="edExtraLinksBox">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-            <strong style="font-size:12.5px">🔗 Additional / Custom URLs (Naye Links Add Ya Edit Karein)</strong>
-            <button type="button" class="mini-btn" id="btnAddExtraLinkRow" style="background:var(--primary);color:#fff;border-color:var(--primary)">+ Add Custom URL</button>
+            <strong style="font-size:12.5px">🔗 Manage All Portal Links (Card &amp; Detail Page Dono — Add / Edit / Remove)</strong>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button type="button" class="mini-btn" id="btnAllLinksBoth" title="Sabhi links ko Card + Details dono me dikhayein">☑️ All on Both</button>
+              <button type="button" class="mini-btn del" id="btnClearAllExtraLinks" title="Sabhi links list se hatayein">🗑️ Remove All</button>
+              <button type="button" class="mini-btn" id="btnAddExtraLinkRow" style="background:var(--primary);color:#fff;border-color:var(--primary)">+ Add Custom URL</button>
+            </div>
           </div>
+          <p class="hint" style="margin:0;font-size:11px"><b>Card</b> = Upar Card/Banner pe dikhega &nbsp;•&nbsp; <b>Details</b> = Neeche "All Verified Official Portal Links" &amp; Post Page pe dikhega &nbsp;•&nbsp; <b>✕</b> = Dono jagah se remove hoga.</p>
           <div class="extra-links-presets">
             <span style="font-size:11px;color:var(--text-muted)">Quick Add:</span>
             <button type="button" class="mini-btn" data-preset-link="Apply Online (Server 2)">+ Apply Server 2</button>
@@ -761,18 +766,28 @@
         }
       }
 
+      function normLinkArr(v) {
+        if (Array.isArray(v)) return v.filter(function(l){ return l && l.url; });
+        if (v && typeof v === 'object' && v.url) return [v];
+        return [];
+      }
+
       function renderEditorExtraLinks() {
         var box = document.getElementById('edExtraLinksList');
         if (!editorExtraLinks.length) {
-          box.innerHTML = '<div class="hint" style="font-size:11.5px">Koi extra link add nahi hai. Upar "+ Add Custom URL" ya Quick Add button dabayein.</div>';
+          box.innerHTML = '<div class="hint" style="font-size:11.5px">Koi portal link list me nahi hai. Upar "+ Add Custom URL" ya Quick Add button dabayein.</div>';
           return;
         }
         box.innerHTML = editorExtraLinks.map(function(lk, idx){
           return '<div class="extra-link-row" data-ex-idx="' + idx + '">' +
             '<input type="text" class="ex-lbl" placeholder="Button Name (e.g. Syllabus PDF)" value="' + esc(lk.label || '') + '" />' +
             '<input type="url" class="ex-url" placeholder="https://example.gov.in/..." value="' + esc(lk.url || '') + '" />' +
+            '<div class="ex-scope-wrap">' +
+              '<label title="Homepage Card & Top Banner par dikhayein"><input type="checkbox" class="ex-card" ' + (lk.onCard !== false ? 'checked' : '') + ' />Card</label>' +
+              '<label title="Neeche All Verified Official Portal Links (Details Page) me dikhayein"><input type="checkbox" class="ex-det" ' + (lk.onDetails !== false ? 'checked' : '') + ' />Details</label>' +
+            '</div>' +
             '<button type="button" class="btn-url-test" data-ex-test="' + idx + '">↗ Test</button>' +
-            '<button type="button" class="mini-btn del" data-ex-del="' + idx + '">✕</button>' +
+            '<button type="button" class="mini-btn del" data-ex-del="' + idx + '" title="Remove Link">✕</button>' +
           '</div>';
         }).join('');
       }
@@ -780,14 +795,19 @@
       function syncExtraLinksFromDom() {
         var rows = document.querySelectorAll('#edExtraLinksList .extra-link-row');
         editorExtraLinks = Array.from(rows).map(function(r){
+          var cbC = r.querySelector('.ex-card');
+          var cbD = r.querySelector('.ex-det');
           return {
             label: (r.querySelector('.ex-lbl').value || '').trim(),
-            url: (r.querySelector('.ex-url').value || '').trim()
+            url: (r.querySelector('.ex-url').value || '').trim(),
+            onCard: cbC ? cbC.checked : true,
+            onDetails: cbD ? cbD.checked : true
           };
         });
       }
 
       document.getElementById('edExtraLinksList').addEventListener('input', function(){ syncExtraLinksFromDom(); updateEditorAudit(); });
+      document.getElementById('edExtraLinksList').addEventListener('change', function(){ syncExtraLinksFromDom(); updateEditorAudit(); });
       document.getElementById('edExtraLinksList').addEventListener('click', function(e){
         var del = e.target.closest('[data-ex-del]');
         if (del) {
@@ -807,15 +827,26 @@
         }
       });
 
+      document.getElementById('btnAllLinksBoth').addEventListener('click', function(){
+        syncExtraLinksFromDom();
+        editorExtraLinks.forEach(function(lk){ lk.onCard = true; lk.onDetails = true; });
+        renderEditorExtraLinks();
+        updateEditorAudit();
+      });
+      document.getElementById('btnClearAllExtraLinks').addEventListener('click', function(){
+        editorExtraLinks = [];
+        renderEditorExtraLinks();
+        updateEditorAudit();
+      });
       document.getElementById('btnAddExtraLinkRow').addEventListener('click', function(){
         syncExtraLinksFromDom();
-        editorExtraLinks.push({ label: '', url: '' });
+        editorExtraLinks.push({ label: '', url: '', onCard: true, onDetails: true });
         renderEditorExtraLinks();
       });
       document.querySelectorAll('#edExtraLinksBox [data-preset-link]').forEach(function(btn){
         btn.addEventListener('click', function(){
           syncExtraLinksFromDom();
-          editorExtraLinks.push({ label: btn.dataset.presetLink, url: '' });
+          editorExtraLinks.push({ label: btn.dataset.presetLink, url: '', onCard: true, onDetails: true });
           renderEditorExtraLinks();
         });
       });
@@ -935,8 +966,22 @@
         document.getElementById('btnEdNext').classList.remove('hidden');
         document.getElementById('btnEdApproveNext').classList.remove('hidden');
 
-        var rawEx = Array.isArray(ov.extraLinks) ? ov.extraLinks : (Array.isArray(it.extraLinks) ? it.extraLinks : []);
-        editorExtraLinks = rawEx.map(function(l){ return { label: l.label || '', url: l.url || '' }; });
+        var rawEx = Array.isArray(ov.extraLinks) ? normLinkArr(ov.extraLinks) : normLinkArr(it.extraLinks);
+        var rawAct = Array.isArray(ov.actions) ? normLinkArr(ov.actions) : normLinkArr(det.actions || it.actions);
+        var linkMap = new Map();
+        rawAct.forEach(function(a){
+          var k = String(a.url || '').trim().toLowerCase() + '||' + String(a.label || '').trim().toLowerCase();
+          linkMap.set(k, { label: a.label || 'Open Link', url: a.url, onCard: false, onDetails: true });
+        });
+        rawEx.forEach(function(ex){
+          var k = String(ex.url || '').trim().toLowerCase() + '||' + String(ex.label || '').trim().toLowerCase();
+          if (linkMap.has(k)) {
+            linkMap.get(k).onCard = true;
+          } else {
+            linkMap.set(k, { label: ex.label || 'Open Link', url: ex.url, onCard: true, onDetails: false });
+          }
+        });
+        editorExtraLinks = Array.from(linkMap.values());
         editorTags = new Set(normTags(it.tags));
         renderEditorTags();
         renderEditorExtraLinks();
@@ -1001,9 +1046,16 @@
         var titleVal = document.getElementById('edTitle').value.trim();
         if (!titleVal) return toast('Post Title zaruri hai.');
         syncExtraLinksFromDom();
-        var cleanExtraLinks = editorExtraLinks.map(function(l){
-          return { label: l.label || 'Open Link', url: normalizeUrlStr(l.url) };
+        var normalizedLinks = editorExtraLinks.map(function(l){
+          return {
+            label: l.label || 'Open Link',
+            url: normalizeUrlStr(l.url),
+            onCard: l.onCard !== false,
+            onDetails: l.onDetails !== false
+          };
         }).filter(function(l){ return Boolean(l.url); });
+        var cleanExtraLinks = normalizedLinks.filter(function(l){ return l.onCard; }).map(function(l){ return { label: l.label, url: l.url }; });
+        var cleanActionLinks = normalizedLinks.filter(function(l){ return l.onDetails; }).map(function(l){ return { label: l.label, url: l.url }; });
 
         var officialU = normalizeUrlStr(document.getElementById('edOfficialUrl').value);
         var applyU = normalizeUrlStr(document.getElementById('edApplyUrl').value);
@@ -1037,6 +1089,7 @@
           loginUrl: loginU,
           paymentUrl: payU,
           extraLinks: cleanExtraLinks,
+          actions: cleanActionLinks,
           shortInfo: document.getElementById('edShortInfo').value.trim(),
           summary: document.getElementById('edShortInfo').value.trim(),
           howToApply: howSteps,
@@ -1051,7 +1104,7 @@
 
         try {
           if (id === '__new__') {
-            var primaryUrl = applyU || officialU || (cleanExtraLinks[0] && cleanExtraLinks[0].url) || '';
+            var primaryUrl = applyU || officialU || (cleanExtraLinks[0] && cleanExtraLinks[0].url) || (cleanActionLinks[0] && cleanActionLinks[0].url) || '';
             if (!primaryUrl) return toast('Kam se kam 1 Official ya Apply URL daalein.');
             var custRes = await api('/api/custom', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
