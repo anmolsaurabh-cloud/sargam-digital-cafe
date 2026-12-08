@@ -2200,14 +2200,15 @@ def main():
             cur_ids = {x.get("id") for x in active}
             cur_keys = {canonical_exam_key(x.get("title", ""), x.get("category", ""), x.get("advtNo", "")) for x in active}
             now_ms = int(NOW_IST.timestamp() * 1000)
+            cloud_partial = len(active) < 140
             for ox in (old_f.get("items") or []):
                 oid = ox.get("id")
                 ocat = ox.get("category", "")
-                if not oid or oid in cur_ids:
+                if not oid or oid in cur_ids or str(oid).startswith("buhs-"):
                     continue
                 if ox.get("daysLeft") is not None and ox["daysLeft"] < 0 and ocat in ("forms", "offline_forms", "admission", "scholarships", "schemes"):
                     continue
-                if ocat in ("scholarships", "schemes") or (ox.get("isBihar") and (now_ms - ox.get("sortTs", 0)) <= 14 * 86400 * 1000):
+                if ocat in ("scholarships", "schemes") or (ox.get("isBihar") and (now_ms - ox.get("sortTs", 0)) <= 14 * 86400 * 1000) or (cloud_partial and (now_ms - ox.get("sortTs", 0)) <= 14 * 86400 * 1000):
                     okey = canonical_exam_key(ox.get("title", ""), ocat, ox.get("advtNo", ""))
                     if okey not in cur_keys:
                         cur_ids.add(oid)

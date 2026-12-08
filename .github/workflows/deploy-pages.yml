@@ -4,8 +4,12 @@ on:
   push:
     branches: ["main", "master"]
   schedule:
-    # Autonomous 1-hour sync 24x7 on GitHub (No AI / Antigravity needed)
-    - cron: "17 * * * *"
+    # Multiple staggered minutes per hour raise hit-rate when GitHub free cron drops busy ticks;
+    # the freshness guard below skips duplicate work if already synced < 45 mins ago.
+    - cron: "08 * * * *"
+    - cron: "23 * * * *"
+    - cron: "38 * * * *"
+    - cron: "53 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,22 +33,50 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check if scheduled sync is needed (skip if already synced < 45m ago)
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "run_sync=true" >> "$GITHUB_OUTPUT"
+            echo "deploy_pages=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, datetime, os
+          out = os.environ["GITHUB_OUTPUT"]
+          need = True
+          try:
+              d = json.load(open("public/data/feeds.json", encoding="utf-8"))
+              iso = d.get("fetchedIso", "")
+              if iso:
+                  dt = datetime.datetime.fromisoformat(iso.replace("Z", "+00:00"))
+                  age = (datetime.datetime.now(datetime.timezone.utc) - dt.astimezone(datetime.timezone.utc)).total_seconds()
+                  need = age >= 2700
+          except Exception:
+              need = True
+          with open(out, "a") as f:
+              f.write(f"run_sync={'true' if need else 'false'}\n")
+              f.write(f"deploy_pages={'true' if need else 'false'}\n")
+          PY
+
       - name: Setup Python
+        if: steps.guard.outputs.run_sync == 'true' && github.event_name != 'push'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Run 1-hour Bihar & Govt Portal Scraper
+        if: steps.guard.outputs.run_sync == 'true' && github.event_name != 'push'
         run: python scripts/update_feeds.py
 
-      - name: Save updated feeds & sitemap to repo on scheduled sync
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      - name: Commit & push updated feeds + sitemap (auto-deploys Cloudflare Pages too)
+        if: steps.guard.outputs.run_sync == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           git config user.name "sargam-sync-bot"
           git config user.email "sync-bot@users.noreply.github.com"
           git add public/data/feeds.json public/data/details_cache.json public/data/custom_items.json public/sitemap.xml data/custom_items.json
           if ! git diff --cached --quiet; then
-            git commit -m "Hourly auto-sync feeds [skip ci]"
+            git commit -m "Hourly auto-sync feeds"
             git pull --rebase origin main || true
             git push origin HEAD:main
           else
@@ -52,21 +84,26 @@ jobs:
           fi
 
       - name: Setup Pages
+        if: steps.guard.outputs.deploy_pages == 'true'
         uses: actions/configure-pages@v5
 
       - name: Upload public artifact
+        if: steps.guard.outputs.deploy_pages == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: "./public"
 
       - name: Wait for artifact indexing
+        if: steps.guard.outputs.deploy_pages == 'true'
         run: sleep 4
 
       - name: Deploy to GitHub Pages
+        if: steps.guard.outputs.deploy_pages == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
 
       - name: Trigger Cloudflare Pages Rebuild (if CF_DEPLOY_HOOK set)
+        if: steps.guard.outputs.run_sync == 'true' && github.event_name != 'push'
         env:
           CF_DEPLOY_HOOK: ${{ secrets.CF_DEPLOY_HOOK }}
         run: |
