@@ -1736,7 +1736,7 @@ body.simple-mode .card-footer { border-top: none; padding-top: 0; flex-direction
 /* Admin Moderation & Approval Center */
 .mod-kpis {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
 }
 .mod-kpi {
@@ -1748,6 +1748,7 @@ body.simple-mode .card-footer { border-top: none; padding-top: 0; flex-direction
 }
 .mod-kpi strong { display: block; font-size: 19px; margin-top: 2px; }
 .mod-kpi.k-pend { border-color: rgba(217, 119, 6, 0.4); background: var(--amber-soft); color: #b45309; }
+.mod-kpi.k-corr { border-color: rgba(37, 99, 235, 0.4); background: var(--primary-soft); color: var(--primary); }
 .mod-kpi.k-app { border-color: rgba(22, 163, 74, 0.4); background: var(--green-soft); color: var(--green); }
 .mod-kpi.k-rej { border-color: rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.08); color: #dc2626; }
 body.dark .mod-kpi.k-pend { color: #fcd34d; }
@@ -1786,8 +1787,37 @@ body.dark .mod-kpi.k-rej { color: #fca5a5; }
   font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; text-transform: uppercase;
 }
 .mod-status-pill.pending { background: var(--amber-soft); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.35); }
+.mod-status-pill.corrected { background: var(--primary-soft); color: var(--primary); border: 1px solid rgba(37, 99, 235, 0.4); }
 .mod-status-pill.approved { background: var(--green-soft); color: var(--green); border: 1px solid rgba(22, 163, 74, 0.35); }
 .mod-status-pill.rejected { background: rgba(220, 38, 38, 0.1); color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.35); }
+.mod-bulk-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 11px;
+  background: var(--bg);
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  position: sticky;
+  top: 6px;
+  z-index: 15;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.mod-bulk-bar.has-sel {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.16);
+}
+.mod-sel-badge {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+}
 .mod-row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mod-tag-picker { display: flex; flex-wrap: wrap; gap: 6px; }
 .mod-tag-chip {

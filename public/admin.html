@@ -96,6 +96,7 @@
 
         <div class="mod-kpis">
           <div class="mod-kpi k-pend"><span>⏳ Pending Review</span><strong id="modPendCnt">--</strong></div>
+          <div class="mod-kpi k-corr"><span>📝 Corrected Ready</span><strong id="modCorrCnt">--</strong></div>
           <div class="mod-kpi k-app"><span>✅ Approved Live</span><strong id="modAppCnt">--</strong></div>
           <div class="mod-kpi k-rej"><span>🚫 Rejected / Hidden</span><strong id="modRejCnt">--</strong></div>
           <div class="mod-kpi"><span>📋 Total Posts</span><strong id="modTotCnt">--</strong></div>
@@ -104,6 +105,7 @@
         <div class="mod-toolbar">
           <div class="mod-tabs" id="modStatusTabs">
             <button type="button" class="tool-pill active" data-mod-st="pending">⏳ Pending (<span id="tabPendCnt">0</span>)</button>
+            <button type="button" class="tool-pill" data-mod-st="corrected">📝 Corrected (<span id="tabCorrCnt">0</span>)</button>
             <button type="button" class="tool-pill" data-mod-st="approved">✅ Approved (<span id="tabAppCnt">0</span>)</button>
             <button type="button" class="tool-pill" data-mod-st="rejected">🚫 Rejected (<span id="tabRejCnt">0</span>)</button>
             <button type="button" class="tool-pill" data-mod-st="all">📋 All Posts</button>
@@ -142,12 +144,17 @@
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 10px;background:var(--bg);border-radius:8px;border:1px solid var(--border)">
-          <label class="checkbox-row" style="font-size:12px;font-weight:600">
-            <input type="checkbox" id="chkModSelectAll" /> Select All Visible
-          </label>
+        <div class="mod-bulk-bar" id="modSelectionBar">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label class="checkbox-row" style="font-size:12px;font-weight:600">
+              <input type="checkbox" id="chkModSelectAll" /> Select All Visible
+            </label>
+            <span class="mod-sel-badge hidden" id="modSelBadge">✓ <span id="modSelCountText">0</span> Selected</span>
+            <button type="button" class="mini-btn hidden" id="btnBulkClear" title="Selection clear karein">✕ Clear</button>
+          </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-            <button type="button" class="mini-btn" id="btnBulkApprove" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.4)">✅ Approve Selected</button>
+            <button type="button" class="mini-btn" id="btnBulkApprove" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.45);font-weight:800">✅ Approve Selected (<span id="bulkAppCnt">0</span>)</button>
+            <button type="button" class="mini-btn" id="btnBulkCorrected" style="background:var(--primary-soft);color:var(--primary);border-color:rgba(37,99,235,.4);font-weight:700">📝 Mark Corrected</button>
             <button type="button" class="mini-btn del" id="btnBulkReject">🚫 Reject Selected</button>
             <button type="button" class="mini-btn" id="btnSmartAutoTagSel" title="Auto-detect accurate tags from title/domain for selected posts">🤖 Auto-Tag Selected</button>
             <select id="modBulkTagSel" class="tool-select" style="font-size:11.5px;padding:4px 8px">
@@ -326,6 +333,7 @@
           <div class="form-group">
             <label>Moderation Status</label>
             <select id="edStatus">
+              <option value="corrected">📝 Corrected (Corrected Tab — Select karke Approve karein)</option>
               <option value="approved">✅ Approved (Show on Public Website)</option>
               <option value="pending">⏳ Pending (Admin Panel Only)</option>
               <option value="rejected">🚫 Rejected (Hide Everywhere)</option>
@@ -473,8 +481,10 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn" id="btnEdReject" style="border-color:rgba(220,38,38,.4);color:#dc2626">🚫 Reject</button>
           <button type="button" class="btn btn-outline" id="btnEdSaveDraft">💾 Save Pending</button>
-          <button type="button" class="btn btn-outline" id="btnEdApproveLive">✅ Approve</button>
-          <button type="button" class="btn btn-primary" id="btnEdApproveNext">⚡ Approve &amp; Next Pending</button>
+          <button type="button" class="btn btn-outline" id="btnEdSaveCorrected" style="border-color:rgba(37,99,235,.45);color:var(--primary)">📝 Save to Corrected</button>
+          <button type="button" class="btn btn-primary" id="btnEdCorrectedNext">📝 Save Corrected &amp; Next →</button>
+          <button type="button" class="btn btn-outline" id="btnEdApproveLive" style="border-color:rgba(22,163,74,.45);color:var(--green)">✅ Approve Now</button>
+          <button type="button" class="btn btn-outline" id="btnEdApproveNext" style="border-color:rgba(22,163,74,.45);color:var(--green)">⚡ Approve &amp; Next</button>
         </div>
       </div>
     </div>
@@ -695,7 +705,7 @@
       function renderModQueue() {
         var list = getFilteredModItems();
         var wrap = document.getElementById('modQueueList');
-        document.getElementById('chkModSelectAll').checked = list.length > 0 && list.every(function(x){ return selectedIds.has(x.id); });
+        updateBulkSelectionUi(list);
         if (!list.length) {
           wrap.innerHTML = '<div class="hint" style="text-align:center;padding:24px">Is filter me koi post nahi hai.</div>';
           return;
@@ -741,6 +751,30 @@
         }).join('');
       }
 
+      function updateBulkSelectionUi(optList) {
+        var list = optList || getFilteredModItems();
+        var n = selectedIds.size;
+        var bar = document.getElementById('modSelectionBar');
+        var badge = document.getElementById('modSelBadge');
+        var clr = document.getElementById('btnBulkClear');
+        var txt = document.getElementById('modSelCountText');
+        var appCnt = document.getElementById('bulkAppCnt');
+        if (txt) txt.textContent = n;
+        if (appCnt) appCnt.textContent = n;
+        if (bar) bar.classList.toggle('has-sel', n > 0);
+        if (badge) badge.classList.toggle('hidden', n === 0);
+        if (clr) clr.classList.toggle('hidden', n === 0);
+        var chkAll = document.getElementById('chkModSelectAll');
+        if (chkAll) chkAll.checked = list.length > 0 && list.slice(0, 120).every(function(x){ return selectedIds.has(x.id); });
+      }
+
+      function switchModTab(status) {
+        modFilterStatus = status;
+        selectedIds.clear();
+        document.querySelectorAll('#modStatusTabs [data-mod-st]').forEach(function(x){ x.classList.toggle('active', x.dataset.modSt === modFilterStatus); });
+        renderModQueue();
+      }
+
       async function loadModerationQueue() {
         try {
           var res = await api('/api/moderation');
@@ -752,12 +786,15 @@
           var expEl = document.getElementById('expPendCnt');
           if (expEl) expEl.textContent = expPend;
           document.getElementById('chkStrictApproval').checked = res.requireApproval !== false;
-          var c = res.counts || { pending: 0, approved: 0, rejected: 0, total: 0 };
+          var c = res.counts || { pending: 0, corrected: 0, approved: 0, rejected: 0, total: 0 };
+          var corrCnt = c.corrected !== undefined ? c.corrected : modItems.filter(function(x){ return x.modStatus === 'corrected'; }).length;
           document.getElementById('modPendCnt').textContent = c.pending;
+          document.getElementById('modCorrCnt').textContent = corrCnt;
           document.getElementById('modAppCnt').textContent = c.approved;
           document.getElementById('modRejCnt').textContent = c.rejected;
           document.getElementById('modTotCnt').textContent = c.total;
           document.getElementById('tabPendCnt').textContent = c.pending;
+          document.getElementById('tabCorrCnt').textContent = corrCnt;
           document.getElementById('tabAppCnt').textContent = c.approved;
           document.getElementById('tabRejCnt').textContent = c.rejected;
           renderModQueue();
@@ -1131,11 +1168,14 @@
             body: JSON.stringify({ action: 'savePost', id: id, data: data })
           });
           await loadModerationQueue();
-          toast(targetStatus === 'approved' ? '✅ Post Approved & Published Live!' : (targetStatus === 'rejected' ? '🚫 Post Rejected.' : '💾 Draft saved in Pending.'));
+          toast(targetStatus === 'approved' ? '✅ Post Approved & Published Live!' : (targetStatus === 'corrected' ? '📝 Post Corrected tab me save ho gaya!' : (targetStatus === 'rejected' ? '🚫 Post Rejected.' : '💾 Draft saved in Pending.')));
           if (openNextPending) {
             var nextPend = modItems.find(function(x){ return x.modStatus === 'pending'; });
             if (nextPend) { openModEditor(nextPend.id); return; }
-            toast('🎉 Sabhi Pending posts review ho gaye!');
+            toast('🎉 Sabhi Pending posts review ho gaye! Ab Corrected tab me select karke Approve karein.');
+            if (targetStatus === 'corrected') switchModTab('corrected');
+          } else if (targetStatus === 'corrected') {
+            switchModTab('corrected');
           }
           document.getElementById('modalModEdit').classList.add('hidden');
         } catch (err) { toast(err.message); }
@@ -1153,6 +1193,8 @@
       document.getElementById('btnCloseModEdit').addEventListener('click', function(){ document.getElementById('modalModEdit').classList.add('hidden'); });
       document.getElementById('btnEdApproveLive').addEventListener('click', function(){ saveModEditor('approved', false); });
       document.getElementById('btnEdApproveNext').addEventListener('click', function(){ saveModEditor('approved', true); });
+      document.getElementById('btnEdSaveCorrected').addEventListener('click', function(){ saveModEditor('corrected', false); });
+      document.getElementById('btnEdCorrectedNext').addEventListener('click', function(){ saveModEditor('corrected', true); });
       document.getElementById('btnEdSaveDraft').addEventListener('click', function(){ saveModEditor('pending', false); });
       document.getElementById('btnEdReject').addEventListener('click', function(){ saveModEditor('rejected', false); });
       document.getElementById('btnEdPrev').addEventListener('click', function(){ stepEditorPost(-1); });
@@ -1161,9 +1203,7 @@
       document.getElementById('modStatusTabs').addEventListener('click', function(e){
         var b = e.target.closest('[data-mod-st]');
         if (!b) return;
-        modFilterStatus = b.dataset.modSt;
-        document.querySelectorAll('#modStatusTabs [data-mod-st]').forEach(function(x){ x.classList.toggle('active', x.dataset.modSt === modFilterStatus); });
-        renderModQueue();
+        switchModTab(b.dataset.modSt);
       });
       document.getElementById('modSearchInput').addEventListener('input', renderModQueue);
       document.getElementById('modCatFilter').addEventListener('change', renderModQueue);
@@ -1227,6 +1267,11 @@
         renderModQueue();
       });
 
+      document.getElementById('btnBulkClear').addEventListener('click', function(){
+        selectedIds.clear();
+        renderModQueue();
+      });
+
       async function doBulk(status) {
         var ids = Array.from(selectedIds);
         if (!ids.length) return toast('Pehle checkboxes se kam se kam 1 post select karein.');
@@ -1234,10 +1279,11 @@
           await api('/api/moderation', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'bulkStatus', ids: ids, status: status }) });
           selectedIds.clear();
           await loadModerationQueue();
-          toast('✅ Updated ' + ids.length + ' post(s) to ' + status);
+          toast(status === 'approved' ? '✅ ' + ids.length + ' post(s) Approved & Published Live!' : (status === 'corrected' ? '📝 ' + ids.length + ' post(s) moved to Corrected tab!' : '🚫 ' + ids.length + ' post(s) Rejected.'));
         } catch (err) { toast(err.message); }
       }
       document.getElementById('btnBulkApprove').addEventListener('click', function(){ doBulk('approved'); });
+      document.getElementById('btnBulkCorrected').addEventListener('click', function(){ doBulk('corrected'); });
       document.getElementById('btnBulkReject').addEventListener('click', function(){ doBulk('rejected'); });
 
       document.getElementById('chkStrictApproval').addEventListener('change', async function(e){
@@ -1251,6 +1297,7 @@
         var chk = e.target.closest('.mod-row-chk');
         if (chk) {
           if (chk.checked) selectedIds.add(chk.dataset.chkId); else selectedIds.delete(chk.dataset.chkId);
+          updateBulkSelectionUi();
           return;
         }
         var ed = e.target.closest('[data-mod-edit]');

@@ -3078,10 +3078,12 @@ try {
         $incPend = ($sess -and $req.QueryString["includePending"] -eq "1")
         $mapped = @($rawFeeds.items | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $false })
         $pendCnt = 0
+        $corrCnt = 0
         $appCnt  = 0
         $visList = New-Object System.Collections.Generic.List[object]
         foreach ($mItem in $mapped) {
           if ($mItem.modStatus -eq 'pending') { $pendCnt++ }
+          elseif ($mItem.modStatus -eq 'corrected') { $corrCnt++ }
           elseif ($mItem.modStatus -eq 'approved') { $appCnt++ }
           if ($incPend) { $visList.Add($mItem) }
           elseif ($mod.requireApproval) { if ($mItem.modStatus -eq 'approved') { $visList.Add($mItem) } }
@@ -3091,6 +3093,7 @@ try {
         foreach ($p in $rawFeeds.PSObject.Properties) { $outObj | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
         $outObj | Add-Member -NotePropertyName requireApproval -NotePropertyValue $mod.requireApproval -Force
         $outObj | Add-Member -NotePropertyName pendingCount -NotePropertyValue $pendCnt -Force
+        $outObj | Add-Member -NotePropertyName correctedCount -NotePropertyValue $corrCnt -Force
         $outObj | Add-Member -NotePropertyName approvedScrapedCount -NotePropertyValue $appCnt -Force
         $outObj | Add-Member -NotePropertyName items -NotePropertyValue ($visList.ToArray()) -Force
         $outObj | Add-Member -NotePropertyName count -NotePropertyValue $visList.Count -Force
@@ -3122,10 +3125,11 @@ try {
           $customs = @($cArr | ForEach-Object { $x = Apply-ModerationToItem $_ $mod.posts $true; $x | Add-Member -NotePropertyName _isCustom -NotePropertyValue $true -Force; $x })
           $all = @($scraped) + @($customs)
           $counts = @{
-            pending  = (@($all | Where-Object { $_.modStatus -eq 'pending' })).Count
-            approved = (@($all | Where-Object { $_.modStatus -eq 'approved' })).Count
-            rejected = (@($all | Where-Object { $_.modStatus -eq 'rejected' })).Count
-            total    = $all.Count
+            pending   = (@($all | Where-Object { $_.modStatus -eq 'pending' })).Count
+            corrected = (@($all | Where-Object { $_.modStatus -eq 'corrected' })).Count
+            approved  = (@($all | Where-Object { $_.modStatus -eq 'approved' })).Count
+            rejected  = (@($all | Where-Object { $_.modStatus -eq 'rejected' })).Count
+            total     = $all.Count
           }
           $detMapOut = @{}
           foreach ($k in $script:DetailsById.Keys) { $detMapOut[$k] = $script:DetailsById[$k] }
@@ -3142,7 +3146,7 @@ try {
             Write-ModerationState $mod
             Send-Json $ctx @{ ok = $true; requireApproval = $mod.requireApproval }
           } elseif ($body.action -eq "bulkStatus" -and $body.ids) {
-            $stVal = if ($body.status -in @('approved','pending','rejected')) { "$($body.status)" } else { "approved" }
+            $stVal = if ($body.status -in @('approved','pending','corrected','rejected')) { "$($body.status)" } else { "approved" }
             $nowIso = (Get-Date).ToString("o")
             $cnt = 0
             foreach ($idVal in $body.ids) {
@@ -3154,6 +3158,7 @@ try {
               $entry | Add-Member -NotePropertyName status -NotePropertyValue $stVal -Force
               $entry | Add-Member -NotePropertyName updatedAt -NotePropertyValue $nowIso -Force
               if ($stVal -eq 'approved') { $entry | Add-Member -NotePropertyName approvedAt -NotePropertyValue $nowIso -Force }
+              if ($stVal -eq 'corrected') { $entry | Add-Member -NotePropertyName correctedAt -NotePropertyValue $nowIso -Force }
               if ($body.tags -and @($body.tags).Count -gt 0) {
                 $tList = New-Object System.Collections.Generic.List[string]
                 foreach ($tv in @($body.tags)) { if ("$tv".Trim()) { $tList.Add("$tv".Trim()) } }
@@ -3167,7 +3172,7 @@ try {
           } elseif ($body.action -eq "savePost" -and $body.id -and $body.data) {
             $idStr = "$($body.id)"
             $d = $body.data
-            $stVal = if ($d.status -in @('approved','pending','rejected')) { "$($d.status)" } else { "approved" }
+            $stVal = if ($d.status -in @('approved','pending','corrected','rejected')) { "$($d.status)" } else { "approved" }
             $nowIso = (Get-Date).ToString("o")
             $prev = if ($mod.posts.PSObject.Properties[$idStr]) { $mod.posts.$idStr } else { [PSCustomObject]@{} }
             $entry = [PSCustomObject]@{}
@@ -3181,6 +3186,7 @@ try {
             elseif ($d.title) { $entry | Add-Member -NotePropertyName slug -NotePropertyValue (Get-PostSlug $d.title $idStr) -Force }
             $entry | Add-Member -NotePropertyName updatedAt -NotePropertyValue $nowIso -Force
             if ($stVal -eq 'approved') { $entry | Add-Member -NotePropertyName approvedAt -NotePropertyValue $nowIso -Force }
+            if ($stVal -eq 'corrected') { $entry | Add-Member -NotePropertyName correctedAt -NotePropertyValue $nowIso -Force }
             $mod.posts | Add-Member -NotePropertyName $idStr -NotePropertyValue $entry -Force
             Write-ModerationState $mod
             Send-Json $ctx @{ ok = $true; id = $idStr; entry = $entry }

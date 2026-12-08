@@ -499,6 +499,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
       const allRaw = Array.isArray(feeds.items) ? feeds.items : [];
       const mapped = allRaw.map(it => applyModerationToItem(it, mod.posts[it.id], false));
       const pendingCount = mapped.filter(it => it.modStatus === 'pending').length;
+      const correctedCount = mapped.filter(it => it.modStatus === 'corrected').length;
       const visible = (sess && url.searchParams.get('includePending') === '1')
         ? mapped
         : mapped.filter(it => mod.requireApproval ? it.modStatus === 'approved' : it.modStatus !== 'rejected');
@@ -506,6 +507,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
         ...feeds,
         requireApproval: mod.requireApproval,
         pendingCount,
+        correctedCount,
         approvedScrapedCount: mapped.filter(it => it.modStatus === 'approved').length,
         count: visible.length,
         items: visible,
@@ -857,6 +859,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
       const all = [...scrapedMerged, ...customMerged];
       const counts = {
         pending: all.filter(x => x.modStatus === 'pending').length,
+        corrected: all.filter(x => x.modStatus === 'corrected').length,
         approved: all.filter(x => x.modStatus === 'approved').length,
         rejected: all.filter(x => x.modStatus === 'rejected').length,
         total: all.length,
@@ -877,7 +880,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
         return json({ ok: true, requireApproval: mod.requireApproval });
       }
       if (body.action === 'bulkStatus' && Array.isArray(body.ids)) {
-        const status = ['approved', 'pending', 'rejected'].includes(body.status) ? body.status : 'approved';
+        const status = ['approved', 'pending', 'corrected', 'rejected'].includes(body.status) ? body.status : 'approved';
         const nowIso = new Date().toISOString();
         for (const id of body.ids) {
           if (!id) continue;
@@ -888,6 +891,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
             tags: Array.isArray(body.tags) && body.tags.length ? body.tags : (prev.tags || []),
             updatedAt: nowIso,
             ...(status === 'approved' ? { approvedAt: nowIso } : {}),
+            ...(status === 'corrected' ? { correctedAt: nowIso } : {}),
           };
         }
         await env.SDC_DATA.put('post_moderation_v1', JSON.stringify(mod));
@@ -896,7 +900,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
       if (body.action === 'savePost' && body.id && body.data) {
         const id = String(body.id);
         const d = body.data;
-        const status = ['approved', 'pending', 'rejected'].includes(d.status) ? d.status : 'approved';
+        const status = ['approved', 'pending', 'corrected', 'rejected'].includes(d.status) ? d.status : 'approved';
         const nowIso = new Date().toISOString();
         mod.posts[id] = {
           ...(mod.posts[id] || {}),
@@ -906,6 +910,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
           slug: d.slug ? makePostSlug(d.slug, id) : (d.title ? makePostSlug(d.title, id) : ''),
           updatedAt: nowIso,
           ...(status === 'approved' ? { approvedAt: nowIso } : {}),
+          ...(status === 'corrected' ? { correctedAt: nowIso } : {}),
         };
         await env.SDC_DATA.put('post_moderation_v1', JSON.stringify(mod));
         return json({ ok: true, id, entry: mod.posts[id] });
