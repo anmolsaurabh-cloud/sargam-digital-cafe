@@ -90,7 +90,7 @@
               <input type="checkbox" id="chkStrictApproval" checked />
               <span>🛡️ Strict Manual Approval (Pending Hidden from Public)</span>
             </label>
-            <button class="btn btn-primary" id="btnOpenAddCustom">+ Add Custom Post</button>
+            <button type="button" class="btn btn-primary" id="btnOpenAddCustom">+ Create New Post</button>
           </div>
         </div>
 
@@ -124,17 +124,50 @@
               <option value="bihar_special">Special Bihar</option>
               <option value="govt_portals">Govt Portals</option>
             </select>
+            <select id="modHealthFilter" class="tool-select">
+              <option value="all">All Health</option>
+              <option value="ready">✅ Ready to Publish</option>
+              <option value="needs_review">⚠️ Needs Review / Missing Link</option>
+              <option value="closing_soon">🔥 Closing Soon</option>
+              <option value="expired">⏰ Expired / Old</option>
+              <option value="bihar">📍 Bihar Priority</option>
+              <option value="duplicate">👯 Possible Duplicates</option>
+            </select>
+            <select id="modSortSelect" class="tool-select">
+              <option value="newest">Sort: Newest First</option>
+              <option value="bihar">Sort: Bihar First</option>
+              <option value="closing">Sort: Closing Soon</option>
+              <option value="title">Sort: Title A-Z</option>
+            </select>
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 10px;background:var(--bg);border-radius:8px;border:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 10px;background:var(--bg);border-radius:8px;border:1px solid var(--border)">
           <label class="checkbox-row" style="font-size:12px;font-weight:600">
             <input type="checkbox" id="chkModSelectAll" /> Select All Visible
           </label>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <button type="button" class="mini-btn" id="btnBulkApprove" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.4)">✅ Approve Selected</button>
             <button type="button" class="mini-btn del" id="btnBulkReject">🚫 Reject Selected</button>
-            <button type="button" class="mini-btn" id="btnRefreshModQueue">↻ Refresh List</button>
+            <button type="button" class="mini-btn" id="btnSmartAutoTagSel" title="Auto-detect accurate tags from title/domain for selected posts">🤖 Auto-Tag Selected</button>
+            <select id="modBulkTagSel" class="tool-select" style="font-size:11.5px;padding:4px 8px">
+              <option value="">-- Bulk Tag --</option>
+              <option value="upcoming_form">📢 Upcoming Form</option>
+              <option value="jobs">💼 Jobs / Vacancy</option>
+              <option value="admit_card">🎫 Admit Card</option>
+              <option value="exam_date">📅 Exam Date</option>
+              <option value="result">📊 Result</option>
+              <option value="answer_key">🔑 Answer Key</option>
+              <option value="result_news">📰 Result News</option>
+              <option value="admission">🎓 Admission</option>
+              <option value="scholarship">💰 Scholarship</option>
+              <option value="govt_scheme">🏛️ Govt Scheme</option>
+              <option value="bihar_special">🗺️ Bihar Special</option>
+              <option value="offline_form">📝 Offline Form</option>
+            </select>
+            <button type="button" class="mini-btn" id="btnBulkApplyTag">🏷️ Tag Selected</button>
+            <button type="button" class="mini-btn del" id="btnSmartRejectExpired" title="Hide all expired pending posts">🧹 Reject Expired (<span id="expPendCnt">0</span>)</button>
+            <button type="button" class="mini-btn" id="btnRefreshModQueue">↻ Refresh</button>
           </div>
         </div>
 
@@ -268,6 +301,11 @@
       <div class="modal-body" style="gap:12px">
         <input type="hidden" id="edPostId" />
 
+        <div class="smart-audit-bar ok" id="edSmartAudit">
+          <span id="edSmartAuditText">🤖 Smart Assistant: Checking post quality...</span>
+          <button type="button" class="mini-btn" id="btnEdSmartFix" style="background:var(--primary);color:#fff;border-color:var(--primary)">✨ Smart Auto-Fix &amp; Suggest Tags</button>
+        </div>
+
         <div class="form-row">
           <div class="form-group">
             <label>Primary Section (Main Tab)</label>
@@ -328,18 +366,71 @@
         <div class="form-group"><label>Eligibility / Qualification</label><input type="text" id="edEligibility" /></div>
 
         <div class="form-row">
-          <div class="form-group"><label>Official Website URL</label><input type="url" id="edOfficialUrl" /></div>
-          <div class="form-group"><label>Direct Apply / Admit / Result URL</label><input type="url" id="edApplyUrl" /></div>
+          <div class="form-group">
+            <label>Official Website URL</label>
+            <div class="url-input-wrap">
+              <input type="url" id="edOfficialUrl" placeholder="https://example.gov.in/" />
+              <button type="button" class="btn-url-test" data-test-input="edOfficialUrl">↗ Test</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Direct Apply / Admit / Result URL</label>
+            <div class="url-input-wrap">
+              <input type="url" id="edApplyUrl" placeholder="https://example.gov.in/apply" />
+              <button type="button" class="btn-url-test" data-test-input="edApplyUrl">↗ Test</button>
+            </div>
+          </div>
         </div>
 
         <div class="form-row">
-          <div class="form-group"><label>Notification PDF URL</label><input type="url" id="edNotifUrl" /></div>
-          <div class="form-group"><label>Candidate Login URL</label><input type="url" id="edLoginUrl" /></div>
+          <div class="form-group">
+            <label>Notification PDF URL</label>
+            <div class="url-input-wrap">
+              <input type="url" id="edNotifUrl" placeholder="https://.../notice.pdf" />
+              <button type="button" class="btn-url-test" data-test-input="edNotifUrl">↗ Test</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Candidate Login URL</label>
+            <div class="url-input-wrap">
+              <input type="url" id="edLoginUrl" placeholder="https://.../login" />
+              <button type="button" class="btn-url-test" data-test-input="edLoginUrl">↗ Test</button>
+            </div>
+          </div>
         </div>
 
         <div class="form-row">
-          <div class="form-group"><label>Fee Payment URL</label><input type="url" id="edPayUrl" /></div>
-          <div class="form-group"><label>Exam City / Answer Key / Objection URL</label><input type="url" id="edExtraUrl" /></div>
+          <div class="form-group">
+            <label>Fee Payment URL</label>
+            <div class="url-input-wrap">
+              <input type="url" id="edPayUrl" placeholder="https://.../payment" />
+              <button type="button" class="btn-url-test" data-test-input="edPayUrl">↗ Test</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Exam City / Answer Key / Objection URL</label>
+            <div class="url-input-wrap">
+              <input type="url" id="edExtraUrl" placeholder="https://.../exam-city-or-answer-key" />
+              <button type="button" class="btn-url-test" data-test-input="edExtraUrl">↗ Test</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="extra-links-box" id="edExtraLinksBox">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+            <strong style="font-size:12.5px">🔗 Additional / Custom URLs (Naye Links Add Ya Edit Karein)</strong>
+            <button type="button" class="mini-btn" id="btnAddExtraLinkRow" style="background:var(--primary);color:#fff;border-color:var(--primary)">+ Add Custom URL</button>
+          </div>
+          <div class="extra-links-presets">
+            <span style="font-size:11px;color:var(--text-muted)">Quick Add:</span>
+            <button type="button" class="mini-btn" data-preset-link="Apply Online (Server 2)">+ Apply Server 2</button>
+            <button type="button" class="mini-btn" data-preset-link="Download Syllabus PDF">+ Syllabus PDF</button>
+            <button type="button" class="mini-btn" data-preset-link="Download Pre Result">+ Pre Result</button>
+            <button type="button" class="mini-btn" data-preset-link="Download Merit List PDF">+ Merit List</button>
+            <button type="button" class="mini-btn" data-preset-link="Exam Schedule Notice">+ Exam Schedule</button>
+            <button type="button" class="mini-btn" data-preset-link="Counselling / Allotment">+ Counselling</button>
+          </div>
+          <div id="edExtraLinksList" style="display:flex;flex-direction:column;gap:6px"></div>
         </div>
 
         <div class="form-group">
@@ -369,11 +460,16 @@
         </div>
       </div>
       <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <a class="btn btn-outline" id="edPreviewLink" href="./" target="_blank" rel="noopener">🌐 View Post Page ↗</a>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="mini-btn" id="btnEdPrev" title="Previous post">← Prev</button>
+          <button type="button" class="mini-btn" id="btnEdNext" title="Next post">Next →</button>
+          <a class="btn btn-outline" id="edPreviewLink" href="./" target="_blank" rel="noopener">🌐 View Post ↗</a>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn" id="btnEdReject" style="border-color:rgba(220,38,38,.4);color:#dc2626">🚫 Reject</button>
           <button type="button" class="btn btn-outline" id="btnEdSaveDraft">💾 Save Pending</button>
-          <button type="button" class="btn btn-primary" id="btnEdApproveLive">✅ Approve &amp; Publish Live</button>
+          <button type="button" class="btn btn-outline" id="btnEdApproveLive">✅ Approve</button>
+          <button type="button" class="btn btn-primary" id="btnEdApproveNext">⚡ Approve &amp; Next Pending</button>
         </div>
       </div>
     </div>
@@ -414,6 +510,60 @@
         if (Array.isArray(v)) return v;
         if (typeof v === 'string' && v.trim()) return [v.trim()];
         return [];
+      }
+      var editorExtraLinks = [];
+      var approvedNormSet = new Set();
+
+      function normTitleKey(t) {
+        return String(t || '').toLowerCase().replace(/\b(20\d{2}|advt|notice|official|bihar|online|form)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+      }
+
+      function normalizeUrlStr(u) {
+        var s = String(u || '').trim();
+        if (!s) return '';
+        if (!/^(https?:\/\/|\.\/|\/)/i.test(s)) s = 'https://' + s;
+        return s;
+      }
+
+      function extractHost(u) {
+        var m = String(u || '').match(/^https?:\/\/([^/:?#]+)/i);
+        return m ? m[1].toLowerCase().replace(/^www\./, '') : '';
+      }
+
+      function inferSmartTags(it) {
+        var txt = ((it.title || '') + ' ' + (it.summary || '') + ' ' + (it.officialDomain || '') + ' ' + (it.category || '')).toLowerCase();
+        var s = new Set();
+        if (/admit\s*card|hall\s*ticket|call\s*letter|pravesh\s*patra/i.test(txt) || it.category === 'admit_cards') s.add('admit_card');
+        if (/exam\s*date|exam\s*city|exam\s*schedule|mains\s*exam|pre\s*exam|cbt\s*date/i.test(txt)) s.add('exam_date');
+        if (/answer\s*key|response\s*sheet|model\s*key/i.test(txt) || it.category === 'answer_keys') s.add('answer_key');
+        if (/\bresult\b|merit\s*list|score\s*card|cut\s*off|final\s*list/i.test(txt) || it.category === 'results') {
+          s.add('result');
+          if (/news|notice|update|schedule|cut\s*off/i.test(txt)) s.add('result_news');
+        }
+        if (/upcoming|soon|short\s*notice/i.test(txt)) s.add('upcoming_form');
+        if (/recruitment|vacancy|bharti|constable|clerk|officer|assistant|teacher|tre\b|jobs?/i.test(txt) || it.category === 'forms') s.add('jobs');
+        if (/admission|counselling|entrance|neet|jee|b\.?ed|d\.?el\.?ed|cet|university/i.test(txt) || it.category === 'admission' || it.category === 'universities') s.add('admission');
+        if (/scholarship|post\s*matric|medhasoft|nsp|fellowship/i.test(txt) || it.category === 'scholarships') s.add('scholarship');
+        if (/yojana|scheme|pm\s*kisan|ayushman|ration|awas|pension|rtps|caste|income|residence/i.test(txt) || it.category === 'schemes' || it.category === 'govt_portals') s.add('govt_scheme');
+        if (/offline\s*form/i.test(txt) || it.category === 'offline_forms') s.add('offline_form');
+        if (it.isBihar || /bihar|patna|bpsc|bssc|csbc|btsc|lrc|bppsc|bceceb|magadh|ppu|lnmu|vksu|brabu|tmbu|bseb|biharboard/i.test(txt)) s.add('bihar_special');
+        return Array.from(s);
+      }
+
+      function analyzeModItem(it) {
+        var expired = (it.daysLeft !== null && it.daysLeft !== undefined && Number(it.daysLeft) < 0) || /\(closed\)/i.test(String(it.lastDate || ''));
+        var closingSoon = !expired && Boolean(it.closingSoon || (it.daysLeft !== null && it.daysLeft !== undefined && Number(it.daysLeft) >= 0 && Number(it.daysLeft) <= 5));
+        var primaryUrl = it.applyUrl || it.url || it.officialUrl || '';
+        var missingUrl = !primaryUrl || !/^https?:\/\//i.test(primaryUrl);
+        var host = extractHost(it.officialUrl || primaryUrl);
+        var isGov = /\.(gov\.in|nic\.in|ac\.in|org\.in|edu\.in|gov)$/i.test(host) || /(nta|upsc|ssc|ibps|rrb|csbc|bpsc|bssc|bcece|cbse|sbi|rbi)/i.test(host);
+        var hasPdf = Boolean(it.notifUrl || /\.pdf(\?|$)/i.test(primaryUrl));
+        var tags = normTags(it.tags);
+        var normT = normTitleKey(it.title);
+        var possibleDup = it.modStatus !== 'approved' && normT.length > 10 && approvedNormSet.has(normT);
+        var needsReview = expired || missingUrl || tags.length === 0;
+        var ready = !expired && !missingUrl && tags.length > 0;
+        return { expired: expired, closingSoon: closingSoon, missingUrl: missingUrl, isGov: isGov, hasPdf: hasPdf, possibleDup: possibleDup, needsReview: needsReview, ready: ready, primaryUrl: primaryUrl };
       }
 
       var SECTIONS = [
@@ -503,15 +653,38 @@
       function getFilteredModItems() {
         var q = (document.getElementById('modSearchInput').value || '').trim().toLowerCase();
         var catF = document.getElementById('modCatFilter').value || 'all';
-        return modItems.filter(function(it){
+        var hF = document.getElementById('modHealthFilter').value || 'all';
+        var sortBy = document.getElementById('modSortSelect').value || 'newest';
+        var arr = modItems.filter(function(it){
           if (modFilterStatus !== 'all' && it.modStatus !== modFilterStatus) return false;
           if (catF !== 'all' && it.category !== catF) return false;
+          var h = analyzeModItem(it);
+          if (hF === 'ready' && !h.ready) return false;
+          if (hF === 'needs_review' && !h.needsReview) return false;
+          if (hF === 'closing_soon' && !h.closingSoon) return false;
+          if (hF === 'expired' && !h.expired) return false;
+          if (hF === 'bihar' && !it.isBihar) return false;
+          if (hF === 'duplicate' && !h.possibleDup) return false;
           if (q) {
             var hay = (it.title + ' ' + (it.advtNo || '') + ' ' + (it.officialDomain || '') + ' ' + normTags(it.tags).join(' ')).toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
         });
+        arr.sort(function(a, b){
+          if (sortBy === 'title') return String(a.title || '').localeCompare(String(b.title || ''));
+          if (sortBy === 'bihar') {
+            var db = (b.isBihar ? 1 : 0) - (a.isBihar ? 1 : 0);
+            if (db !== 0) return db;
+          }
+          if (sortBy === 'closing') {
+            var da = (a.daysLeft !== null && a.daysLeft !== undefined && Number(a.daysLeft) >= 0) ? Number(a.daysLeft) : 9999;
+            var dbb = (b.daysLeft !== null && b.daysLeft !== undefined && Number(b.daysLeft) >= 0) ? Number(b.daysLeft) : 9999;
+            if (da !== dbb) return da - dbb;
+          }
+          return Number(b.sortTs || 0) - Number(a.sortTs || 0);
+        });
+        return arr;
       }
 
       function renderModQueue() {
@@ -525,6 +698,18 @@
         wrap.innerHTML = list.slice(0, 120).map(function(it){
           var tagsHtml = normTags(it.tags).map(function(t){ return '<span class="post-tag-badge">' + esc(TAG_MAP[t] || t) + '</span>'; }).join('');
           var st = it.modStatus || 'pending';
+          var h = analyzeModItem(it);
+          var healthBadges = '';
+          if (h.expired) healthBadges += '<span class="smart-pill expired">⏰ Expired</span>';
+          else if (h.closingSoon) healthBadges += '<span class="smart-pill soon">🔥 Closing Soon</span>';
+          else if (h.ready) healthBadges += '<span class="smart-pill ready">✅ Ready</span>';
+          if (h.missingUrl) healthBadges += '<span class="smart-pill warn">⚠️ Missing URL</span>';
+          else if (h.isGov) healthBadges += '<span class="smart-pill ready">🏛️ Official</span>';
+          if (h.hasPdf) healthBadges += '<span class="smart-pill">📄 PDF</span>';
+          if (h.possibleDup) healthBadges += '<span class="smart-pill dup">👯 Possible Dup</span>';
+          var exCount = Array.isArray(it.extraLinks) ? it.extraLinks.length : 0;
+          if (exCount > 0) healthBadges += '<span class="smart-pill">🔗 +' + exCount + ' Link(s)</span>';
+
           return '<div class="mod-row" data-mod-id="' + esc(it.id) + '">' +
             '<div class="mod-row-left">' +
               '<input type="checkbox" class="mod-row-chk" data-chk-id="' + esc(it.id) + '" ' + (selectedIds.has(it.id)?'checked':'') + ' style="margin-top:4px" />' +
@@ -536,12 +721,14 @@
                   (it.officialDomain ? '<span>🌐 ' + esc(it.officialDomain) + '</span>' : '') +
                   (it.lastDate ? '<span>⏳ ' + esc(it.lastDate) + '</span>' : '') +
                   (it._isCustom ? '<span>📌 Curated</span>' : '<span>🤖 Scraped</span>') +
+                  healthBadges +
                 '</div>' +
                 (tagsHtml ? '<div class="card-tags-row">' + tagsHtml + '</div>' : '') +
               '</div>' +
             '</div>' +
             '<div class="mod-row-actions">' +
-              '<button type="button" class="mini-btn" data-mod-edit="' + esc(it.id) + '">✏️ Edit &amp; Approve</button>' +
+              (h.primaryUrl ? '<a class="mini-btn" href="' + esc(h.primaryUrl) + '" target="_blank" rel="noopener" title="Verify Link">🔗 Open ↗</a>' : '') +
+              '<button type="button" class="mini-btn" data-mod-edit="' + esc(it.id) + '">✏️ Edit &amp; URLs</button>' +
               (st !== 'approved' ? '<button type="button" class="mini-btn" data-mod-quick="' + esc(it.id) + '" data-st="approved" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.4)">✅ Approve</button>' : '') +
               (st !== 'rejected' ? '<button type="button" class="mini-btn del" data-mod-quick="' + esc(it.id) + '" data-st="rejected">🚫 Reject</button>' : '') +
             '</div>' +
@@ -555,6 +742,10 @@
           modItems = res.items || [];
           modDetails = res.detailsMap || {};
           modOverrides = res.overrides || {};
+          approvedNormSet = new Set(modItems.filter(function(x){ return x.modStatus === 'approved'; }).map(function(x){ return normTitleKey(x.title); }).filter(Boolean));
+          var expPend = modItems.filter(function(x){ return x.modStatus === 'pending' && analyzeModItem(x).expired; }).length;
+          var expEl = document.getElementById('expPendCnt');
+          if (expEl) expEl.textContent = expPend;
           document.getElementById('chkStrictApproval').checked = res.requireApproval !== false;
           var c = res.counts || { pending: 0, approved: 0, rejected: 0, total: 0 };
           document.getElementById('modPendCnt').textContent = c.pending;
@@ -567,6 +758,99 @@
           renderModQueue();
         } catch (err) {
           document.getElementById('modQueueList').innerHTML = '<div class="auth-err">' + esc(err.message) + '</div>';
+        }
+      }
+
+      function renderEditorExtraLinks() {
+        var box = document.getElementById('edExtraLinksList');
+        if (!editorExtraLinks.length) {
+          box.innerHTML = '<div class="hint" style="font-size:11.5px">Koi extra link add nahi hai. Upar "+ Add Custom URL" ya Quick Add button dabayein.</div>';
+          return;
+        }
+        box.innerHTML = editorExtraLinks.map(function(lk, idx){
+          return '<div class="extra-link-row" data-ex-idx="' + idx + '">' +
+            '<input type="text" class="ex-lbl" placeholder="Button Name (e.g. Syllabus PDF)" value="' + esc(lk.label || '') + '" />' +
+            '<input type="url" class="ex-url" placeholder="https://example.gov.in/..." value="' + esc(lk.url || '') + '" />' +
+            '<button type="button" class="btn-url-test" data-ex-test="' + idx + '">↗ Test</button>' +
+            '<button type="button" class="mini-btn del" data-ex-del="' + idx + '">✕</button>' +
+          '</div>';
+        }).join('');
+      }
+
+      function syncExtraLinksFromDom() {
+        var rows = document.querySelectorAll('#edExtraLinksList .extra-link-row');
+        editorExtraLinks = Array.from(rows).map(function(r){
+          return {
+            label: (r.querySelector('.ex-lbl').value || '').trim(),
+            url: (r.querySelector('.ex-url').value || '').trim()
+          };
+        });
+      }
+
+      document.getElementById('edExtraLinksList').addEventListener('input', function(){ syncExtraLinksFromDom(); updateEditorAudit(); });
+      document.getElementById('edExtraLinksList').addEventListener('click', function(e){
+        var del = e.target.closest('[data-ex-del]');
+        if (del) {
+          syncExtraLinksFromDom();
+          editorExtraLinks.splice(Number(del.dataset.exDel), 1);
+          renderEditorExtraLinks();
+          updateEditorAudit();
+          return;
+        }
+        var tst = e.target.closest('[data-ex-test]');
+        if (tst) {
+          syncExtraLinksFromDom();
+          var lk = editorExtraLinks[Number(tst.dataset.exTest)];
+          var u = normalizeUrlStr(lk && lk.url);
+          if (!u) return toast('Pehle is row me URL daalein.');
+          window.open(u, '_blank', 'noopener');
+        }
+      });
+
+      document.getElementById('btnAddExtraLinkRow').addEventListener('click', function(){
+        syncExtraLinksFromDom();
+        editorExtraLinks.push({ label: '', url: '' });
+        renderEditorExtraLinks();
+      });
+      document.querySelectorAll('#edExtraLinksBox [data-preset-link]').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          syncExtraLinksFromDom();
+          editorExtraLinks.push({ label: btn.dataset.presetLink, url: '' });
+          renderEditorExtraLinks();
+        });
+      });
+      document.querySelectorAll('#modalModEdit [data-test-input]').forEach(function(btn){
+        btn.addEventListener('click', function(){
+          var inp = document.getElementById(btn.dataset.testInput);
+          var u = normalizeUrlStr(inp && inp.value);
+          if (!u) return toast('Pehle is field me valid URL daalein.');
+          window.open(u, '_blank', 'noopener');
+        });
+      });
+
+      function updateEditorAudit() {
+        var bar = document.getElementById('edSmartAudit');
+        var txt = document.getElementById('edSmartAuditText');
+        if (!bar || !txt) return;
+        var issues = [];
+        var t = document.getElementById('edTitle').value.trim();
+        var ld = document.getElementById('edLastDate').value.trim();
+        var appU = document.getElementById('edApplyUrl').value.trim();
+        var offU = document.getElementById('edOfficialUrl').value.trim();
+        var notU = document.getElementById('edNotifUrl').value.trim();
+        syncExtraLinksFromDom();
+        var hasExtra = editorExtraLinks.some(function(x){ return normalizeUrlStr(x.url); });
+        if (!t) issues.push('Title missing');
+        if (!appU && !offU && !hasExtra) issues.push('Koi Official/Apply URL nahi hai');
+        if (!notU && !hasExtra) issues.push('Notice PDF/Extra link missing');
+        if (/\(closed\)/i.test(ld)) issues.push('Last Date Closed/Expired dikh rahi hai');
+        if (editorTags.size === 0) issues.push('Kam se kam 1 Tag select karein');
+        if (issues.length) {
+          bar.className = 'smart-audit-bar warn';
+          txt.textContent = '⚠️ Smart Audit: ' + issues.join(' • ');
+        } else {
+          bar.className = 'smart-audit-bar ok';
+          txt.textContent = '✅ Smart Audit Passed: Title, URLs aur ' + editorTags.size + ' Tag(s) ready to publish!';
         }
       }
 
@@ -584,15 +868,40 @@
         var tid = b.dataset.edTag;
         if (editorTags.has(tid)) editorTags.delete(tid); else editorTags.add(tid);
         renderEditorTags();
+        updateEditorAudit();
       });
 
       function openModEditor(itemId) {
+        if (itemId === '__new__') {
+          document.getElementById('edPostId').value = '__new__';
+          document.getElementById('edModalHeading').textContent = '➕ Create & Publish New Post (Unlimited URLs & Tags)';
+          document.getElementById('edHeaderStatus').textContent = 'NEW POST';
+          document.getElementById('edCategory').value = 'forms';
+          document.getElementById('edStatus').value = 'approved';
+          ['edTitle','edSlug','edAdvtNo','edStartDate','edLastDate','edTotalPost','edDomain','edFee','edAge','edEligibility','edOfficialUrl','edApplyUrl','edNotifUrl','edLoginUrl','edPayUrl','edExtraUrl','edShortInfo','edHowToApply','edReqDocs','edOptDocs'].forEach(function(fid){
+            document.getElementById(fid).value = '';
+          });
+          document.getElementById('edIsBihar').checked = false;
+          document.getElementById('edPinned').checked = false;
+          document.getElementById('edPreviewLink').classList.add('hidden');
+          document.getElementById('btnEdPrev').classList.add('hidden');
+          document.getElementById('btnEdNext').classList.add('hidden');
+          document.getElementById('btnEdApproveNext').classList.add('hidden');
+          editorTags = new Set(['jobs']);
+          editorExtraLinks = [];
+          renderEditorTags();
+          renderEditorExtraLinks();
+          updateEditorAudit();
+          document.getElementById('modalModEdit').classList.remove('hidden');
+          return;
+        }
         var it = modItems.find(function(x){ return x.id === itemId; });
         if (!it) return;
         var det = modDetails[itemId] || {};
         var ov = modOverrides[itemId] || {};
         document.getElementById('edPostId').value = itemId;
         document.getElementById('edModalHeading').textContent = 'Edit & Approve: ' + it.title;
+        document.getElementById('edHeaderStatus').textContent = (it.modStatus || 'pending').toUpperCase();
         document.getElementById('edCategory').value = it.category || 'forms';
         document.getElementById('edStatus').value = it.modStatus || 'pending';
         document.getElementById('edTitle').value = it.title || '';
@@ -605,11 +914,11 @@
         document.getElementById('edFee').value = it.fee || (Array.isArray(det.fees) ? det.fees.join(' | ') : '');
         document.getElementById('edAge').value = it.ageLimit || (Array.isArray(det.ageLimit) ? det.ageLimit.join(' | ') : '');
         document.getElementById('edEligibility').value = it.eligibility || (Array.isArray(det.eligibility) ? det.eligibility.join(' | ') : '');
-        document.getElementById('edOfficialUrl').value = it.officialUrl || det.officialUrl || '';
-        document.getElementById('edApplyUrl').value = it.applyUrl || it.url || det.applyUrl || '';
-        document.getElementById('edNotifUrl').value = it.notifUrl || det.notificationUrl || '';
-        document.getElementById('edLoginUrl').value = it.loginUrl || det.loginUrl || '';
-        document.getElementById('edPayUrl').value = it.paymentUrl || det.paymentUrl || '';
+        document.getElementById('edOfficialUrl').value = (ov.officialUrl !== undefined ? ov.officialUrl : (it.officialUrl || det.officialUrl || ''));
+        document.getElementById('edApplyUrl').value = (ov.applyUrl !== undefined ? ov.applyUrl : (it.applyUrl || it.url || det.applyUrl || ''));
+        document.getElementById('edNotifUrl').value = (ov.notifUrl !== undefined ? ov.notifUrl : (it.notifUrl || det.notificationUrl || ''));
+        document.getElementById('edLoginUrl').value = (ov.loginUrl !== undefined ? ov.loginUrl : (it.loginUrl || det.loginUrl || ''));
+        document.getElementById('edPayUrl').value = (ov.paymentUrl !== undefined ? ov.paymentUrl : (it.paymentUrl || det.paymentUrl || ''));
         document.getElementById('edExtraUrl').value = it.answerKeyUrl || it.examCityUrl || it.objectionUrl || '';
         document.getElementById('edShortInfo').value = ov.shortInfo || det.shortInfo || it.summary || '';
         var howArr = (Array.isArray(ov.howToApply) && ov.howToApply.length) ? ov.howToApply : (Array.isArray(det.howToApply) ? det.howToApply : []);
@@ -620,17 +929,88 @@
         document.getElementById('edOptDocs').value = optArr.map(function(o){ return typeof o === 'string' ? o : (o.name + (o.reason ? ' | ' + o.reason : '')); }).join('\n');
         document.getElementById('edIsBihar').checked = Boolean(it.isBihar);
         document.getElementById('edPinned').checked = Boolean(it.pinned);
+        document.getElementById('edPreviewLink').classList.remove('hidden');
         document.getElementById('edPreviewLink').href = './post/' + encodeURIComponent(it.slug || it.id);
+        document.getElementById('btnEdPrev').classList.remove('hidden');
+        document.getElementById('btnEdNext').classList.remove('hidden');
+        document.getElementById('btnEdApproveNext').classList.remove('hidden');
 
+        var rawEx = Array.isArray(ov.extraLinks) ? ov.extraLinks : (Array.isArray(it.extraLinks) ? it.extraLinks : []);
+        editorExtraLinks = rawEx.map(function(l){ return { label: l.label || '', url: l.url || '' }; });
         editorTags = new Set(normTags(it.tags));
         renderEditorTags();
+        renderEditorExtraLinks();
+        updateEditorAudit();
         document.getElementById('modalModEdit').classList.remove('hidden');
       }
 
-      async function saveModEditor(targetStatus) {
+      document.getElementById('btnEdSmartFix').addEventListener('click', function(){
+        var rawT = document.getElementById('edTitle').value.trim();
+        var cleanT = rawT.replace(/^(sarkari\s*result|official\s*notice|latest\s*update)\s*[:\-–]\s*/i, '').replace(/\s{2,}/g, ' ').trim();
+        document.getElementById('edTitle').value = cleanT;
+        if (!document.getElementById('edSlug').value.trim() && cleanT) {
+          document.getElementById('edSlug').value = cleanT.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 75);
+        }
+        if (!document.getElementById('edAdvtNo').value.trim()) {
+          var am = cleanT.match(/\b(?:advt\.?|no\.?)\s*[:\-]?\s*([A-Z0-9\/\-]{2,18})/i);
+          if (am) document.getElementById('edAdvtNo').value = am[1];
+        }
+        var uHost = extractHost(document.getElementById('edOfficialUrl').value || document.getElementById('edApplyUrl').value);
+        if (!document.getElementById('edDomain').value.trim() && uHost) {
+          document.getElementById('edDomain').value = uHost;
+        }
+        var suggested = inferSmartTags({
+          title: cleanT,
+          summary: document.getElementById('edShortInfo').value,
+          officialDomain: document.getElementById('edDomain').value,
+          category: document.getElementById('edCategory').value,
+          isBihar: document.getElementById('edIsBihar').checked
+        });
+        suggested.forEach(function(tg){ editorTags.add(tg); });
+        if (suggested.includes('bihar_special')) document.getElementById('edIsBihar').checked = true;
+        if (!document.getElementById('edHowToApply').value.trim()) {
+          var domName = document.getElementById('edDomain').value.trim() || 'the official website';
+          document.getElementById('edHowToApply').value = [
+            'Visit official portal (' + domName + ') using the direct verified link above.',
+            'Open the official notification PDF and verify eligibility, dates, and instructions.',
+            'Complete registration/login, fill required details carefully, and upload documents.',
+            'Submit final form / download admit card or result PDF for future reference.'
+          ].join('\n');
+        }
+        if (!document.getElementById('edReqDocs').value.trim()) {
+          document.getElementById('edReqDocs').value = [
+            'Valid Photo ID Proof (Aadhaar Card / PAN / Voter ID)',
+            'Recent Passport Size Color Photographs & Signature',
+            'Required Academic Marksheets & Certificates',
+            'Active Mobile Number & Email ID'
+          ].join('\n');
+        }
+        renderEditorTags();
+        updateEditorAudit();
+        toast('✨ Smart Auto-Fix applied! Tags aur details verify karein.');
+      });
+
+      ['edTitle','edLastDate','edApplyUrl','edOfficialUrl','edNotifUrl'].forEach(function(fid){
+        var el = document.getElementById(fid);
+        if (el) el.addEventListener('input', updateEditorAudit);
+      });
+
+      async function saveModEditor(targetStatus, openNextPending) {
         var id = document.getElementById('edPostId').value;
         var cat = document.getElementById('edCategory').value;
-        var extraU = document.getElementById('edExtraUrl').value.trim();
+        var titleVal = document.getElementById('edTitle').value.trim();
+        if (!titleVal) return toast('Post Title zaruri hai.');
+        syncExtraLinksFromDom();
+        var cleanExtraLinks = editorExtraLinks.map(function(l){
+          return { label: l.label || 'Open Link', url: normalizeUrlStr(l.url) };
+        }).filter(function(l){ return Boolean(l.url); });
+
+        var officialU = normalizeUrlStr(document.getElementById('edOfficialUrl').value);
+        var applyU = normalizeUrlStr(document.getElementById('edApplyUrl').value);
+        var notifU = normalizeUrlStr(document.getElementById('edNotifUrl').value);
+        var loginU = normalizeUrlStr(document.getElementById('edLoginUrl').value);
+        var payU = normalizeUrlStr(document.getElementById('edPayUrl').value);
+        var extraU = normalizeUrlStr(document.getElementById('edExtraUrl').value);
         var reqDocs = document.getElementById('edReqDocs').value.split('\n').map(function(x){return x.trim();}).filter(Boolean);
         var optDocs = document.getElementById('edOptDocs').value.split('\n').map(function(x){return x.trim();}).filter(Boolean).map(function(line){
           var p = line.split('|');
@@ -641,21 +1021,22 @@
           status: targetStatus,
           category: cat,
           tags: Array.from(editorTags),
-          title: document.getElementById('edTitle').value.trim(),
+          title: titleVal,
           slug: document.getElementById('edSlug').value.trim(),
           advtNo: document.getElementById('edAdvtNo').value.trim(),
           startDate: document.getElementById('edStartDate').value.trim(),
           lastDate: document.getElementById('edLastDate').value.trim(),
           totalPost: document.getElementById('edTotalPost').value.trim(),
-          officialDomain: document.getElementById('edDomain').value.trim(),
+          officialDomain: document.getElementById('edDomain').value.trim() || extractHost(officialU || applyU),
           fee: document.getElementById('edFee').value.trim(),
           ageLimit: document.getElementById('edAge').value.trim(),
           eligibility: document.getElementById('edEligibility').value.trim(),
-          officialUrl: document.getElementById('edOfficialUrl').value.trim(),
-          applyUrl: document.getElementById('edApplyUrl').value.trim(),
-          notifUrl: document.getElementById('edNotifUrl').value.trim(),
-          loginUrl: document.getElementById('edLoginUrl').value.trim(),
-          paymentUrl: document.getElementById('edPayUrl').value.trim(),
+          officialUrl: officialU,
+          applyUrl: applyU,
+          notifUrl: notifU,
+          loginUrl: loginU,
+          paymentUrl: payU,
+          extraLinks: cleanExtraLinks,
           shortInfo: document.getElementById('edShortInfo').value.trim(),
           summary: document.getElementById('edShortInfo').value.trim(),
           howToApply: howSteps,
@@ -664,25 +1045,65 @@
           isBihar: document.getElementById('edIsBihar').checked,
           pinned: document.getElementById('edPinned').checked
         };
-        if (cat === 'answer_keys') data.answerKeyUrl = extraU;
-        else if (cat === 'admit_cards') data.examCityUrl = extraU;
-        else if (extraU) data.objectionUrl = extraU;
+        if (cat === 'answer_keys') { data.answerKeyUrl = extraU; data.examCityUrl = ''; data.objectionUrl = ''; }
+        else if (cat === 'admit_cards') { data.examCityUrl = extraU; data.answerKeyUrl = ''; data.objectionUrl = ''; }
+        else { data.objectionUrl = extraU; }
 
         try {
+          if (id === '__new__') {
+            var primaryUrl = applyU || officialU || (cleanExtraLinks[0] && cleanExtraLinks[0].url) || '';
+            if (!primaryUrl) return toast('Kam se kam 1 Official ya Apply URL daalein.');
+            var custRes = await api('/api/custom', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                title: titleVal,
+                url: primaryUrl,
+                category: cat,
+                badge: data.lastDate || 'Official Link',
+                summary: data.shortInfo,
+                fee: data.fee,
+                seats: data.totalPost,
+                eligibility: data.eligibility,
+                docs: reqDocs.join(', '),
+                pinned: data.pinned,
+                adminOnly: false
+              })
+            });
+            id = (custRes && custRes.item && custRes.item.id) || '';
+            if (!id) throw new Error('Could not create custom post.');
+            await loadCustomList();
+          }
           await api('/api/moderation', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: 'savePost', id: id, data: data })
           });
-          document.getElementById('modalModEdit').classList.add('hidden');
           await loadModerationQueue();
           toast(targetStatus === 'approved' ? '✅ Post Approved & Published Live!' : (targetStatus === 'rejected' ? '🚫 Post Rejected.' : '💾 Draft saved in Pending.'));
+          if (openNextPending) {
+            var nextPend = modItems.find(function(x){ return x.modStatus === 'pending'; });
+            if (nextPend) { openModEditor(nextPend.id); return; }
+            toast('🎉 Sabhi Pending posts review ho gaye!');
+          }
+          document.getElementById('modalModEdit').classList.add('hidden');
         } catch (err) { toast(err.message); }
       }
 
+      function stepEditorPost(delta) {
+        var curId = document.getElementById('edPostId').value;
+        var list = getFilteredModItems();
+        if (!list.length) return;
+        var idx = list.findIndex(function(x){ return x.id === curId; });
+        var nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
+        openModEditor(list[nextIdx].id);
+      }
+
       document.getElementById('btnCloseModEdit').addEventListener('click', function(){ document.getElementById('modalModEdit').classList.add('hidden'); });
-      document.getElementById('btnEdApproveLive').addEventListener('click', function(){ saveModEditor('approved'); });
-      document.getElementById('btnEdSaveDraft').addEventListener('click', function(){ saveModEditor('pending'); });
-      document.getElementById('btnEdReject').addEventListener('click', function(){ saveModEditor('rejected'); });
+      document.getElementById('btnEdApproveLive').addEventListener('click', function(){ saveModEditor('approved', false); });
+      document.getElementById('btnEdApproveNext').addEventListener('click', function(){ saveModEditor('approved', true); });
+      document.getElementById('btnEdSaveDraft').addEventListener('click', function(){ saveModEditor('pending', false); });
+      document.getElementById('btnEdReject').addEventListener('click', function(){ saveModEditor('rejected', false); });
+      document.getElementById('btnEdPrev').addEventListener('click', function(){ stepEditorPost(-1); });
+      document.getElementById('btnEdNext').addEventListener('click', function(){ stepEditorPost(1); });
 
       document.getElementById('modStatusTabs').addEventListener('click', function(e){
         var b = e.target.closest('[data-mod-st]');
@@ -693,7 +1114,59 @@
       });
       document.getElementById('modSearchInput').addEventListener('input', renderModQueue);
       document.getElementById('modCatFilter').addEventListener('change', renderModQueue);
+      document.getElementById('modHealthFilter').addEventListener('change', renderModQueue);
+      document.getElementById('modSortSelect').addEventListener('change', renderModQueue);
       document.getElementById('btnRefreshModQueue').addEventListener('click', loadModerationQueue);
+
+      document.getElementById('btnSmartRejectExpired').addEventListener('click', async function(){
+        var expIds = modItems.filter(function(x){ return x.modStatus === 'pending' && analyzeModItem(x).expired; }).map(function(x){ return x.id; });
+        if (!expIds.length) return toast('Abhi koi expired pending post nahi hai!');
+        try {
+          await api('/api/moderation', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'bulkStatus', ids: expIds, status: 'rejected' }) });
+          await loadModerationQueue();
+          toast('🧹 ' + expIds.length + ' expired pending post(s) auto-rejected!');
+        } catch (err) { toast(err.message); }
+      });
+
+      document.getElementById('btnSmartAutoTagSel').addEventListener('click', async function(){
+        var ids = Array.from(selectedIds);
+        if (!ids.length) return toast('Pehle checkboxes se posts select karein.');
+        var doneCnt = 0;
+        try {
+          for (var i = 0; i < ids.length; i++) {
+            var it = modItems.find(function(x){ return x.id === ids[i]; });
+            if (!it) continue;
+            var mergedTags = Array.from(new Set(normTags(it.tags).concat(inferSmartTags(it))));
+            await api('/api/moderation', {
+              method:'POST', headers:{'Content-Type':'application/json'},
+              body: JSON.stringify({ action:'bulkStatus', ids: [it.id], status: it.modStatus || 'pending', tags: mergedTags })
+            });
+            doneCnt++;
+          }
+          await loadModerationQueue();
+          toast('🤖 Auto-tagged ' + doneCnt + ' selected post(s)!');
+        } catch (err) { toast(err.message); }
+      });
+
+      document.getElementById('btnBulkApplyTag').addEventListener('click', async function(){
+        var ids = Array.from(selectedIds);
+        var tg = document.getElementById('modBulkTagSel').value;
+        if (!ids.length) return toast('Pehle posts select karein.');
+        if (!tg) return toast('Dropdown se ek tag chunein.');
+        try {
+          for (var i = 0; i < ids.length; i++) {
+            var it = modItems.find(function(x){ return x.id === ids[i]; });
+            var curSt = (it && it.modStatus) || 'pending';
+            var mergedTags = Array.from(new Set(normTags(it && it.tags).concat([tg])));
+            await api('/api/moderation', {
+              method:'POST', headers:{'Content-Type':'application/json'},
+              body: JSON.stringify({ action:'bulkStatus', ids: [ids[i]], status: curSt, tags: mergedTags })
+            });
+          }
+          await loadModerationQueue();
+          toast('🏷️ Tag applied to ' + ids.length + ' post(s)!');
+        } catch (err) { toast(err.message); }
+      });
 
       document.getElementById('chkModSelectAll').addEventListener('change', function(e){
         var check = e.target.checked;
@@ -868,7 +1341,7 @@
       });
 
       document.getElementById('btnOpenAddCustom').addEventListener('click', function(){
-        document.getElementById('addCustomCard').classList.remove('hidden');
+        openModEditor('__new__');
       });
       document.getElementById('btnCancelCustom').addEventListener('click', function(){
         document.getElementById('addCustomCard').classList.add('hidden');

@@ -746,6 +746,10 @@ function buildCardActionPills(it) {
     if (it.notifUrl) addPill('btn-notif', trUi('📄 Notice PDF ↗', '📄 सूचना PDF ↗'), it.notifUrl, 'Official Notification PDF');
     if (it.officialUrl) addPill('btn-official', trUi('🏛️ Official Site ↗', '🏛️ आधिकारिक साइट ↗'), it.officialUrl, 'Official Website');
   }
+  const exLinks = Array.isArray(it.extraLinks) ? it.extraLinks : (it.extraLinks && it.extraLinks.url ? [it.extraLinks] : []);
+  exLinks.slice(0, 3).forEach(lk => {
+    if (lk && lk.url) addPill('btn-official', `${lk.label || 'Open Link'} ↗`, lk.url, lk.label || 'Additional Official Link');
+  });
   return btns.join('');
 }
 
@@ -1140,6 +1144,16 @@ function buildOfficialLinksBanner(item, det) {
   const loginHref = (det && det.loginUrl) || item.loginUrl || '';
   const payHref = (det && det.paymentUrl) || item.paymentUrl || '';
   const cityHref = (det && det.examCityUrl) || item.examCityUrl || '';
+  const rawExtra = (det && det.extraLinks) || item.extraLinks;
+  const extraLinks = Array.isArray(rawExtra) ? rawExtra : (rawExtra && rawExtra.url ? [rawExtra] : []);
+  const shownBannerUrls = new Set([applyHref, objHref, cityHref, loginHref, payHref, notifHref, officialHref].filter(Boolean));
+  const extraBtnsHtml = extraLinks
+    .filter(l => l && l.url && !shownBannerUrls.has(l.url))
+    .map(l => {
+      shownBannerUrls.add(l.url);
+      return `<a class="btn btn-outline" href="${esc(l.url)}" target="_blank" rel="noopener">🔗 ${esc(l.label || 'Open Link')} ↗</a>`;
+    })
+    .join('');
   const advt = (det && det.advtNo) || item.advtNo || '';
   const vNote = (det && det.verificationNote) || item.verificationNote || '';
   const dom = getOfficialDomainLabel(item) || (officialHref.match(/^https?:\/\/([^/:?#]+)/i)?.[1] || '');
@@ -1157,6 +1171,7 @@ function buildOfficialLinksBanner(item, det) {
         ${payHref && payHref !== applyHref ? `<a class="btn btn-outline" href="${esc(payHref)}" target="_blank" rel="noopener">💳 ${trUi('Pay Fee ↗', 'शुल्क जमा ↗')}</a>` : ''}
         ${notifHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">📄 ${trUi('Notice PDF ↗', 'सूचना PDF ↗')}</a>` : ''}
         ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">🏛️ ${trUi('Official Website ↗', 'आधिकारिक साइट ↗')}</a>` : ''}
+        ${extraBtnsHtml}
         <a class="btn btn-outline" href="${esc(getPostUrlClient(item))}">🔗 ${trUi('Open Full Page ↗', 'पूरा पेज ↗')}</a>
         <button type="button" class="btn" id="btnCopyDirectUrl" data-copy-url="${esc(applyHref)}">📋 ${trUi('Copy Link', 'लिंक कॉपी')}</button>
       </div>

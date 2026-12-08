@@ -164,12 +164,19 @@ export async function onRequestGet({ params, request, env }) {
     const st = (me && me.status) ? me.status : (isCustom ? 'approved' : 'pending');
     const out = { ...it, modStatus: st };
     if (me) {
+      const clearableUrls = new Set(['officialUrl', 'applyUrl', 'loginUrl', 'paymentUrl', 'notifUrl', 'examCityUrl', 'answerKeyUrl', 'objectionUrl']);
       for (const k of ['title', 'slug', 'category', 'advtNo', 'officialDomain', 'officialUrl', 'applyUrl', 'loginUrl', 'paymentUrl', 'notifUrl', 'examCityUrl', 'answerKeyUrl', 'objectionUrl', 'startDate', 'lastDate', 'fee', 'eligibility', 'ageLimit', 'summary', 'verificationNote', 'badge']) {
-        if (me[k] !== undefined && me[k] !== null && String(me[k]).trim() !== '') out[k] = me[k];
+        if (me[k] !== undefined && me[k] !== null) {
+          const sv = String(me[k]).trim();
+          if (sv !== '' || clearableUrls.has(k)) out[k] = sv;
+        }
       }
       if (me.totalPost) out.seats = me.totalPost;
       if (me.applyUrl) out.url = me.applyUrl;
       if (Array.isArray(me.tags)) out.tags = me.tags;
+      if (Array.isArray(me.extraLinks)) {
+        out.extraLinks = me.extraLinks.filter(l => l && l.url && String(l.url).trim()).map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
+      }
     }
     return out;
   };
@@ -198,14 +205,15 @@ export async function onRequestGet({ params, request, env }) {
     ...(me.shortInfo ? { shortInfo: me.shortInfo } : {}),
     ...(me.totalPost ? { totalPost: me.totalPost } : {}),
     ...(me.advtNo ? { advtNo: me.advtNo } : {}),
-    ...(me.officialUrl ? { officialUrl: me.officialUrl } : {}),
-    ...(me.applyUrl ? { applyUrl: me.applyUrl } : {}),
-    ...(me.loginUrl ? { loginUrl: me.loginUrl } : {}),
-    ...(me.paymentUrl ? { paymentUrl: me.paymentUrl } : {}),
-    ...(me.notifUrl ? { notificationUrl: me.notifUrl } : {}),
-    ...(me.examCityUrl ? { examCityUrl: me.examCityUrl } : {}),
-    ...(me.answerKeyUrl ? { answerKeyUrl: me.answerKeyUrl } : {}),
-    ...(me.objectionUrl ? { objectionUrl: me.objectionUrl } : {}),
+    ...(me.officialUrl !== undefined ? { officialUrl: me.officialUrl } : {}),
+    ...(me.applyUrl !== undefined ? { applyUrl: me.applyUrl } : {}),
+    ...(me.loginUrl !== undefined ? { loginUrl: me.loginUrl } : {}),
+    ...(me.paymentUrl !== undefined ? { paymentUrl: me.paymentUrl } : {}),
+    ...(me.notifUrl !== undefined ? { notificationUrl: me.notifUrl } : {}),
+    ...(me.examCityUrl !== undefined ? { examCityUrl: me.examCityUrl } : {}),
+    ...(me.answerKeyUrl !== undefined ? { answerKeyUrl: me.answerKeyUrl } : {}),
+    ...(me.objectionUrl !== undefined ? { objectionUrl: me.objectionUrl } : {}),
+    ...(Array.isArray(me.extraLinks) ? { extraLinks: me.extraLinks } : {}),
     ...(Array.isArray(me.howToApply) && me.howToApply.length ? { howToApply: me.howToApply } : {}),
     ...(Array.isArray(me.documentsRequired) && me.documentsRequired.length ? { documentsRequired: me.documentsRequired } : {}),
     ...(Array.isArray(me.documentsOptional) ? { documentsOptional: me.documentsOptional } : {}),
@@ -347,6 +355,7 @@ export async function onRequestGet({ params, request, env }) {
           ${payHref && payHref !== applyHref ? `<a class="btn btn-outline" href="${esc(payHref)}" target="_blank" rel="noopener">Fee Payment ↗</a>` : ''}
           ${notifHref && notifHref !== officialHref ? `<a class="btn btn-outline" href="${esc(notifHref)}" target="_blank" rel="noopener">Official Notice PDF ↗</a>` : ''}
           ${officialHref && officialHref !== applyHref ? `<a class="btn btn-success" href="${esc(officialHref)}" target="_blank" rel="noopener">Official Website ↗</a>` : ''}
+          ${((det && Array.isArray(det.extraLinks)) ? det.extraLinks : (Array.isArray(item.extraLinks) ? item.extraLinks : [])).filter(l => l && l.url).map(l => `<a class="btn btn-outline" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || 'Open Link')} ↗</a>`).join('')}
         </div>
       </div>
 

@@ -2587,6 +2587,10 @@ function Render-LocalPostHtml([object]$item, [object]$det, [object]$cfg, [object
           $(if ($payHref -and $payHref -ne $applyHref) { "<a class=`"btn btn-outline`" href=`"$(Escape-Html $payHref)`" target=`"_blank`" rel=`"noopener`">Fee Payment ↗</a>" } else { "" })
           $(if ($notifHref -and $notifHref -ne $officialHref) { "<a class=`"btn btn-outline`" href=`"$(Escape-Html $notifHref)`" target=`"_blank`" rel=`"noopener`">Official Notice PDF ↗</a>" } else { "" })
           $(if ($officialHref -and $officialHref -ne $applyHref) { "<a class=`"btn btn-success`" href=`"$(Escape-Html $officialHref)`" target=`"_blank`" rel=`"noopener`">Official Website ↗</a>" } else { "" })
+          $(
+            $exList = if ($det -and $det.PSObject.Properties['extraLinks'] -and $det.extraLinks) { @($det.extraLinks) } elseif ($item.PSObject.Properties['extraLinks'] -and $item.extraLinks) { @($item.extraLinks) } else { @() }
+            ($exList | Where-Object { $_ -and $_.url } | ForEach-Object { "<a class=`"btn btn-outline`" href=`"$(Escape-Html $_.url)`" target=`"_blank`" rel=`"noopener`">$(Escape-Html $(if ($_.label) { $_.label } else { 'Open Link' })) ↗</a>" }) -join ""
+          )
         </div>
       </div>
 
@@ -2731,10 +2735,23 @@ function Apply-ModerationToItem($item, $modPosts, [bool]$isCustom = $false) {
   foreach ($p in $item.PSObject.Properties) { $copyObj | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
 
   if ($modEntry) {
+    $clearUrls = @('officialUrl','applyUrl','loginUrl','paymentUrl','notifUrl','examCityUrl','answerKeyUrl','objectionUrl')
     foreach ($k in @('title','slug','category','advtNo','officialDomain','officialUrl','applyUrl','loginUrl','paymentUrl','notifUrl','examCityUrl','answerKeyUrl','objectionUrl','startDate','lastDate','fee','eligibility','ageLimit','summary','verificationNote','badge')) {
-      if ($modEntry.PSObject.Properties[$k] -and $null -ne $modEntry.$k -and "$($modEntry.$k)".Trim() -ne "") {
-        $copyObj | Add-Member -NotePropertyName $k -NotePropertyValue "$($modEntry.$k)" -Force
+      if ($modEntry.PSObject.Properties[$k] -and $null -ne $modEntry.$k) {
+        $sv = "$($modEntry.$k)".Trim()
+        if ($sv -ne "" -or ($clearUrls -contains $k)) {
+          $copyObj | Add-Member -NotePropertyName $k -NotePropertyValue $sv -Force
+        }
       }
+    }
+    if ($modEntry.PSObject.Properties['extraLinks'] -and $null -ne $modEntry.extraLinks) {
+      $exL = New-Object System.Collections.Generic.List[object]
+      foreach ($lk in @($modEntry.extraLinks)) {
+        if ($lk -and $lk.url -and "$($lk.url)".Trim()) {
+          $exL.Add([PSCustomObject]@{ label = $(if ($lk.label) { "$($lk.label)".Trim() } else { "Official Link" }); url = "$($lk.url)".Trim() })
+        }
+      }
+      $copyObj | Add-Member -NotePropertyName extraLinks -NotePropertyValue ($exL.ToArray()) -Force
     }
     if ($modEntry.PSObject.Properties['totalPost'] -and "$($modEntry.totalPost)".Trim() -ne "") {
       $copyObj | Add-Member -NotePropertyName seats -NotePropertyValue "$($modEntry.totalPost)" -Force
@@ -2762,13 +2779,27 @@ function Overlay-ModerationDetails($det, $modEntry) {
   $next = [PSCustomObject]@{}
   if ($det) { foreach ($p in $det.PSObject.Properties) { $next | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force } }
   else { $next | Add-Member -NotePropertyName ok -NotePropertyValue $true -Force }
-  foreach ($k in @('shortInfo','totalPost','advtNo','officialUrl','applyUrl','loginUrl','paymentUrl','examCityUrl','answerKeyUrl','objectionUrl')) {
+  foreach ($k in @('shortInfo','totalPost','advtNo')) {
     if ($modEntry.PSObject.Properties[$k] -and "$($modEntry.$k)".Trim() -ne "") {
       $next | Add-Member -NotePropertyName $k -NotePropertyValue "$($modEntry.$k)" -Force
     }
   }
-  if ($modEntry.PSObject.Properties['notifUrl'] -and "$($modEntry.notifUrl)".Trim() -ne "") {
-    $next | Add-Member -NotePropertyName notificationUrl -NotePropertyValue "$($modEntry.notifUrl)" -Force
+  foreach ($uk in @('officialUrl','applyUrl','loginUrl','paymentUrl','examCityUrl','answerKeyUrl','objectionUrl')) {
+    if ($modEntry.PSObject.Properties[$uk] -and $null -ne $modEntry.$uk) {
+      $next | Add-Member -NotePropertyName $uk -NotePropertyValue "$($modEntry.$uk)".Trim() -Force
+    }
+  }
+  if ($modEntry.PSObject.Properties['notifUrl'] -and $null -ne $modEntry.notifUrl) {
+    $next | Add-Member -NotePropertyName notificationUrl -NotePropertyValue "$($modEntry.notifUrl)".Trim() -Force
+  }
+  if ($modEntry.PSObject.Properties['extraLinks'] -and $null -ne $modEntry.extraLinks) {
+    $exL = New-Object System.Collections.Generic.List[object]
+    foreach ($lk in @($modEntry.extraLinks)) {
+      if ($lk -and $lk.url -and "$($lk.url)".Trim()) {
+        $exL.Add([PSCustomObject]@{ label = $(if ($lk.label) { "$($lk.label)".Trim() } else { "Official Link" }); url = "$($lk.url)".Trim() })
+      }
+    }
+    $next | Add-Member -NotePropertyName extraLinks -NotePropertyValue ($exL.ToArray()) -Force
   }
   if ($modEntry.PSObject.Properties['howToApply'] -and @($modEntry.howToApply).Count -gt 0) {
     $l = New-Object System.Collections.Generic.List[string]; foreach ($x in @($modEntry.howToApply)) { $l.Add("$x") }

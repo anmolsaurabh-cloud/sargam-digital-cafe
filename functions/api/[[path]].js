@@ -419,10 +419,20 @@ function applyModerationToItem(item, modEntry, isCustom = false) {
     'answerKeyUrl', 'objectionUrl', 'startDate', 'lastDate', 'fee',
     'eligibility', 'ageLimit', 'summary', 'verificationNote', 'badge',
   ];
+  const clearableUrlKeys = new Set([
+    'officialUrl', 'applyUrl', 'loginUrl', 'paymentUrl', 'notifUrl',
+    'examCityUrl', 'answerKeyUrl', 'objectionUrl',
+  ]);
   for (const k of copyKeys) {
-    if (modEntry[k] !== undefined && modEntry[k] !== null && String(modEntry[k]).trim() !== '') {
-      patched[k] = modEntry[k];
+    if (modEntry[k] !== undefined && modEntry[k] !== null) {
+      const sv = String(modEntry[k]).trim();
+      if (sv !== '' || clearableUrlKeys.has(k)) patched[k] = sv;
     }
+  }
+  if (Array.isArray(modEntry.extraLinks)) {
+    patched.extraLinks = modEntry.extraLinks
+      .filter(l => l && l.url && String(l.url).trim())
+      .map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
   }
   if (modEntry.totalPost !== undefined && String(modEntry.totalPost).trim() !== '') patched.seats = modEntry.totalPost;
   if (modEntry.url !== undefined && String(modEntry.url).trim() !== '') patched.url = modEntry.url;
@@ -440,14 +450,23 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
   if (modEntry.shortInfo) next.shortInfo = modEntry.shortInfo;
   if (modEntry.totalPost) next.totalPost = modEntry.totalPost;
   if (modEntry.advtNo) next.advtNo = modEntry.advtNo;
-  if (modEntry.officialUrl) next.officialUrl = modEntry.officialUrl;
-  if (modEntry.applyUrl) { next.applyUrl = modEntry.applyUrl; next.url = modEntry.applyUrl; }
-  if (modEntry.loginUrl) next.loginUrl = modEntry.loginUrl;
-  if (modEntry.paymentUrl) next.paymentUrl = modEntry.paymentUrl;
-  if (modEntry.notifUrl) next.notificationUrl = modEntry.notifUrl;
-  if (modEntry.examCityUrl) next.examCityUrl = modEntry.examCityUrl;
-  if (modEntry.answerKeyUrl) next.answerKeyUrl = modEntry.answerKeyUrl;
-  if (modEntry.objectionUrl) next.objectionUrl = modEntry.objectionUrl;
+  if (modEntry.officialUrl !== undefined) next.officialUrl = String(modEntry.officialUrl || '').trim();
+  if (modEntry.applyUrl !== undefined) {
+    const au = String(modEntry.applyUrl || '').trim();
+    next.applyUrl = au;
+    if (au) next.url = au;
+  }
+  if (modEntry.loginUrl !== undefined) next.loginUrl = String(modEntry.loginUrl || '').trim();
+  if (modEntry.paymentUrl !== undefined) next.paymentUrl = String(modEntry.paymentUrl || '').trim();
+  if (modEntry.notifUrl !== undefined) next.notificationUrl = String(modEntry.notifUrl || '').trim();
+  if (modEntry.examCityUrl !== undefined) next.examCityUrl = String(modEntry.examCityUrl || '').trim();
+  if (modEntry.answerKeyUrl !== undefined) next.answerKeyUrl = String(modEntry.answerKeyUrl || '').trim();
+  if (modEntry.objectionUrl !== undefined) next.objectionUrl = String(modEntry.objectionUrl || '').trim();
+  if (Array.isArray(modEntry.extraLinks)) {
+    next.extraLinks = modEntry.extraLinks
+      .filter(l => l && l.url && String(l.url).trim())
+      .map(l => ({ label: String(l.label || 'Official Link').trim(), url: String(l.url).trim() }));
+  }
   if (Array.isArray(modEntry.howToApply) && modEntry.howToApply.length) next.howToApply = modEntry.howToApply;
   if (Array.isArray(modEntry.documentsRequired) && modEntry.documentsRequired.length) next.documentsRequired = modEntry.documentsRequired;
   if (Array.isArray(modEntry.documentsOptional)) next.documentsOptional = modEntry.documentsOptional;
