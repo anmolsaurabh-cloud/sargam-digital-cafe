@@ -53,7 +53,7 @@ if (-not $running) {
 }
 
 try {
-  $out = & (Join-Path $RootDir "server.ps1") -ScrapeOnly 2>&1 | Out-String
+  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $RootDir "server.ps1") -ScrapeOnly 2>&1 | Out-String
   $line = "[$ts] SCRAPE OK: $($out.Trim())$pullNote"
 } catch {
   $line = "[$ts] SCRAPE ERR: $($_.Exception.Message)$pullNote"
