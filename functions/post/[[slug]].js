@@ -115,25 +115,34 @@ export async function onRequestGet({ params, request, env }) {
     return Response.redirect(`${origin}/`, 302);
   }
 
-  const [feeds, detailsCache, rawStaticCustom, staticCfg] = await Promise.all([
+  const [feeds, detailsCache, rawStaticCustom, staticCfg, staticMod] = await Promise.all([
     readStaticJson(env, origin, '/data/feeds.json', { items: [] }),
     readStaticJson(env, origin, '/data/details_cache.json', {}),
     readStaticJson(env, origin, '/data/custom_items.json', []),
     readStaticJson(env, origin, '/data/config.json', { cafeName: 'Sargam Digital Cafe' }),
+    readStaticJson(env, origin, '/data/approvals.json', { requireApproval: true, posts: {} }),
   ]);
 
   let cfg = staticCfg;
   let customItems = Array.isArray(rawStaticCustom) ? rawStaticCustom : (rawStaticCustom.items || []);
+  let modState = { requireApproval: staticMod.requireApproval !== false, posts: staticMod.posts || {} };
   if (env.SDC_DATA) {
     try {
-      const [kvCfg, logoMeta, kvCustom, deletedIds] = await Promise.all([
+      const [kvCfg, logoMeta, kvCustom, deletedIds, kvMod] = await Promise.all([
         env.SDC_DATA.get('config', 'json'),
         env.SDC_DATA.get('logo_meta', 'json'),
         env.SDC_DATA.get('custom_items', 'json'),
         env.SDC_DATA.get('deleted_custom_ids', 'json'),
+        env.SDC_DATA.get('post_moderation_v1', 'json'),
       ]);
       if (kvCfg) cfg = { ...staticCfg, ...kvCfg };
       if (logoMeta && logoMeta.v) cfg.logoUrl = `/api/logo?v=${logoMeta.v}`;
+      if (kvMod) {
+        modState = {
+          requireApproval: kvMod.requireApproval !== undefined ? Boolean(kvMod.requireApproval) : modState.requireApproval,
+          posts: { ...modState.posts, ...(kvMod.posts || {}) },
+        };
+      }
       const delSet = new Set(deletedIds || []);
       if (Array.isArray(kvCustom)) {
         const kvMap = new Map(kvCustom.map(x => [x.id, x]));
@@ -150,7 +159,26 @@ export async function onRequestGet({ params, request, env }) {
     } catch {}
   }
 
-  const allPosts = [...customItems.filter(x => x && !x.adminOnly), ...(feeds.items || [])];
+  const applyMod = (it, isCustom) => {
+    const me = modState.posts[it.id];
+    const st = (me && me.status) ? me.status : (isCustom ? 'approved' : 'pending');
+    const out = { ...it, modStatus: st };
+    if (me) {
+      for (const k of ['title', 'slug', 'category', 'advtNo', 'officialDomain', 'officialUrl', 'applyUrl', 'loginUrl', 'paymentUrl', 'notifUrl', 'examCityUrl', 'answerKeyUrl', 'objectionUrl', 'startDate', 'lastDate', 'fee', 'eligibility', 'ageLimit', 'summary', 'verificationNote', 'badge']) {
+        if (me[k] !== undefined && me[k] !== null && String(me[k]).trim() !== '') out[k] = me[k];
+      }
+      if (me.totalPost) out.seats = me.totalPost;
+      if (me.applyUrl) out.url = me.applyUrl;
+      if (Array.isArray(me.tags)) out.tags = me.tags;
+    }
+    return out;
+  };
+
+  const allPosts = [
+    ...customItems.filter(x => x && !x.adminOnly).map(x => applyMod(x, true)),
+    ...(feeds.items || []).map(x => applyMod(x, false)),
+  ].filter(it => modState.requireApproval ? it.modStatus === 'approved' : it.modStatus !== 'rejected');
+
   const item = allPosts.find(it => {
     const s = (it.slug || makePostSlug(it.title, it.id)).toLowerCase();
     return s === reqSlug || String(it.id || '').toLowerCase() === reqSlug;
@@ -158,12 +186,30 @@ export async function onRequestGet({ params, request, env }) {
 
   if (!item) {
     return new Response(
-      `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Post Not Found — Sargam Digital Cafe</title><link rel="stylesheet" href="/styles.css"/></head><body style="padding:40px 16px;text-align:center"><main class="container"><div class="legal-card"><h1>Post Not Found or Expired</h1><p style="margin:12px 0;color:var(--text-muted)">This notification link may have expired or been archived. Browse all verified active notifications on the homepage.</p><a class="btn btn-primary" href="/">← Return to Homepage</a></div></main></body></html>`,
+      `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>Post Not Found — Sargam Digital Cafe</title><link rel="stylesheet" href="/styles.css"/></head><body style="padding:40px 16px;text-align:center"><main class="container"><div class="legal-card"><h1>Post Not Found or Pending Approval</h1><p style="margin:12px 0;color:var(--text-muted)">This post is either pending admin verification or archived. Browse verified official notifications on the homepage.</p><a class="btn btn-primary" href="/">← Return to Homepage</a></div></main></body></html>`,
       { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
     );
   }
 
-  const det = detailsCache[item.id] || null;
+  const me = modState.posts[item.id] || null;
+  const rawDet = detailsCache[item.id] || null;
+  const det = me ? {
+    ...(rawDet || {}),
+    ...(me.shortInfo ? { shortInfo: me.shortInfo } : {}),
+    ...(me.totalPost ? { totalPost: me.totalPost } : {}),
+    ...(me.advtNo ? { advtNo: me.advtNo } : {}),
+    ...(me.officialUrl ? { officialUrl: me.officialUrl } : {}),
+    ...(me.applyUrl ? { applyUrl: me.applyUrl } : {}),
+    ...(me.loginUrl ? { loginUrl: me.loginUrl } : {}),
+    ...(me.paymentUrl ? { paymentUrl: me.paymentUrl } : {}),
+    ...(me.notifUrl ? { notificationUrl: me.notifUrl } : {}),
+    ...(me.examCityUrl ? { examCityUrl: me.examCityUrl } : {}),
+    ...(me.answerKeyUrl ? { answerKeyUrl: me.answerKeyUrl } : {}),
+    ...(me.objectionUrl ? { objectionUrl: me.objectionUrl } : {}),
+    ...(Array.isArray(me.howToApply) && me.howToApply.length ? { howToApply: me.howToApply } : {}),
+    ...(Array.isArray(me.documentsRequired) && me.documentsRequired.length ? { documentsRequired: me.documentsRequired } : {}),
+    ...(Array.isArray(me.documentsOptional) ? { documentsOptional: me.documentsOptional } : {}),
+  } : rawDet;
   const slug = item.slug || makePostSlug(item.title, item.id);
   const title = item.title;
   const cafeName = cfg.cafeName || 'Sargam Digital Cafe';

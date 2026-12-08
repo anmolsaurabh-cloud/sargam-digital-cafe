@@ -378,17 +378,122 @@ export async function onRequest(context) {
       return json({ ok: true, userId: newUserId }, 200, { 'Set-Cookie': cookie });
     }
 
+async function readModeration(env, origin, hasKv) {
+  const base = await readStaticJson(env, origin, '/data/approvals.json', { requireApproval: true, posts: {} });
+  const kv = hasKv ? await env.SDC_DATA.get('post_moderation_v1', 'json') : null;
+  if (!kv) return { requireApproval: base.requireApproval !== false, posts: base.posts || {} };
+  return {
+    requireApproval: kv.requireApproval !== undefined ? Boolean(kv.requireApproval) : (base.requireApproval !== false),
+    posts: { ...(base.posts || {}), ...(kv.posts || {}) },
+  };
+}
+
+function defaultTagForCategory(cat) {
+  const m = {
+    admit_cards: ['admit_card'],
+    answer_keys: ['answer_key'],
+    results: ['result'],
+    admission: ['admission'],
+    scholarships: ['scholarship'],
+    schemes: ['govt_scheme'],
+    offline_forms: ['offline_form'],
+    forms: ['jobs'],
+    bihar_special: ['bihar_special'],
+  };
+  return m[cat] || [];
+}
+
+function applyModerationToItem(item, modEntry, isCustom = false) {
+  const st = (modEntry && modEntry.status) ? modEntry.status : (isCustom ? 'approved' : 'pending');
+  if (!modEntry) {
+    return {
+      ...item,
+      modStatus: st,
+      tags: Array.isArray(item.tags) && item.tags.length ? item.tags : defaultTagForCategory(item.category),
+    };
+  }
+  const patched = { ...item };
+  const copyKeys = [
+    'title', 'slug', 'category', 'advtNo', 'officialDomain', 'officialUrl',
+    'applyUrl', 'loginUrl', 'paymentUrl', 'notifUrl', 'examCityUrl',
+    'answerKeyUrl', 'objectionUrl', 'startDate', 'lastDate', 'fee',
+    'eligibility', 'ageLimit', 'summary', 'verificationNote', 'badge',
+  ];
+  for (const k of copyKeys) {
+    if (modEntry[k] !== undefined && modEntry[k] !== null && String(modEntry[k]).trim() !== '') {
+      patched[k] = modEntry[k];
+    }
+  }
+  if (modEntry.totalPost !== undefined && String(modEntry.totalPost).trim() !== '') patched.seats = modEntry.totalPost;
+  if (modEntry.url !== undefined && String(modEntry.url).trim() !== '') patched.url = modEntry.url;
+  else if (modEntry.applyUrl && String(modEntry.applyUrl).trim() !== '') patched.url = modEntry.applyUrl;
+  if (modEntry.isBihar !== undefined) patched.isBihar = Boolean(modEntry.isBihar);
+  if (modEntry.pinned !== undefined) patched.pinned = Boolean(modEntry.pinned);
+  patched.tags = Array.isArray(modEntry.tags) ? modEntry.tags : (Array.isArray(item.tags) ? item.tags : defaultTagForCategory(patched.category));
+  patched.modStatus = st;
+  return patched;
+}
+
+function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
+  if (!modEntry) return det;
+  const next = { ...(det || { ok: true, url: fallbackUrl, dates: [], fees: [], ageLimit: [], eligibility: [], vacancyTables: [], documents: [], highlights: [], actions: [] }) };
+  if (modEntry.shortInfo) next.shortInfo = modEntry.shortInfo;
+  if (modEntry.totalPost) next.totalPost = modEntry.totalPost;
+  if (modEntry.advtNo) next.advtNo = modEntry.advtNo;
+  if (modEntry.officialUrl) next.officialUrl = modEntry.officialUrl;
+  if (modEntry.applyUrl) { next.applyUrl = modEntry.applyUrl; next.url = modEntry.applyUrl; }
+  if (modEntry.loginUrl) next.loginUrl = modEntry.loginUrl;
+  if (modEntry.paymentUrl) next.paymentUrl = modEntry.paymentUrl;
+  if (modEntry.notifUrl) next.notificationUrl = modEntry.notifUrl;
+  if (modEntry.examCityUrl) next.examCityUrl = modEntry.examCityUrl;
+  if (modEntry.answerKeyUrl) next.answerKeyUrl = modEntry.answerKeyUrl;
+  if (modEntry.objectionUrl) next.objectionUrl = modEntry.objectionUrl;
+  if (Array.isArray(modEntry.howToApply) && modEntry.howToApply.length) next.howToApply = modEntry.howToApply;
+  if (Array.isArray(modEntry.documentsRequired) && modEntry.documentsRequired.length) next.documentsRequired = modEntry.documentsRequired;
+  if (Array.isArray(modEntry.documentsOptional)) next.documentsOptional = modEntry.documentsOptional;
+  if (modEntry.startDate || modEntry.lastDate) {
+    const customDates = [];
+    if (modEntry.startDate) customDates.push(`Start Date: ${modEntry.startDate}`);
+    if (modEntry.lastDate) customDates.push(`Last Date: ${modEntry.lastDate}`);
+    next.dates = [...customDates, ...(Array.isArray(next.dates) ? next.dates.filter(d => !/Start\s*Date:|Last\s*Date:/i.test(d)) : [])];
+  }
+  if (modEntry.fee) next.fees = [modEntry.fee];
+  if (modEntry.eligibility) next.eligibility = [modEntry.eligibility];
+  if (modEntry.ageLimit) next.ageLimit = [modEntry.ageLimit];
+  return next;
+}
+
     if (path === '/api/feeds' && method === 'GET') {
-      const feeds = await readStaticJson(env, url.origin, '/data/feeds.json', { items: [], count: 0, expiredHidden: 0 });
-      return json(feeds);
+      const [feeds, mod] = await Promise.all([
+        readStaticJson(env, url.origin, '/data/feeds.json', { items: [], count: 0, expiredHidden: 0 }),
+        readModeration(env, url.origin, hasKv),
+      ]);
+      const sess = await verifySession(request, env, adminRec);
+      const allRaw = Array.isArray(feeds.items) ? feeds.items : [];
+      const mapped = allRaw.map(it => applyModerationToItem(it, mod.posts[it.id], false));
+      const pendingCount = mapped.filter(it => it.modStatus === 'pending').length;
+      const visible = (sess && url.searchParams.get('includePending') === '1')
+        ? mapped
+        : mapped.filter(it => mod.requireApproval ? it.modStatus === 'approved' : it.modStatus !== 'rejected');
+      return json({
+        ...feeds,
+        requireApproval: mod.requireApproval,
+        pendingCount,
+        approvedScrapedCount: mapped.filter(it => it.modStatus === 'approved').length,
+        count: visible.length,
+        items: visible,
+      });
     }
 
     if (path === '/api/details' && method === 'GET') {
+      const itemId = url.searchParams.get('id') || '';
       const targetUrl = url.searchParams.get('url') || '';
-      if (!targetUrl) return json({ ok: false, error: 'Missing url' }, 400);
-      const map = await readStaticJson(env, url.origin, '/data/details_cache.json', {});
-      if (map[targetUrl]) return json(map[targetUrl]);
-      return json({
+      if (!itemId && !targetUrl) return json({ ok: false, error: 'Missing url or id' }, 400);
+      const [map, mod] = await Promise.all([
+        readStaticJson(env, url.origin, '/data/details_cache.json', {}),
+        readModeration(env, url.origin, hasKv),
+      ]);
+      const base = (itemId && map[itemId]) || (targetUrl && map[targetUrl]) || {
         ok: true,
         url: targetUrl,
         shortInfo: 'Direct official portal link available below.',
@@ -399,9 +504,11 @@ export async function onRequest(context) {
         vacancyTables: [],
         documents: [],
         highlights: [],
-        actions: [{ label: 'Open Official Page', url: targetUrl }],
+        actions: targetUrl ? [{ label: 'Open Official Page', url: targetUrl }] : [],
         applyUrl: targetUrl,
-      });
+      };
+      const modEntry = itemId ? mod.posts[itemId] : null;
+      return json(overlayModerationDetails(base, modEntry, targetUrl));
     }
 
     if (path === '/api/config' && method === 'GET') {
@@ -454,12 +561,14 @@ export async function onRequest(context) {
           items = [...extraKv, ...mergedStatic];
         }
       }
+      const mod = await readModeration(env, url.origin, hasKv);
+      items = items.map(it => applyModerationToItem(it, mod.posts[it.id], true));
       if (!sess) {
         const cfg = (hasKv ? await env.SDC_DATA.get('config', 'json') : null) || await readStaticJson(env, url.origin, '/data/config.json', {});
         const hsList = Array.isArray(cfg.hiddenSections) ? cfg.hiddenSections : ['resume_tools', 'bg_remover', 'doc_scanner'];
         const hs = new Set(hsList);
         const aiLocked = hs.has('resume_tools') || hs.has('doc_scanner');
-        items = items.filter(it => !it.adminOnly && !hs.has(it.category) && !(hs.has('doc_scanner') && it.url === './doc-scanner.html') && !(aiLocked && /(?:#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html)/i.test(String(it.url || ''))));
+        items = items.filter(it => !it.adminOnly && it.modStatus === 'approved' && !hs.has(it.category) && !(hs.has('doc_scanner') && it.url === './doc-scanner.html') && !(aiLocked && /(?:#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html)/i.test(String(it.url || ''))));
       }
       return json({ items });
     }
@@ -686,6 +795,95 @@ export async function onRequest(context) {
       items = items.filter(it => it.id !== delId);
       await env.SDC_DATA.put('custom_items', JSON.stringify(items));
       return json({ ok: true, items });
+    }
+
+    if (path === '/api/moderation' && method === 'GET') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      const [feeds, detMap, rawStaticC, mod] = await Promise.all([
+        readStaticJson(env, url.origin, '/data/feeds.json', { items: [] }),
+        readStaticJson(env, url.origin, '/data/details_cache.json', {}),
+        readStaticJson(env, url.origin, '/data/custom_items.json', []),
+        readModeration(env, url.origin, hasKv),
+      ]);
+      const staticC = Array.isArray(rawStaticC) ? rawStaticC : (rawStaticC.items || []);
+      let custList = staticC;
+      if (hasKv) {
+        const kvC = await env.SDC_DATA.get('custom_items', 'json');
+        const delC = new Set((await env.SDC_DATA.get('deleted_custom_ids', 'json')) || []);
+        if (Array.isArray(kvC)) {
+          const kvM = new Map(kvC.map(x => [x.id, x]));
+          const stIds = new Set(staticC.map(x => x.id));
+          custList = [...kvC.filter(k => k && k.id && !stIds.has(k.id) && !delC.has(k.id)), ...staticC.filter(s => s && s.id && !delC.has(s.id)).map(s => kvM.get(s.id) ? { ...s, ...kvM.get(s.id) } : s)];
+        }
+      }
+      const scrapedMerged = (feeds.items || []).map(it => {
+        const merged = applyModerationToItem(it, mod.posts[it.id], false);
+        merged._isScraped = true;
+        return merged;
+      });
+      const customMerged = custList.filter(x => x && !x.adminOnly).map(it => {
+        const merged = applyModerationToItem(it, mod.posts[it.id], true);
+        merged._isCustom = true;
+        return merged;
+      });
+      const all = [...scrapedMerged, ...customMerged];
+      const counts = {
+        pending: all.filter(x => x.modStatus === 'pending').length,
+        approved: all.filter(x => x.modStatus === 'approved').length,
+        rejected: all.filter(x => x.modStatus === 'rejected').length,
+        total: all.length,
+      };
+      return json({ ok: true, requireApproval: mod.requireApproval, counts, items: all, detailsMap: detMap, overrides: mod.posts });
+    }
+
+    if (path === '/api/moderation' && method === 'POST') {
+      const sess = await verifySession(request, env, adminRec);
+      if (!sess) return json({ ok: false, error: 'Admin login required.' }, 401);
+      if (!hasKv) return json({ ok: false, error: 'Cloudflare KV (SDC_DATA) bind nahi hai.' }, 503);
+      const body = await request.json().catch(() => ({}));
+      const mod = await readModeration(env, url.origin, hasKv);
+
+      if (body.action === 'setPolicy') {
+        mod.requireApproval = Boolean(body.requireApproval);
+        await env.SDC_DATA.put('post_moderation_v1', JSON.stringify(mod));
+        return json({ ok: true, requireApproval: mod.requireApproval });
+      }
+      if (body.action === 'bulkStatus' && Array.isArray(body.ids)) {
+        const status = ['approved', 'pending', 'rejected'].includes(body.status) ? body.status : 'approved';
+        const nowIso = new Date().toISOString();
+        for (const id of body.ids) {
+          if (!id) continue;
+          const prev = mod.posts[id] || {};
+          mod.posts[id] = {
+            ...prev,
+            status,
+            tags: Array.isArray(body.tags) && body.tags.length ? body.tags : (prev.tags || []),
+            updatedAt: nowIso,
+            ...(status === 'approved' ? { approvedAt: nowIso } : {}),
+          };
+        }
+        await env.SDC_DATA.put('post_moderation_v1', JSON.stringify(mod));
+        return json({ ok: true, updated: body.ids.length });
+      }
+      if (body.action === 'savePost' && body.id && body.data) {
+        const id = String(body.id);
+        const d = body.data;
+        const status = ['approved', 'pending', 'rejected'].includes(d.status) ? d.status : 'approved';
+        const nowIso = new Date().toISOString();
+        mod.posts[id] = {
+          ...(mod.posts[id] || {}),
+          ...d,
+          status,
+          tags: Array.isArray(d.tags) ? d.tags : [],
+          slug: d.slug ? makePostSlug(d.slug, id) : (d.title ? makePostSlug(d.title, id) : ''),
+          updatedAt: nowIso,
+          ...(status === 'approved' ? { approvedAt: nowIso } : {}),
+        };
+        await env.SDC_DATA.put('post_moderation_v1', JSON.stringify(mod));
+        return json({ ok: true, id, entry: mod.posts[id] });
+      }
+      return json({ ok: false, error: 'Invalid moderation action.' }, 400);
     }
 
     return json({ ok: false, error: 'Not found' }, 404);

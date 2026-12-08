@@ -16,6 +16,7 @@ const state = {
   portalFilter: 'all',
   qualFilter: 'all',
   freshFilter: 'active',
+  tagFilter: 'all',
   sortBy: 'bihar_latest',
   lang: localStorage.getItem('sdc_lang') || 'en',
   simpleMode: localStorage.getItem('sdc_simple') === '1' || new URLSearchParams(location.search).get('simple') === '1',
@@ -371,7 +372,7 @@ async function getItemDetailsData(item) {
   if (detailCache.has(item.id)) return detailCache.get(item.id);
   if (detailCache.has(item.url)) return detailCache.get(item.url);
   if (item.isCustom) return null;
-  if (state.isStatic) {
+  if (!state.hasApi) {
     const map = await getStaticDetailsMap();
     const det = map[item.id] || map[item.url] || {
       ok: true,
@@ -572,6 +573,31 @@ const CAT_LABELS_HI = {
 function getCatLabel(cat) {
   if (state.lang === 'hi' && CAT_LABELS_HI[cat]) return CAT_LABELS_HI[cat];
   return CAT_LABELS[cat] || cat;
+}
+
+const TAG_LABELS = {
+  upcoming_form: '📢 Upcoming Form',
+  jobs: '💼 Jobs',
+  admit_card: '🎫 Admit Card',
+  exam_date: '📅 Exam Date',
+  result: '🏆 Result',
+  answer_key: '🔑 Answer Key',
+  result_news: '📰 Result News',
+  admission: '🎓 Admission',
+  scholarship: '💸 Scholarship',
+  govt_scheme: '🏛️ Govt Scheme',
+  bihar_special: '📍 Bihar Special',
+  offline_form: '📄 Offline Form'
+};
+
+function normTags(v) {
+  if (Array.isArray(v)) return v;
+  if (typeof v === 'string' && v.trim()) return [v.trim()];
+  return [];
+}
+
+function getTagLabel(tag) {
+  return TAG_LABELS[tag] || tag;
 }
 
 const I18N_TABS = {
@@ -789,6 +815,10 @@ function renderCards() {
     }
     if (!matchesQualFilter(it)) return false;
     if (!matchesFreshFilter(it)) return false;
+    if (state.tagFilter !== 'all') {
+      const itags = normTags(it.tags);
+      if (!itags.includes(state.tagFilter)) return false;
+    }
 
     if (q) {
       const hay = `${it.title} ${it.advtNo || ''} ${it.amount || ''} ${it.startDate || ''} ${it.summary || ''} ${it.docs || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
@@ -876,6 +906,7 @@ function renderCards() {
           </div>
         ` : ''}
         <div class="card-quick-links">${actionPillsHtml}</div>
+        ${normTags(it.tags).length ? `<div class="card-tags-row">${normTags(it.tags).map(t => `<button type="button" class="post-tag-badge" data-filter-tag="${esc(t)}" title="Filter by ${esc(getTagLabel(t))}">${esc(getTagLabel(t))}</button>`).join('')}</div>` : ''}
         ${it.summary ? `<p class="card-summary">${esc(it.summary)}</p>` : ''}
       </div>
 
@@ -1386,11 +1417,25 @@ async function loadFeeds(force = false) {
   icon.classList.add('spinning');
   lastFeedCheckAt = Date.now();
   try {
-    const url = state.serverMode === 'local'
-      ? `/api/feeds${force ? '?refresh=1' : `?_=${Date.now()}`}`
+    const url = state.hasApi
+      ? `./api/feeds${force ? '?refresh=1' : `?_=${Date.now()}`}`
       : `./data/feeds.json?t=${Date.now()}`;
     const data = await fetchJson(url);
-    const incoming = data.items || [];
+    let incoming = Array.isArray(data.items) ? data.items : (data.items ? [data.items] : []);
+    if (!state.hasApi) {
+      try {
+        const mod = await fetchJson(`./data/approvals.json?t=${Date.now()}`);
+        const reqApp = mod && typeof mod.requireApproval === 'boolean' ? mod.requireApproval : false;
+        const postsMap = (mod && mod.posts) || {};
+        incoming = incoming.map(it => {
+          const ov = postsMap[it.id] || {};
+          const merged = { ...it, ...ov };
+          if (!Array.isArray(merged.tags) || merged.tags.length === 0) merged.tags = [];
+          merged.modStatus = ov.status || (reqApp ? 'pending' : 'approved');
+          return merged;
+        }).filter(it => !reqApp || it.modStatus === 'approved');
+      } catch {}
+    }
     const iso = String(data.fetchedIso || data.fetchedAt || '');
     const feedUpdated = Boolean(iso && lastFetchedIso && iso !== lastFetchedIso);
     if (iso) lastFetchedIso = iso;
@@ -1409,7 +1454,7 @@ async function loadFeeds(force = false) {
     document.getElementById('syncChip').textContent = state.serverMode === 'local'
       ? `Live (1h Sync) • ${data.fetchedAt || 'Synced'}${data.syncing ? ' (Updating...)' : ''}`
       : `Cloud 24x7 (1h Sync) • ${data.fetchedAt || 'Synced'}`;
-    document.getElementById('metaInfo').textContent = `Click any card for full details • ${state.expiredHidden} expired posts auto-hidden • Auto-sync every 1 hour`;
+    document.getElementById('metaInfo').textContent = `Verified Official Posts Only • ${state.expiredHidden} expired posts auto-hidden • Auto-sync every 1 hour`;
     renderTicker();
     renderNotifications();
     renderCards();
@@ -1551,6 +1596,25 @@ document.querySelectorAll('#freshnessChips [data-fresh]').forEach(btn => {
     document.querySelectorAll('#freshnessChips [data-fresh]').forEach(b => b.classList.toggle('active', b.dataset.fresh === state.freshFilter));
     renderCards();
   });
+});
+
+document.querySelectorAll('#tagFilterRow [data-tag]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.tagFilter = btn.dataset.tag;
+    document.querySelectorAll('#tagFilterRow [data-tag]').forEach(b => b.classList.toggle('active', b.dataset.tag === state.tagFilter));
+    renderCards();
+  });
+});
+
+document.getElementById('cardsGrid').addEventListener('click', (e) => {
+  const tagBtn = e.target.closest('[data-filter-tag]');
+  if (!tagBtn) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const tid = tagBtn.dataset.filterTag;
+  state.tagFilter = (state.tagFilter === tid) ? 'all' : tid;
+  document.querySelectorAll('#tagFilterRow [data-tag]').forEach(b => b.classList.toggle('active', b.dataset.tag === state.tagFilter));
+  renderCards();
 });
 
 const btnFilterSaved = document.getElementById('btnFilterSaved');

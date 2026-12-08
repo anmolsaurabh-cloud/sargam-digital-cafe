@@ -34,8 +34,17 @@ export async function onRequestGet({ request, env }) {
   const staticList = Array.isArray(rawStaticCustom) ? rawStaticCustom : (rawStaticCustom.items || []);
 
   let customItems = staticList;
+  const staticMod = await readStaticJson(env, origin, '/data/approvals.json', { requireApproval: true, posts: {} });
+  let modState = { requireApproval: staticMod.requireApproval !== false, posts: staticMod.posts || {} };
   if (env.SDC_DATA) {
     try {
+      const kvMod = await env.SDC_DATA.get('post_moderation_v1', 'json');
+      if (kvMod) {
+        modState = {
+          requireApproval: kvMod.requireApproval !== undefined ? Boolean(kvMod.requireApproval) : modState.requireApproval,
+          posts: { ...modState.posts, ...(kvMod.posts || {}) },
+        };
+      }
       const deletedIds = new Set((await env.SDC_DATA.get('deleted_custom_ids', 'json')) || []);
       const kvItems = await env.SDC_DATA.get('custom_items', 'json');
       if (Array.isArray(kvItems)) {
@@ -63,9 +72,23 @@ export async function onRequestGet({ request, env }) {
   ];
 
   const seenSlugs = new Set();
-  for (const item of [...customItems.filter(x => x && !x.adminOnly), ...(feeds.items || [])]) {
+  const visibleItems = [
+    ...customItems.filter(x => x && !x.adminOnly).filter(x => {
+      const me = modState.posts[x.id];
+      const st = (me && me.status) ? me.status : 'approved';
+      return modState.requireApproval ? st === 'approved' : st !== 'rejected';
+    }),
+    ...(feeds.items || []).filter(x => {
+      const me = modState.posts[x.id];
+      const st = (me && me.status) ? me.status : 'pending';
+      return modState.requireApproval ? st === 'approved' : st !== 'rejected';
+    }),
+  ];
+  for (const item of visibleItems) {
     if (!item || !item.title) continue;
-    let slug = item.slug || makePostSlug(item.title, item.id);
+    const me = modState.posts[item.id];
+    const effTitle = (me && me.title) || item.title;
+    let slug = (me && me.slug) || item.slug || makePostSlug(effTitle, item.id);
     if (seenSlugs.has(slug)) slug = `${slug}-${String(item.id || '').slice(-4) || nodes.length}`;
     seenSlugs.add(slug);
     const lm = item.sortTs ? new Date(Number(item.sortTs)).toISOString().slice(0, 10) : today;

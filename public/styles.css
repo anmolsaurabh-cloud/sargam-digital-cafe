@@ -1687,3 +1687,140 @@ body.simple-mode .card-footer { border-top: none; padding-top: 0; flex-direction
 .related-links-list a:hover { text-decoration: underline; }
 .ad-slot-anchor { min-height: 0; width: 100%; }
 
+/* Multi-Tag Pills & Public Tag Filter Row */
+.tag-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 2px 2px;
+}
+.tag-pill-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.tag-pill-btn:hover { border-color: var(--primary); color: var(--primary); }
+.tag-pill-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.24);
+}
+.card-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.post-tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid rgba(37, 99, 235, 0.24);
+}
+
+/* Admin Moderation & Approval Center */
+.mod-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.mod-kpi {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  text-align: center;
+}
+.mod-kpi strong { display: block; font-size: 19px; margin-top: 2px; }
+.mod-kpi.k-pend { border-color: rgba(217, 119, 6, 0.4); background: var(--amber-soft); color: #b45309; }
+.mod-kpi.k-app { border-color: rgba(22, 163, 74, 0.4); background: var(--green-soft); color: var(--green); }
+.mod-kpi.k-rej { border-color: rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.08); color: #dc2626; }
+body.dark .mod-kpi.k-pend { color: #fcd34d; }
+body.dark .mod-kpi.k-rej { color: #fca5a5; }
+.mod-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mod-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 540px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.mod-row {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mod-row-left { display: flex; gap: 10px; flex: 1; min-width: 240px; }
+.mod-row-title { font-weight: 700; font-size: 13.5px; color: var(--text); line-height: 1.35; }
+.mod-row-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mod-status-pill {
+  font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; text-transform: uppercase;
+}
+.mod-status-pill.pending { background: var(--amber-soft); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.35); }
+.mod-status-pill.approved { background: var(--green-soft); color: var(--green); border: 1px solid rgba(22, 163, 74, 0.35); }
+.mod-status-pill.rejected { background: rgba(220, 38, 38, 0.1); color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.35); }
+.mod-row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mod-tag-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.mod-tag-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mod-tag-chip.selected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.form-group textarea {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+  outline: none;
+}
+.form-group textarea:focus { border-color: var(--primary); }
+@media (max-width: 640px) {
+  .mod-kpis { grid-template-columns: repeat(2, 1fr); }
+  .tag-filter-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tag-filter-row::-webkit-scrollbar { display: none; }
+}
+

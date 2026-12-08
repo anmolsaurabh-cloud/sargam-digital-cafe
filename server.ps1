@@ -16,6 +16,8 @@ $PubDetailsCachePath = Join-Path (Join-Path $PublicDir "data") "details_cache.js
 $SyncLockPath = Join-Path $DataDir "sync.lock"
 $AdminPath = Join-Path $DataDir "admin.json"
 $AnalyticsPath = Join-Path $DataDir "analytics.json"
+$ApprovalsPath = Join-Path $DataDir "approvals.json"
+$PubApprovalsPath = Join-Path (Join-Path $PublicDir "data") "approvals.json"
 
 if (-not (Test-Path $DataDir)) { New-Item -Path $DataDir -ItemType Directory -Force | Out-Null }
 
@@ -2692,6 +2694,118 @@ function Render-LocalPostHtml([object]$item, [object]$det, [object]$cfg, [object
 "@
 }
 
+function Read-ModerationState {
+  $st = Read-JsonFile $ApprovalsPath $null
+  if (-not $st) { $st = Read-JsonFile $PubApprovalsPath $null }
+  if (-not $st) { return [PSCustomObject]@{ requireApproval = $true; posts = [PSCustomObject]@{} } }
+  $reqApp = if ($null -ne $st.requireApproval) { [bool]$st.requireApproval } else { $true }
+  $posts = if ($st.posts) { $st.posts } else { [PSCustomObject]@{} }
+  return [PSCustomObject]@{ requireApproval = $reqApp; posts = $posts }
+}
+
+function Write-ModerationState($st) {
+  Write-JsonFile $ApprovalsPath $st
+  if (Test-Path (Split-Path $PubApprovalsPath)) { Write-JsonFile $PubApprovalsPath $st }
+}
+
+function Get-DefaultTagForCategory([string]$cat) {
+  $list = New-Object System.Collections.Generic.List[string]
+  switch ($cat) {
+    "admit_cards"   { $list.Add("admit_card") }
+    "answer_keys"   { $list.Add("answer_key") }
+    "results"       { $list.Add("result") }
+    "admission"     { $list.Add("admission") }
+    "scholarships"  { $list.Add("scholarship") }
+    "schemes"       { $list.Add("govt_scheme") }
+    "offline_forms" { $list.Add("offline_form") }
+    "forms"         { $list.Add("jobs") }
+    "bihar_special" { $list.Add("bihar_special") }
+  }
+  return ,($list.ToArray())
+}
+
+function Apply-ModerationToItem($item, $modPosts, [bool]$isCustom = $false) {
+  $modEntry = if ($modPosts -and $modPosts.PSObject.Properties["$($item.id)"]) { $modPosts."$($item.id)" } else { $null }
+  $status = if ($modEntry -and $modEntry.status) { "$($modEntry.status)" } elseif ($isCustom) { "approved" } else { "pending" }
+  $copyObj = [PSCustomObject]@{}
+  foreach ($p in $item.PSObject.Properties) { $copyObj | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
+
+  if ($modEntry) {
+    foreach ($k in @('title','slug','category','advtNo','officialDomain','officialUrl','applyUrl','loginUrl','paymentUrl','notifUrl','examCityUrl','answerKeyUrl','objectionUrl','startDate','lastDate','fee','eligibility','ageLimit','summary','verificationNote','badge')) {
+      if ($modEntry.PSObject.Properties[$k] -and $null -ne $modEntry.$k -and "$($modEntry.$k)".Trim() -ne "") {
+        $copyObj | Add-Member -NotePropertyName $k -NotePropertyValue "$($modEntry.$k)" -Force
+      }
+    }
+    if ($modEntry.PSObject.Properties['totalPost'] -and "$($modEntry.totalPost)".Trim() -ne "") {
+      $copyObj | Add-Member -NotePropertyName seats -NotePropertyValue "$($modEntry.totalPost)" -Force
+    }
+    if ($modEntry.PSObject.Properties['applyUrl'] -and "$($modEntry.applyUrl)".Trim() -ne "") {
+      $copyObj | Add-Member -NotePropertyName url -NotePropertyValue "$($modEntry.applyUrl)" -Force
+    }
+    if ($modEntry.PSObject.Properties['isBihar'] -and $null -ne $modEntry.isBihar) {
+      $copyObj | Add-Member -NotePropertyName isBihar -NotePropertyValue ([bool]$modEntry.isBihar) -Force
+    }
+    if ($modEntry.PSObject.Properties['pinned'] -and $null -ne $modEntry.pinned) {
+      $copyObj | Add-Member -NotePropertyName pinned -NotePropertyValue ([bool]$modEntry.pinned) -Force
+    }
+  }
+  $tagsRaw = if ($modEntry -and $null -ne $modEntry.tags) { $modEntry.tags } elseif ($item.PSObject.Properties['tags'] -and $null -ne $item.tags) { $item.tags } else { Get-DefaultTagForCategory "$($copyObj.category)" }
+  $tagsList = New-Object System.Collections.Generic.List[string]
+  foreach ($t in @($tagsRaw)) { if ($null -ne $t -and "$t".Trim() -ne "") { $tagsList.Add("$t".Trim()) } }
+  $copyObj | Add-Member -NotePropertyName tags -NotePropertyValue ($tagsList.ToArray()) -Force
+  $copyObj | Add-Member -NotePropertyName modStatus -NotePropertyValue $status -Force
+  return $copyObj
+}
+
+function Overlay-ModerationDetails($det, $modEntry) {
+  if (-not $modEntry) { return $det }
+  $next = [PSCustomObject]@{}
+  if ($det) { foreach ($p in $det.PSObject.Properties) { $next | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force } }
+  else { $next | Add-Member -NotePropertyName ok -NotePropertyValue $true -Force }
+  foreach ($k in @('shortInfo','totalPost','advtNo','officialUrl','applyUrl','loginUrl','paymentUrl','examCityUrl','answerKeyUrl','objectionUrl')) {
+    if ($modEntry.PSObject.Properties[$k] -and "$($modEntry.$k)".Trim() -ne "") {
+      $next | Add-Member -NotePropertyName $k -NotePropertyValue "$($modEntry.$k)" -Force
+    }
+  }
+  if ($modEntry.PSObject.Properties['notifUrl'] -and "$($modEntry.notifUrl)".Trim() -ne "") {
+    $next | Add-Member -NotePropertyName notificationUrl -NotePropertyValue "$($modEntry.notifUrl)" -Force
+  }
+  if ($modEntry.PSObject.Properties['howToApply'] -and @($modEntry.howToApply).Count -gt 0) {
+    $l = New-Object System.Collections.Generic.List[string]; foreach ($x in @($modEntry.howToApply)) { $l.Add("$x") }
+    $next | Add-Member -NotePropertyName howToApply -NotePropertyValue ($l.ToArray()) -Force
+  }
+  if ($modEntry.PSObject.Properties['documentsRequired'] -and @($modEntry.documentsRequired).Count -gt 0) {
+    $l = New-Object System.Collections.Generic.List[string]; foreach ($x in @($modEntry.documentsRequired)) { $l.Add("$x") }
+    $next | Add-Member -NotePropertyName documentsRequired -NotePropertyValue ($l.ToArray()) -Force
+  }
+  if ($modEntry.PSObject.Properties['documentsOptional']) {
+    $l = New-Object System.Collections.Generic.List[object]; foreach ($x in @($modEntry.documentsOptional)) { $l.Add($x) }
+    $next | Add-Member -NotePropertyName documentsOptional -NotePropertyValue ($l.ToArray()) -Force
+  }
+  if ($modEntry.PSObject.Properties['fee'] -and "$($modEntry.fee)".Trim() -ne "") {
+    $l = New-Object System.Collections.Generic.List[string]; $l.Add("$($modEntry.fee)")
+    $next | Add-Member -NotePropertyName fees -NotePropertyValue ($l.ToArray()) -Force
+  }
+  if ($modEntry.PSObject.Properties['eligibility'] -and "$($modEntry.eligibility)".Trim() -ne "") {
+    $l = New-Object System.Collections.Generic.List[string]; $l.Add("$($modEntry.eligibility)")
+    $next | Add-Member -NotePropertyName eligibility -NotePropertyValue ($l.ToArray()) -Force
+  }
+  if ($modEntry.PSObject.Properties['ageLimit'] -and "$($modEntry.ageLimit)".Trim() -ne "") {
+    $l = New-Object System.Collections.Generic.List[string]; $l.Add("$($modEntry.ageLimit)")
+    $next | Add-Member -NotePropertyName ageLimit -NotePropertyValue ($l.ToArray()) -Force
+  }
+  if ($modEntry.startDate -or $modEntry.lastDate) {
+    $cDates = New-Object System.Collections.Generic.List[string]
+    if ($modEntry.startDate) { $cDates.Add("Start Date: $($modEntry.startDate)") }
+    if ($modEntry.lastDate)  { $cDates.Add("Last Date: $($modEntry.lastDate)") }
+    if ($next.PSObject.Properties['dates'] -and $next.dates) {
+      foreach ($ed in $next.dates) { if ("$ed" -notmatch '(?i)Start\s*Date:|Last\s*Date:') { $cDates.Add("$ed") } }
+    }
+    $next | Add-Member -NotePropertyName dates -NotePropertyValue ($cDates.ToArray()) -Force
+  }
+  return $next
+}
+
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Prefixes.Add("http://127.0.0.1:$Port/")
@@ -2875,9 +2989,9 @@ try {
       }
       elseif ($path -eq "/api/feeds" -and $method -eq "GET") {
         $force = ($req.QueryString["refresh"] -eq "1")
+        $rawFeeds = $null
         if ($force) {
-          $feeds = Get-LiveFeeds $true
-          Send-Json $ctx $feeds
+          $rawFeeds = Get-LiveFeeds $true
         } else {
           $cached = $null
           $ageMins = 9999
@@ -2891,25 +3005,126 @@ try {
               $started = Start-BackgroundScrape
               $cached | Add-Member -NotePropertyName syncing -NotePropertyValue ([bool]($started -or (Test-ScrapeRunning))) -Force
             }
-            Send-Json $ctx $cached
+            $rawFeeds = $cached
           } else {
-            $feeds = Get-LiveFeeds $true
-            Send-Json $ctx $feeds
+            $rawFeeds = Get-LiveFeeds $true
           }
         }
+        $mod = Read-ModerationState
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        $incPend = ($sess -and $req.QueryString["includePending"] -eq "1")
+        $mapped = @($rawFeeds.items | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $false })
+        $pendCnt = 0
+        $appCnt  = 0
+        $visList = New-Object System.Collections.Generic.List[object]
+        foreach ($mItem in $mapped) {
+          if ($mItem.modStatus -eq 'pending') { $pendCnt++ }
+          elseif ($mItem.modStatus -eq 'approved') { $appCnt++ }
+          if ($incPend) { $visList.Add($mItem) }
+          elseif ($mod.requireApproval) { if ($mItem.modStatus -eq 'approved') { $visList.Add($mItem) } }
+          else { if ($mItem.modStatus -ne 'rejected') { $visList.Add($mItem) } }
+        }
+        $outObj = [PSCustomObject]@{}
+        foreach ($p in $rawFeeds.PSObject.Properties) { $outObj | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
+        $outObj | Add-Member -NotePropertyName requireApproval -NotePropertyValue $mod.requireApproval -Force
+        $outObj | Add-Member -NotePropertyName pendingCount -NotePropertyValue $pendCnt -Force
+        $outObj | Add-Member -NotePropertyName approvedScrapedCount -NotePropertyValue $appCnt -Force
+        $outObj | Add-Member -NotePropertyName items -NotePropertyValue ($visList.ToArray()) -Force
+        $outObj | Add-Member -NotePropertyName count -NotePropertyValue $visList.Count -Force
+        Send-Json $ctx $outObj
       }
       elseif ($path -eq "/api/details" -and $method -eq "GET") {
         $id = $req.QueryString["id"]
         $u = $req.QueryString["url"]
+        $mod = Read-ModerationState
+        $modEntry = if ($id -and $mod.posts.PSObject.Properties[$id]) { $mod.posts.$id } else { $null }
         if ($id) {
           Sync-DetailsCacheFromDisk
           if ($script:DetailsById.ContainsKey($id)) {
-            Send-Json $ctx $script:DetailsById[$id]
+            Send-Json $ctx (Overlay-ModerationDetails $script:DetailsById[$id] $modEntry)
             continue
           }
         }
         if (-not $u) { Send-Json $ctx @{ ok = $false; error = "Missing url" } 400 }
-        else { Send-Json $ctx (Get-PostDetails $u) }
+        else { Send-Json $ctx (Overlay-ModerationDetails (Get-PostDetails $u) $modEntry) }
+      }
+      elseif ($path -eq "/api/moderation" -and $method -eq "GET") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
+          Sync-DetailsCacheFromDisk
+          $mod = Read-ModerationState
+          $fObj = Read-JsonFile $PubFeedsPath (Read-JsonFile $CachePath @{ items = @() })
+          $cArr = @(Read-JsonFile $CustomPath @() | Where-Object { -not $_.adminOnly })
+          $scraped = @($fObj.items | ForEach-Object { $x = Apply-ModerationToItem $_ $mod.posts $false; $x | Add-Member -NotePropertyName _isScraped -NotePropertyValue $true -Force; $x })
+          $customs = @($cArr | ForEach-Object { $x = Apply-ModerationToItem $_ $mod.posts $true; $x | Add-Member -NotePropertyName _isCustom -NotePropertyValue $true -Force; $x })
+          $all = @($scraped) + @($customs)
+          $counts = @{
+            pending  = (@($all | Where-Object { $_.modStatus -eq 'pending' })).Count
+            approved = (@($all | Where-Object { $_.modStatus -eq 'approved' })).Count
+            rejected = (@($all | Where-Object { $_.modStatus -eq 'rejected' })).Count
+            total    = $all.Count
+          }
+          $detMapOut = @{}
+          foreach ($k in $script:DetailsById.Keys) { $detMapOut[$k] = $script:DetailsById[$k] }
+          Send-Json $ctx @{ ok = $true; requireApproval = $mod.requireApproval; counts = $counts; items = $all; detailsMap = $detMapOut; overrides = $mod.posts }
+        }
+      }
+      elseif ($path -eq "/api/moderation" -and $method -eq "POST") {
+        $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
+        if (-not $sess) { Send-Json $ctx @{ ok = $false; error = "Admin login required." } 401 } else {
+          $body = (Read-Body $req) | ConvertFrom-Json
+          $mod = Read-ModerationState
+          if ($body.action -eq "setPolicy") {
+            $mod.requireApproval = [bool]$body.requireApproval
+            Write-ModerationState $mod
+            Send-Json $ctx @{ ok = $true; requireApproval = $mod.requireApproval }
+          } elseif ($body.action -eq "bulkStatus" -and $body.ids) {
+            $stVal = if ($body.status -in @('approved','pending','rejected')) { "$($body.status)" } else { "approved" }
+            $nowIso = (Get-Date).ToString("o")
+            $cnt = 0
+            foreach ($idVal in $body.ids) {
+              if (-not $idVal) { continue }
+              $idStr = "$idVal"
+              $prev = if ($mod.posts.PSObject.Properties[$idStr]) { $mod.posts.$idStr } else { [PSCustomObject]@{} }
+              $entry = [PSCustomObject]@{}
+              foreach ($p in $prev.PSObject.Properties) { $entry | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
+              $entry | Add-Member -NotePropertyName status -NotePropertyValue $stVal -Force
+              $entry | Add-Member -NotePropertyName updatedAt -NotePropertyValue $nowIso -Force
+              if ($stVal -eq 'approved') { $entry | Add-Member -NotePropertyName approvedAt -NotePropertyValue $nowIso -Force }
+              if ($body.tags -and @($body.tags).Count -gt 0) {
+                $tList = New-Object System.Collections.Generic.List[string]
+                foreach ($tv in @($body.tags)) { if ("$tv".Trim()) { $tList.Add("$tv".Trim()) } }
+                $entry | Add-Member -NotePropertyName tags -NotePropertyValue ($tList.ToArray()) -Force
+              }
+              $mod.posts | Add-Member -NotePropertyName $idStr -NotePropertyValue $entry -Force
+              $cnt++
+            }
+            Write-ModerationState $mod
+            Send-Json $ctx @{ ok = $true; updated = $cnt }
+          } elseif ($body.action -eq "savePost" -and $body.id -and $body.data) {
+            $idStr = "$($body.id)"
+            $d = $body.data
+            $stVal = if ($d.status -in @('approved','pending','rejected')) { "$($d.status)" } else { "approved" }
+            $nowIso = (Get-Date).ToString("o")
+            $prev = if ($mod.posts.PSObject.Properties[$idStr]) { $mod.posts.$idStr } else { [PSCustomObject]@{} }
+            $entry = [PSCustomObject]@{}
+            foreach ($p in $prev.PSObject.Properties) { $entry | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
+            foreach ($p in $d.PSObject.Properties) { $entry | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
+            $entry | Add-Member -NotePropertyName status -NotePropertyValue $stVal -Force
+            $tList = New-Object System.Collections.Generic.List[string]
+            if ($d.tags) { foreach ($tv in @($d.tags)) { if ("$tv".Trim()) { $tList.Add("$tv".Trim()) } } }
+            $entry | Add-Member -NotePropertyName tags -NotePropertyValue ($tList.ToArray()) -Force
+            if ($d.slug) { $entry | Add-Member -NotePropertyName slug -NotePropertyValue (Get-PostSlug $d.slug $idStr) -Force }
+            elseif ($d.title) { $entry | Add-Member -NotePropertyName slug -NotePropertyValue (Get-PostSlug $d.title $idStr) -Force }
+            $entry | Add-Member -NotePropertyName updatedAt -NotePropertyValue $nowIso -Force
+            if ($stVal -eq 'approved') { $entry | Add-Member -NotePropertyName approvedAt -NotePropertyValue $nowIso -Force }
+            $mod.posts | Add-Member -NotePropertyName $idStr -NotePropertyValue $entry -Force
+            Write-ModerationState $mod
+            Send-Json $ctx @{ ok = $true; id = $idStr; entry = $entry }
+          } else {
+            Send-Json $ctx @{ ok = $false; error = "Invalid moderation action." } 400
+          }
+        }
       }
       elseif ($path -eq "/api/config" -and $method -eq "GET") {
         $cfg = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe"; tagline = ""; phone = ""; address = ""; tickerNote = ""; logoFile = ""; hiddenSections = @("resume_tools", "bg_remover", "doc_scanner") }
@@ -3049,22 +3264,23 @@ try {
             yearlyVisitors = $yearCnt
             activeDays = $activeDays
             devices = $st.devices
-            last30Days = @($dailySeries)
-            last12Months = @($monthlySeries)
+            last30Days = $dailySeries.ToArray()
+            last12Months = $monthlySeries.ToArray()
             yearlySeries = @($yearlySeries)
           }
         }
       }
       elseif ($path -eq "/api/custom" -and $method -eq "GET") {
         $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
-        $items = @(Read-JsonFile $CustomPath @())
+        $mod = Read-ModerationState
+        $items = @(Read-JsonFile $CustomPath @() | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $true })
         if (-not $sess) {
           $cfg = Read-JsonFile $ConfigPath @{}
           $hs = @('resume_tools', 'bg_remover', 'doc_scanner')
           if ($cfg -and $null -ne $cfg.hiddenSections) { $hs = @($cfg.hiddenSections) }
           $aiLocked = ($hs -contains 'resume_tools') -or ($hs -contains 'doc_scanner')
           $items = @($items | Where-Object {
-            (-not [bool]$_.adminOnly) -and ($hs -notcontains $_.category) -and (-not ($hs -contains 'doc_scanner' -and $_.url -eq './doc-scanner.html')) -and (-not ($aiLocked -and "$($_.url)" -match '(?i)#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html'))
+            (-not [bool]$_.adminOnly) -and ($_.modStatus -eq 'approved') -and ($hs -notcontains $_.category) -and (-not ($hs -contains 'doc_scanner' -and $_.url -eq './doc-scanner.html')) -and (-not ($aiLocked -and "$($_.url)" -match '(?i)#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html'))
           })
         }
         Send-Json $ctx @{ items = $items }
@@ -3139,13 +3355,30 @@ try {
         }
       }
       elseif ($path -eq "/sitemap.xml") {
-        $smFile = Join-Path $PublicDir "sitemap.xml"
-        if (Test-Path $smFile) {
-          $bytes = [System.IO.File]::ReadAllBytes($smFile)
-          Send-Response $ctx 200 "application/xml; charset=utf-8" $bytes "no-store"
-        } else {
-          Send-Response $ctx 404 "text/plain" ([System.Text.Encoding]::UTF8.GetBytes("Sitemap not generated yet"))
+        $mod = Read-ModerationState
+        $siteOrigin = "https://sargamcafe.pages.dev"
+        $todayIso = (Get-Date).ToString("yyyy-MM-dd")
+        $uNodes = New-Object System.Collections.Generic.List[string]
+        $uNodes.Add("  <url><loc>$siteOrigin/</loc><lastmod>$todayIso</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>")
+        $uNodes.Add("  <url><loc>$siteOrigin/about-us</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+        $uNodes.Add("  <url><loc>$siteOrigin/contact-us</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+        $uNodes.Add("  <url><loc>$siteOrigin/privacy-policy</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+        $uNodes.Add("  <url><loc>$siteOrigin/disclaimer</loc><lastmod>$todayIso</lastmod><changefreq>monthly</changefreq><priority>0.5</priority></url>")
+        $cList = @(Read-JsonFile $CustomPath @() | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $true })
+        foreach ($ci in @($cList | Where-Object { (-not $_.adminOnly) -and ((-not $mod.requireApproval) -or ($_.modStatus -eq 'approved')) -and $_.slug })) {
+          $lm = if ($ci.sortTs) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$ci.sortTs).ToLocalTime().ToString("yyyy-MM-dd") } else { $todayIso }
+          $uNodes.Add("  <url><loc>$siteOrigin/post/$($ci.slug)</loc><lastmod>$lm</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>")
         }
+        $cacheObj = Read-JsonFile $CachePath $null
+        if ($cacheObj -and $cacheObj.items) {
+          $fList = @($cacheObj.items | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $false })
+          foreach ($it in @($fList | Where-Object { ((-not $mod.requireApproval) -or ($_.modStatus -eq 'approved')) -and $_.slug })) {
+            $lm = if ($it.sortTs) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$it.sortTs).ToLocalTime().ToString("yyyy-MM-dd") } else { $todayIso }
+            $uNodes.Add("  <url><loc>$siteOrigin/post/$($it.slug)</loc><lastmod>$lm</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>")
+          }
+        }
+        $smXml = "<?xml version=`"1.0`" encoding=`"UTF-8`"?>`n<urlset xmlns=`"http://www.sitemaps.org/schemas/sitemap/0.9`">`n" + ($uNodes -join "`n") + "`n</urlset>`n"
+        Send-Response $ctx 200 "application/xml; charset=utf-8" ([System.Text.Encoding]::UTF8.GetBytes($smXml)) "no-store"
       }
       elseif ($path -eq "/robots.txt") {
         $rbFile = Join-Path $PublicDir "robots.txt"
@@ -3168,18 +3401,22 @@ try {
       }
       elseif ($path -match '^/post/([^/]+)/?$') {
         $reqSlug = $Matches[1].Trim().ToLowerInvariant()
+        $mod = Read-ModerationState
         $feedsObj = Read-JsonFile $PubFeedsPath (Read-JsonFile $CachePath @{ items = @() })
-        $custList = @(Read-JsonFile $CustomPath @() | Where-Object { -not $_.adminOnly })
-        $allPosts = @($custList) + @($feedsObj.items)
+        $custList = @(Read-JsonFile $CustomPath @() | Where-Object { -not $_.adminOnly } | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $true })
+        $scrapedList = @($feedsObj.items | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $false })
+        $allPosts = @($custList + $scrapedList | Where-Object { if ($mod.requireApproval) { $_.modStatus -eq 'approved' } else { $_.modStatus -ne 'rejected' } })
         $matched = $allPosts | Where-Object {
           $s1 = if ($_.slug) { "$($_.slug)".ToLowerInvariant() } else { Get-PostSlug $_.title $_.id }
           $s1 -eq $reqSlug -or "$($_.id)".ToLowerInvariant() -eq $reqSlug
         } | Select-Object -First 1
         if (-not $matched) {
-          Send-Response $ctx 404 "text/html; charset=utf-8" ([System.Text.Encoding]::UTF8.GetBytes("<!DOCTYPE html><html><head><title>Post Not Found — Sargam Digital Cafe</title><link rel='stylesheet' href='/styles.css'/></head><body style='padding:40px;text-align:center'><h1>Post Not Found or Expired</h1><p style='margin:12px 0'>This recruitment/notice may have expired. Check the latest verified official updates on the homepage.</p><a class='btn btn-primary' href='/'>Go to Homepage</a></body></html>"))
+          Send-Response $ctx 404 "text/html; charset=utf-8" ([System.Text.Encoding]::UTF8.GetBytes("<!DOCTYPE html><html><head><title>Post Not Found — Sargam Digital Cafe</title><link rel='stylesheet' href='/styles.css'/></head><body style='padding:40px;text-align:center'><h1>Post Not Found or Pending Approval</h1><p style='margin:12px 0'>This post is either pending admin verification or archived. Check the latest verified official updates on the homepage.</p><a class='btn btn-primary' href='/'>Go to Homepage</a></body></html>"))
         } else {
           Sync-DetailsCacheFromDisk
-          $detObj = if ($script:DetailsById.ContainsKey($matched.id)) { $script:DetailsById[$matched.id] } else { $null }
+          $rawDet = if ($script:DetailsById.ContainsKey($matched.id)) { $script:DetailsById[$matched.id] } else { $null }
+          $modEntry = if ($mod.posts.PSObject.Properties["$($matched.id)"]) { $mod.posts."$($matched.id)" } else { $null }
+          $detObj = Overlay-ModerationDetails $rawDet $modEntry
           $cfgObj = Read-JsonFile $ConfigPath @{ cafeName = "Sargam Digital Cafe" }
           $relPosts = @($allPosts | Where-Object { $_.id -ne $matched.id -and $_.category -eq $matched.category } | Select-Object -First 5)
           $htmlOut = Render-LocalPostHtml $matched $detObj $cfgObj $relPosts
