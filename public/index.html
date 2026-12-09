@@ -228,8 +228,10 @@
 
       <!-- Clean Single-Line Controls -->
       <div class="interactive-toolbar" id="interactiveToolbar">
-        <div class="freshness-group" id="freshnessChips" role="group" aria-label="Active or Expired Posts Filter">
+        <div class="freshness-group" id="freshnessChips" role="group" aria-label="Active or Time Filter">
           <button type="button" class="tool-pill active" data-fresh="active">🟢 Active Only</button>
+          <button type="button" class="tool-pill" data-fresh="48h">🕒 Last 48h</button>
+          <button type="button" class="tool-pill" data-fresh="7d">📅 Last 7 Days</button>
           <button type="button" class="tool-pill" data-fresh="all">📁 All + Closed</button>
         </div>
         <div class="toolbar-right">

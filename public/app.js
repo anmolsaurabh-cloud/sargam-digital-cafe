@@ -747,24 +747,50 @@ function buildCardActionPills(it) {
   return btns.join('');
 }
 
-function isItemExpired(it) {
-  if (!it || it.category === 'govt_portals' || it.category === 'schemes' || it.category === 'scholarships') {
-    // Scholarships/schemes only count as expired when an explicit numeric daysLeft < 0 exists
-    return Boolean(it && it.daysLeft !== null && it.daysLeft !== undefined && Number(it.daysLeft) < 0);
+function parseClientDateStr(str) {
+  if (!str) return null;
+  const s = String(str).replace(/\(Closed\)/gi, '').trim();
+  if (!/\b20\d{2}\b/.test(s)) return null;
+  const dmy = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})/g);
+  if (dmy && dmy.length) {
+    const parts = dmy[dmy.length - 1].split(/[\/\-]/);
+    const dt = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+    if (!Number.isNaN(dt.getTime())) return dt;
   }
+  const mNamed = s.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})\b/g);
+  if (mNamed && mNamed.length) {
+    const dt = new Date(mNamed[mNamed.length - 1]);
+    if (!Number.isNaN(dt.getTime())) { dt.setHours(0, 0, 0, 0); return dt; }
+  }
+  return null;
+}
+
+function isItemExpired(it) {
+  if (!it) return false;
   if (it.daysLeft !== null && it.daysLeft !== undefined && Number(it.daysLeft) < 0) return true;
   if (/\(Closed\)/i.test(String(it.lastDate || ''))) return true;
+  if (it.category === 'govt_portals' || it.category === 'schemes' || it.category === 'scholarships') return false;
+  const parsedLd = parseClientDateStr(it.lastDate);
+  if (parsedLd) {
+    const todayMid = new Date();
+    todayMid.setHours(0, 0, 0, 0);
+    if (parsedLd.getTime() < todayMid.getTime()) return true;
+  }
   return false;
 }
 
 function matchesFreshFilter(it) {
   const closed = isItemExpired(it);
   if (state.freshFilter === 'active') return !closed;
-  if (state.freshFilter === 'new') {
+  if (state.freshFilter === '48h' || state.freshFilter === 'new') {
     if (closed) return false;
     const ts = getItemSortTs(it);
-    const ageDays = ts > 0 ? (Date.now() - ts) / 86400000 : 999;
-    return Boolean(it.isNew) || ageDays <= 7;
+    return ts > 0 && (Date.now() - ts) <= 48 * 3600 * 1000;
+  }
+  if (state.freshFilter === '7d') {
+    if (closed) return false;
+    const ts = getItemSortTs(it);
+    return ts > 0 && (Date.now() - ts) <= 7 * 86400 * 1000;
   }
   return true;
 }
@@ -1287,7 +1313,11 @@ async function openItemDetails(item) {
 
     const waText = buildWhatsAppPost(item, det);
     const shortInfoClean = cleanShortInfoClient(det.shortInfo, item);
+    const expWarnHtml = isItemExpired(item)
+      ? `<div style="background:rgba(220,38,38,.12);border:1.5px solid #dc2626;color:#991b1b;padding:10px 14px;border-radius:10px;margin-bottom:12px;font-weight:700;font-size:13px">⚠️ EXPIRED / DATE CLOSED (${esc(item.lastDate || 'Old Notice')}) — Is form ya exam ki date khatam ho chuki hai.</div>`
+      : '';
     body.innerHTML = `
+      ${expWarnHtml}
       ${buildOfficialLinksBanner(item, det)}
       <div class="det-box"><h4>ℹ️ Short Information ${det.totalPost ? `• Total: ${esc(det.totalPost)}` : ''}</h4><p class="det-short-para">${esc(shortInfoClean)}</p></div>
       ${eligHtml}

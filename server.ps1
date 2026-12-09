@@ -193,7 +193,8 @@ function Classify-Title($title, $defaultCat = "forms") {
   $t = $title.ToLowerInvariant()
   if ($t -match 'apply\s*offline|\boffline\b.*form|\bwalk-?in\b|\boffline\b') { return "offline_forms" }
   if ($t -match 'scholarship|protsahan|fellowship|\bnsp\b|\bpms\b|post[\s-]*matric|pre[\s-]*matric|medhasoft|nmms|student\s*credit\s*card') { return "scholarships" }
-  if ($t -match 'admit\s*card|hall\s*ticket|call\s*letter|exam\s*date|exam\s*city|city\s*slip|pet/pst|interview\s*letter|dummy\s*admit') { return "admit_cards" }
+  if ($t -match 'admit\s*card|hall\s*ticket|call\s*letter|exam\s*city|city\s*slip|pet/pst|interview\s*letter|dummy\s*admit') { return "admit_cards" }
+  if ($t -match 'exam\s*date|re-?exam\s*date' -and $t -notmatch 'apply\s*(?:online|start)|recruitment|vacanc|bharti|online\s*form|exam\s*pattern\s*&\s*exam\s*date') { return "admit_cards" }
   if ($t -match 'answer\s*key|provisional\s*key|final\s*key|response\s*sheet|objection\s*tracker|raise\s*objection|omr\s*sheet|question\s*paper.*key') { return "answer_keys" }
   if ($t -match '\bresult\b|merit\s*list|cut\s*off|score\s*card|marksheet|allotment\s*result') { return "results" }
   if ($t -match '\badmission\b|counselling|jeecup|deled|d\.el\.ed|b\.ed|cuet|neet|jee\s*main|cmat|polytechnic|ofss|iticat|spot\s*admission') { return "admission" }
@@ -286,6 +287,16 @@ function Get-PubTimestamp([string]$pubStr, [int]$rankIdx = 0, [double]$stepHours
         }
         $ms = $parsed.ToUnixTimeMilliseconds()
         # Guard against far-future typos
+        $maxMs = $now.AddHours(24).ToUnixTimeMilliseconds()
+        if ($ms -gt $maxMs) { $ms = $maxMs }
+        return [long]$ms
+      }
+      # Fallback: extract date portion even if time has invalid AM/PM like "30 October 2026 | 22:50 PM"
+      $dtFb = Parse-LastDate $clean $false
+      if ($dtFb) {
+        $dtoFb = New-Object DateTimeOffset($dtFb.Year, $dtFb.Month, $dtFb.Day, 18, 0, 0, [TimeSpan]::FromHours(5.5))
+        $dtoFb = $dtoFb.AddMinutes(-([Math]::Min($rankIdx, 60) * 5))
+        $ms = $dtoFb.ToUnixTimeMilliseconds()
         $maxMs = $now.AddHours(24).ToUnixTimeMilliseconds()
         if ($ms -gt $maxMs) { $ms = $maxMs }
         return [long]$ms
@@ -724,8 +735,9 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
 
   $uMeta = if ($cat -eq "universities") { Extract-UnivMeta "$title" $uHint } else { $null }
   $sortTs = Get-PubTimestamp $pubDate $rankIdx $stepHours
+  $exactPub = [bool]($pubDate -and "$pubDate".Trim() -notmatch '(?i)^(?:Active\s*Portal|Portal|Recent)$')
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-  $computedNew = ($sortTs -gt 0 -and ($nowMs - $sortTs) -le (3 * 24 * 3600 * 1000) -and ($isNew -or $pubDate))
+  $computedNew = ($exactPub -and $sortTs -gt 0 -and ($nowMs - $sortTs) -le (3 * 24 * 3600 * 1000) -and $isNew)
   $isBihar = ($cat -eq "bihar_special") -or ($source -match '(?i)FastJob\s*Bihar|BiharHelp|Bihar') -or ("$title $url" -match '(?i)\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\budyami\b|\bmnssby\b|\belabharthi\b|\bkarpoori\b|\bjeevika\b|\bbseb\b|\.bihar\.gov\.in|\.bih\.nic\.in')
   $cleanSource = if ($univ) { $univ } else { "Official Portal" }
   $cleanUrl = Clean-OfficialUrl $url
@@ -756,6 +768,7 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
     closingSoon = $closingSoon
     isExpired   = $isExpired
     pubDate     = $pubDate
+    exactPub    = $exactPub
     sortTs      = $sortTs
     isNew       = [bool]$computedNew
     uPurpose    = if ($uMeta) { $uMeta.purpose } else { "" }
@@ -766,7 +779,7 @@ function Make-FeedItem($id, $title, $cat, $url, $source, $lastDateStr, $pubDate,
 }
 
 function Parse-SarkariPage($url, $defaultCategory, [int]$limit = 45) {
-  $html = Fetch-Text $url
+  $html = Fetch-Text $url 11
   $items = New-Object System.Collections.Generic.List[object]
   if (-not $html) { return $items }
 
@@ -954,6 +967,7 @@ function Parse-SarkariCm([int]$limit = 75) {
         $title = Clean-Text $p.title.rendered
         $link = "$($p.link)".Trim()
         if (-not $title -or $title.Length -lt 10 -or -not $link -or $seen.ContainsKey($link)) { continue }
+        if ($title -match '(?i)walkthrough|app\s*download|android\s*app|syllabus\s*only') { continue }
         if ($title -match '(?i)syllabus|question\s*paper') { continue }
         $seen[$link] = $true
         $desc = Clean-Text $p.excerpt.rendered
@@ -1005,6 +1019,7 @@ function Parse-BiharJobPortal([int]$limit = 50) {
         $title = Clean-Text $p.title.rendered
         $link = "$($p.link)".Trim()
         if (-not $title -or $title.Length -lt 10 -or -not $link -or $seen.ContainsKey($link)) { continue }
+        if ($title -match '(?i)walkthrough|app\s*download|android\s*app|syllabus\s*only') { continue }
         if ($title -match '(?i)recharge|share\s*price|gold\s*rate|laptop\s*yojana\s*fake|best\s*phone') { continue }
         $seen[$link] = $true
         $desc = Clean-Text $p.excerpt.rendered
@@ -1049,6 +1064,7 @@ function Parse-RojgarResult([int]$limit = 40) {
         $title = Clean-Text $p.title.rendered
         $link = "$($p.link)".Trim()
         if (-not $title -or $title.Length -lt 10 -or -not $link -or $seen.ContainsKey($link)) { continue }
+        if ($title -match '(?i)walkthrough|app\s*download|android\s*app|syllabus\s*only') { continue }
         $seen[$link] = $true
         $desc = Clean-Text $p.excerpt.rendered
         if ($desc.Length -gt 180) { $desc = $desc.Substring(0, 180) }
@@ -1067,7 +1083,7 @@ function Parse-RojgarResult([int]$limit = 40) {
       $link = $m.Groups[1].Value.Trim()
       if ($seen.ContainsKey($link) -or $link -match '(?i)/(?:latest-jobs|admit-card|result|answer-key|syllabus|contact|privacy)/?$') { continue }
       $t = Clean-Text $m.Groups[2].Value
-      if ($t.Length -lt 12) { continue }
+      if ($t.Length -lt 12 -or $t -match '(?i)walkthrough|app\s*download|android\s*app') { continue }
       $seen[$link] = $true
       $idx = $items.Count
       $tShort = if ($t.Length -gt 160) { $t.Substring(0, 160) } else { $t }
@@ -2464,10 +2480,17 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     if ((@($grpItems | Where-Object { $_.isBihar })).Count -gt 0 -or "$primU $($roles.officialUrl)" -match '(?i)\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration|deledregistration') {
       $it.isBihar = $true
     }
-    $maxTs = [long](($grpItems | ForEach-Object { [long]$_.sortTs } | Measure-Object -Maximum).Maximum)
-    if ($maxTs -gt [long]$it.sortTs) {
-      $it.sortTs = $maxTs
-      $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds($maxTs).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+    $exactGrp = @($grpItems | Where-Object { $_.exactPub -and [long]$_.sortTs -gt 0 })
+    if ($exactGrp.Count -gt 0) {
+      $bestEx = $exactGrp | Sort-Object -Property @{ Expression = { [long]$_.sortTs }; Descending = $true } | Select-Object -First 1
+      $it.sortTs = $bestEx.sortTs
+      $it.pubDate = if ($bestEx.pubDate) { $bestEx.pubDate } else { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$bestEx.sortTs).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt") }
+      $it | Add-Member -NotePropertyName exactPub -NotePropertyValue $true -Force
+    } else {
+      $maxTs = [long](($grpItems | ForEach-Object { [long]$_.sortTs } | Measure-Object -Maximum).Maximum)
+      if ($maxTs -gt [long]$it.sortTs) { $it.sortTs = $maxTs }
+      $it.pubDate = ""
+      $it | Add-Member -NotePropertyName exactPub -NotePropertyValue $false -Force
     }
     if (-not $it.lastDate) {
       $wld = $grpItems | Where-Object { $_.lastDate } | Select-Object -First 1
@@ -2482,23 +2505,30 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     $maxDetailDt = $null
     $maxExamDt = $null
     $maxAdmitDt = $null
+    $maxApplyLastDt = $null
     $hasResultOrKeyAlready = $false
     $isOpenCat = $it.category -in @('forms', 'offline_forms', 'admission', 'scholarships', 'schemes')
+    if ($it.category -in @('admit_cards', 'results', 'answer_keys') -and $it.PSObject.Properties['startDate']) {
+      $it.startDate = ""
+    }
     $todayDate = (Get-Date).Date
+    $nowMsCur = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     foreach ($dLn in $mergedDates) {
       if ($dLn -match '(?i)Post\s*Date|Update') {
         $cleanD = ($dLn -replace '(?i)Post\s*Date\s*/?\s*Update\s*:?', '').Trim()
         $tsDet = Get-PubTimestamp $cleanD
-        if ($tsDet -gt 0) {
+        if ($tsDet -gt 0 -and $tsDet -le ($nowMsCur + 3600000)) {
           $pubD = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().Date
           if ($null -eq $maxDetailDt -or $pubD -gt $maxDetailDt) { $maxDetailDt = $pubD }
-          if ($tsDet -gt [long]$it.sortTs) {
+          if (-not $it.exactPub -or $tsDet -gt [long]$it.sortTs) {
             $it.sortTs = $tsDet
             $it.pubDate = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$tsDet).ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")
+            $it | Add-Member -NotePropertyName exactPub -NotePropertyValue $true -Force
           }
         }
       }
-      if (-not $it.PSObject.Properties['startDate'] -and $dLn -match '(?i)Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date|Admit\s*Card\s*Available') {
+      $sdPat = if ($isOpenCat) { '(?i)Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date' } else { '(?i)Admit\s*Card\s*Available|Exam\s*City|Result\s*(?:Declared|Available)' }
+      if ((-not $it.PSObject.Properties['startDate'] -or -not $it.startDate) -and $dLn -match $sdPat) {
         $sdV = ($dLn -replace '^[^:]{2,35}:\s*', '').Trim()
         if ($sdV.Length -ge 4 -and $sdV.Length -le 45 -and $sdV -match '\d') {
           $it | Add-Member -NotePropertyName startDate -NotePropertyValue $sdV -Force
@@ -2508,11 +2538,15 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       $evDt = Parse-LastDate $dValTxt $false
       if ($evDt -and ($dLn -notmatch '(?i)Post\s*Date|Update') -and ($null -eq $maxDetailDt -or $evDt -gt $maxDetailDt)) { $maxDetailDt = $evDt }
 
+      if ($evDt -and $dLn -match '(?i)Last\s*Date|Apply\s*Last' -and $dLn -notmatch '(?i)Fee|Correction|Age|Admit|Exam') {
+        if ($null -eq $maxApplyLastDt -or $evDt -gt $maxApplyLastDt) { $maxApplyLastDt = $evDt }
+      }
+
       if ($it.category -eq 'admit_cards') {
         if ($dLn -match '(?i)(?:Result|Score\s*Card|Answer\s*Key).*[:\s]+[0-9]{1,2}[/\-\.]' -and $evDt -and $evDt -lt $todayDate) {
           $hasResultOrKeyAlready = $true
         }
-        if ($dLn -match '(?i)Exam\s*Date|Mains?\s*Exam|Re-?Exam|Interview\s*Date|Walk-?in\s*Date' -and $dLn -notmatch '(?i)Application|Apply|Result|Answer|Admit|City') {
+        if ($dLn -match '(?i)Exam\s*Date|Date\s*of\s*Exam|Mains?\s*Exam|Re-?Exam|Interview\s*Date|Walk-?in\s*Date|Exam\s*Start|PET\s*/?\s*PST(?:\s*Exam)?\s*(?:Date|Start)|Tier[-\s]*I+\s*Exam' -and $dLn -notmatch '(?i)Application|Apply|Result|Answer|Admit|City') {
           if ($evDt -and ($null -eq $maxExamDt -or $evDt -gt $maxExamDt)) { $maxExamDt = $evDt }
         } elseif ($dLn -match '(?i)Admit\s*Card|Exam\s*City|Call\s*Letter|Hall\s*Ticket') {
           if ($evDt -and ($null -eq $maxAdmitDt -or $evDt -gt $maxAdmitDt)) { $maxAdmitDt = $evDt }
@@ -2520,7 +2554,8 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       }
 
       $isAkObj = ($it.category -eq 'answer_keys') -and ($dLn -match '(?i)Objection|Challenge|Last\s*Date') -and ($dLn -notmatch '(?i)Application|Apply')
-      if (($isOpenCat -and $dLn -match '(?i)Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)|Walk-?in\s*Date' -and $dLn -notmatch '(?i)Fee\s*Payment|Correction|Age\s*Calc') -or $isAkObj) {
+      $isFormDl = $isOpenCat -and ($dLn -match '(?i)Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)|Walk-?in\s*Date|(?:Dummy.*)?Download\s*Date') -and ($dLn -notmatch '(?i)Fee\s*Payment|Correction|Age\s*Calc')
+      if ($isFormDl -or $isAkObj) {
         if ($evDt) {
           $dlD = [int][Math]::Floor(($evDt - $todayDate).TotalDays)
           $it.lastDate = $evDt.ToString("dd MMM yyyy") + $(if ($dlD -lt 0) { " (Closed)" } else { "" })
@@ -2542,28 +2577,35 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     }
 
     $skipExpired = $false
-    if ($isOpenCat -and $null -ne $it.daysLeft -and [int]$it.daysLeft -lt 0) { $skipExpired = $true }
-    elseif ($it.category -eq 'answer_keys' -and $null -ne $it.daysLeft -and [int]$it.daysLeft -lt -7) { $skipExpired = $true }
-    elseif ($it.category -eq 'admit_cards') {
+    if ($isOpenCat) {
+      if ($null -ne $it.daysLeft -and [int]$it.daysLeft -lt 0) { $skipExpired = $true }
+      elseif ($it.category -in @('forms','offline_forms','admission') -and $null -eq $it.daysLeft -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -28) { $skipExpired = $true }
+    } elseif ($it.category -eq 'answer_keys') {
+      if ($null -ne $it.daysLeft -and [int]$it.daysLeft -lt 0) { $skipExpired = $true }
+      elseif ($null -eq $it.daysLeft -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -10) { $skipExpired = $true }
+    } elseif ($it.category -eq 'admit_cards') {
       if ($hasResultOrKeyAlready) { $skipExpired = $true }
-      elseif ($maxExamDt -and [int]($maxExamDt - $todayDate).TotalDays -lt -4) { $skipExpired = $true }
-      elseif (-not $maxExamDt -and $maxAdmitDt -and [int]($maxAdmitDt - $todayDate).TotalDays -lt -21) { $skipExpired = $true }
-      elseif (-not $maxExamDt -and -not $maxAdmitDt -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -21) { $skipExpired = $true }
+      elseif ($maxExamDt -and [int]($maxExamDt - $todayDate).TotalDays -lt 0) { $skipExpired = $true }
+      elseif (-not $maxExamDt -and $maxAdmitDt -and [int]($maxAdmitDt - $todayDate).TotalDays -lt -15) { $skipExpired = $true }
+      elseif (-not $maxExamDt -and -not $maxAdmitDt -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -15) { $skipExpired = $true }
+      elseif (-not $maxExamDt -and $maxApplyLastDt -and [int]($todayDate - $maxApplyLastDt).TotalDays -gt 75 -and (-not $maxAdmitDt -or [int]($todayDate - $maxAdmitDt).TotalDays -gt 15)) { $skipExpired = $true }
+    } elseif ($it.category -eq 'results' -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -35) {
+      $skipExpired = $true
     }
-    elseif ($it.category -eq 'results' -and $null -ne $maxDetailDt -and [int]($maxDetailDt - $todayDate).TotalDays -lt -45) { $skipExpired = $true }
     if ($skipExpired) {
       $expiredHidden++
       continue
     }
 
     $refDt = if ($maxExamDt) { $maxExamDt } else { $maxDetailDt }
-    if ($null -ne $refDt -and $refDt -lt $todayDate -and [int]($todayDate - $refDt).TotalDays -gt 10) {
+    if ($null -ne $refDt -and $refDt -lt $todayDate -and [int]($todayDate - $refDt).TotalDays -gt 2) {
       $realMs = [DateTimeOffset]::new($refDt.Year, $refDt.Month, $refDt.Day, 12, 0, 0, [TimeSpan]::FromHours(5.5)).ToUnixTimeMilliseconds()
       if ($realMs -lt [long]$it.sortTs) {
         $it.sortTs = $realMs
         $it.pubDate = $refDt.ToString("dd MMM yyyy")
       }
     }
+    if ($it.PSObject.Properties['exactPub']) { $it.PSObject.Properties.Remove('exactPub') }
 
     if (($it.category -in @('scholarships','schemes')) -and (-not $it.PSObject.Properties['amount'] -or -not $it.amount)) {
       $amtSrc = "$($it.title) $mShort"
@@ -3013,6 +3055,12 @@ function Render-LocalPostHtml([object]$item, [object]$det, [object]$cfg, [object
       </div>
 
       <h1 class="post-h1">$(Escape-Html $title)</h1>
+      $(
+        $isPostExp = ($null -ne $item.daysLeft -and [int]$item.daysLeft -lt 0) -or ("$($item.lastDate)" -match '\(Closed\)')
+        if ($isPostExp) {
+          "<div style=`"background:rgba(220,38,38,.12);border:1.5px solid #dc2626;color:#991b1b;padding:10px 14px;border-radius:10px;margin:10px 0 14px;font-weight:700;font-size:13.5px`">⚠️ EXPIRED / DATE CLOSED ($($item.lastDate)) — Yeh update ya form deadline khatam ho chuki hai.</div>"
+        } else { "" }
+      )
 
       <div class="det-official-banner">
         <div>

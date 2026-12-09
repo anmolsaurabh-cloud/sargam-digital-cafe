@@ -147,7 +147,9 @@ def classify_title(title: str, default_cat: str = "forms") -> str:
         return "offline_forms"
     if re.search(r"scholarship|protsahan|fellowship|\bnsp\b|\bpms\b|post[\s-]*matric|pre[\s-]*matric|medhasoft|nmms|student\s*credit\s*card", t):
         return "scholarships"
-    if re.search(r"admit\s*card|hall\s*ticket|call\s*letter|exam\s*date|exam\s*city|city\s*slip|pet/pst|interview\s*letter|dummy\s*admit", t):
+    if re.search(r"admit\s*card|hall\s*ticket|call\s*letter|exam\s*city|city\s*slip|pet/pst|interview\s*letter|dummy\s*admit", t):
+        return "admit_cards"
+    if re.search(r"exam\s*date|re-?exam\s*date", t) and not re.search(r"apply\s*(?:online|start)|recruitment|vacanc|bharti|online\s*form|exam\s*pattern\s*&\s*exam\s*date", t):
         return "admit_cards"
     if re.search(r"answer\s*key|provisional\s*key|final\s*key|response\s*sheet|objection\s*tracker|raise\s*objection|omr\s*sheet|question\s*paper.*key", t):
         return "answer_keys"
@@ -803,6 +805,11 @@ def parse_pub_ts(pub_str: str, rank_idx: int = 0, undated_step_hours: float = 4.
                 return min(now_ms + 86400000, int(dt.timestamp() * 1000))
             except Exception:
                 pass
+        # Fallback: extract date portion even if time has invalid AM/PM like "30 October 2026 | 22:50 PM"
+        dt_fb = parse_last_date(s_clean, strict_only=False)
+        if dt_fb:
+            dt = datetime.datetime.combine(dt_fb, datetime.time(18, 0), tzinfo=IST) - datetime.timedelta(minutes=min(rank_idx, 60) * 5)
+            return min(now_ms + 86400000, int(dt.timestamp() * 1000))
     return now_ms - int(max(1, rank_idx) * undated_step_hours * 3600 * 1000)
 
 
@@ -826,8 +833,9 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
             closing_soon = True
 
     sort_ts = parse_pub_ts(pub_date, rank_idx, undated_step_hours)
+    exact_pub = bool(pub_date and not re.match(r"^(?:Active\s*Portal|Portal|Recent)$", str(pub_date).strip(), re.I))
     now_ms = int(NOW_IST.timestamp() * 1000)
-    computed_new = bool(is_new) and (sort_ts > 0) and ((now_ms - sort_ts) <= 3 * 86400 * 1000)
+    computed_new = bool(is_new) and exact_pub and (sort_ts > 0) and ((now_ms - sort_ts) <= 3 * 86400 * 1000)
     is_bihar = bool(
         cat == "bihar_special"
         or re.search(r"FastJob\s*Bihar|BiharHelp|Bihar", str(source or ""), re.I)
@@ -859,6 +867,7 @@ def make_feed_item(item_id, title, cat, url, source, last_date_str, pub_date, is
         "closingSoon": closing_soon,
         "isExpired": is_expired,
         "pubDate": pub_date,
+        "exactPub": exact_pub,
         "sortTs": sort_ts,
         "isNew": computed_new,
         "uPurpose": um["purpose"] if um else "",
@@ -1073,6 +1082,8 @@ def parse_sarkari_cm(limit: int = 75) -> list[dict]:
                 link = (p.get("link") or "").strip()
                 if not title or len(title) < 10 or not link or link in seen:
                     continue
+                if re.search(r"walkthrough|app\s*download|android\s*app|syllabus\s*only", title, re.I):
+                    continue
                 if re.search(r"syllabus|question\s*paper", title, re.I):
                     continue
                 seen.add(link)
@@ -1136,6 +1147,8 @@ def parse_biharjobportal(limit: int = 50) -> list[dict]:
                 link = (p.get("link") or "").strip()
                 if not title or len(title) < 10 or not link or link in seen:
                     continue
+                if re.search(r"walkthrough|app\s*download|android\s*app|syllabus\s*only", title, re.I):
+                    continue
                 if re.search(r"recharge|share\s*price|gold\s*rate|laptop\s*yojana\s*fake|best\s*phone", title, re.I):
                     continue
                 seen.add(link)
@@ -1187,6 +1200,8 @@ def parse_rojgarresult(limit: int = 40) -> list[dict]:
                 link = (p.get("link") or "").strip()
                 if not title or len(title) < 10 or not link or link in seen:
                     continue
+                if re.search(r"walkthrough|app\s*download|android\s*app|syllabus\s*only", title, re.I):
+                    continue
                 seen.add(link)
                 desc = clean_text(p.get("excerpt", {}).get("rendered", ""))[:180]
                 raw_iso = p.get("date") or ""
@@ -1210,7 +1225,7 @@ def parse_rojgarresult(limit: int = 40) -> list[dict]:
             if link in seen or re.search(r"/(?:latest-jobs|admit-card|result|answer-key|syllabus|contact|privacy)/?$", link, re.I):
                 continue
             t = clean_text(raw_t)
-            if len(t) < 12:
+            if len(t) < 12 or re.search(r"walkthrough|app\s*download|android\s*app", t, re.I):
                 continue
             seen.add(link)
             idx = len(items)
@@ -2534,10 +2549,18 @@ def main():
         if any(x.get("isBihar") for x in grp_items) or re.search(r"\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|ofssbihar|sletregistration|deledregistration", f"{primary_u} {roles['officialUrl']}", re.I):
             it["isBihar"] = True
         # Merge newest publish date & earliest non-empty lastDate across pooled items
-        max_ts = max(x.get("sortTs", 0) for x in grp_items)
-        if max_ts > it.get("sortTs", 0):
-            it["sortTs"] = max_ts
-            it["pubDate"] = datetime.datetime.fromtimestamp(max_ts / 1000, IST).strftime("%d %b %Y, %I:%M %p")
+        exact_grp = [x for x in grp_items if x.get("exactPub") and x.get("sortTs", 0) > 0]
+        if exact_grp:
+            best_ex = max(exact_grp, key=lambda x: x.get("sortTs", 0))
+            it["sortTs"] = best_ex["sortTs"]
+            it["pubDate"] = best_ex.get("pubDate") or datetime.datetime.fromtimestamp(best_ex["sortTs"] / 1000, IST).strftime("%d %b %Y, %I:%M %p")
+            it["exactPub"] = True
+        else:
+            max_ts = max(x.get("sortTs", 0) for x in grp_items)
+            if max_ts > it.get("sortTs", 0):
+                it["sortTs"] = max_ts
+            it["pubDate"] = ""
+            it["exactPub"] = False
         if not it.get("lastDate"):
             with_ld = next((x for x in grp_items if x.get("lastDate")), None)
             if with_ld:
@@ -2596,19 +2619,25 @@ def main():
         max_detail_dt = None
         max_exam_dt = None
         max_admit_dt = None
+        max_apply_last_dt = None
         has_result_or_key_already = False
         is_open_cat = it["category"] in ("forms", "offline_forms", "admission", "scholarships", "schemes")
+        if it["category"] in ("admit_cards", "results", "answer_keys"):
+            it["startDate"] = ""
+        now_ms_cur = int(NOW_IST.timestamp() * 1000)
         for d_ln in merged_det["dates"]:
             if re.search(r"Post\s*Date|Update", d_ln, re.I):
                 ts_det = parse_pub_ts(d_ln)
-                if ts_det > 0:
+                if 0 < ts_det <= now_ms_cur + 3600 * 1000:
                     dt_pub_d = datetime.datetime.fromtimestamp(ts_det / 1000, IST).date()
                     if max_detail_dt is None or dt_pub_d > max_detail_dt:
                         max_detail_dt = dt_pub_d
-                    if ts_det > it.get("sortTs", 0):
+                    if not it.get("exactPub") or ts_det > it.get("sortTs", 0):
                         it["sortTs"] = ts_det
                         it["pubDate"] = datetime.datetime.fromtimestamp(ts_det / 1000, IST).strftime("%d %b %Y, %I:%M %p")
-            if not it.get("startDate") and re.search(r"Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date|Admit\s*Card\s*Available", d_ln, re.I):
+                        it["exactPub"] = True
+            sd_pat = r"Admit\s*Card\s*Available|Exam\s*City|Result\s*(?:Declared|Available)" if not is_open_cat else r"Application\s*Begin|Start\s*Date|Apply\s*Start|Re-?Open|Opening\s*Date"
+            if not it.get("startDate") and re.search(sd_pat, d_ln, re.I):
                 sd_v = re.sub(r"^[^:]{2,35}:\s*", "", d_ln).strip()
                 if 4 <= len(sd_v) <= 45 and re.search(r"\d", sd_v):
                     it["startDate"] = sd_v
@@ -2617,10 +2646,14 @@ def main():
             if ev_dt and not re.search(r"Post\s*Date|Update", d_ln, re.I) and (max_detail_dt is None or ev_dt > max_detail_dt):
                 max_detail_dt = ev_dt
 
+            if ev_dt and re.search(r"Last\s*Date|Apply\s*Last", d_ln, re.I) and not re.search(r"Fee|Correction|Age|Admit|Exam", d_ln, re.I):
+                if max_apply_last_dt is None or ev_dt > max_apply_last_dt:
+                    max_apply_last_dt = ev_dt
+
             if it["category"] == "admit_cards":
                 if re.search(r"(?:Result|Score\s*Card|Answer\s*Key).*[:\s]+[0-9]{1,2}[/\-\.]", d_ln, re.I) and ev_dt and ev_dt < TODAY:
                     has_result_or_key_already = True
-                if re.search(r"Exam\s*Date|Mains?\s*Exam|Re-?Exam|Interview\s*Date|Walk-?in\s*Date", d_ln, re.I) and not re.search(r"Application|Apply|Result|Answer|Admit|City", d_ln, re.I):
+                if re.search(r"Exam\s*Date|Date\s*of\s*Exam|Mains?\s*Exam|Re-?Exam|Interview\s*Date|Walk-?in\s*Date|Exam\s*Start|PET\s*/?\s*PST(?:\s*Exam)?\s*(?:Date|Start)|Tier[-\s]*I+\s*Exam", d_ln, re.I) and not re.search(r"Application|Apply|Result|Answer|Admit|City", d_ln, re.I):
                     if ev_dt and (max_exam_dt is None or ev_dt > max_exam_dt):
                         max_exam_dt = ev_dt
                 elif re.search(r"Admit\s*Card|Exam\s*City|Call\s*Letter|Hall\s*Ticket", d_ln, re.I):
@@ -2628,7 +2661,8 @@ def main():
                         max_admit_dt = ev_dt
 
             is_ak_obj = it["category"] == "answer_keys" and re.search(r"Objection|Challenge|Last\s*Date", d_ln, re.I) and not re.search(r"Application|Apply", d_ln, re.I)
-            if (is_open_cat and re.search(r"Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)|Walk-?in\s*Date", d_ln, re.I) and not re.search(r"Fee\s*Payment|Correction|Age\s*Calc", d_ln, re.I)) or is_ak_obj:
+            is_form_dl = is_open_cat and re.search(r"Last\s*Date|Apply\s*Last|Extended\s*(?:Last|Date)|Walk-?in\s*Date|(?:Dummy.*)?Download\s*Date", d_ln, re.I) and not re.search(r"Fee\s*Payment|Correction|Age\s*Calc", d_ln, re.I)
+            if is_form_dl or is_ak_obj:
                 if ev_dt:
                     dl_d = (ev_dt - TODAY).days
                     it["lastDate"] = ev_dt.strftime("%d %b %Y") + (" (Closed)" if dl_d < 0 else "")
@@ -2644,41 +2678,52 @@ def main():
             elif max_admit_dt:
                 it["startDate"] = it.get("startDate") or ("Admit Card: " + max_admit_dt.strftime("%d %b %Y"))
 
-        # Strict post-detail expiry check across ALL categories
+        # Strict post-detail expiry check across ALL categories (0-day grace on past Last/Exam dates)
         cat_now = it.get("category", "forms")
         if cat_now in ("forms", "offline_forms", "admission", "scholarships", "schemes"):
             if it.get("daysLeft") is not None and it["daysLeft"] < 0:
                 expired_hidden += 1
                 continue
+            if cat_now in ("forms", "offline_forms", "admission") and it.get("daysLeft") is None and max_detail_dt and (max_detail_dt - TODAY).days < -28:
+                expired_hidden += 1
+                continue
         elif cat_now == "answer_keys":
-            if it.get("daysLeft") is not None and it["daysLeft"] < -7:
+            if it.get("daysLeft") is not None and it["daysLeft"] < 0:
+                expired_hidden += 1
+                continue
+            if it.get("daysLeft") is None and max_detail_dt and (max_detail_dt - TODAY).days < -10:
                 expired_hidden += 1
                 continue
         elif cat_now == "admit_cards":
             if has_result_or_key_already:
                 expired_hidden += 1
                 continue
-            if max_exam_dt and (max_exam_dt - TODAY).days < -4:
+            if max_exam_dt and (max_exam_dt - TODAY).days < 0:
                 expired_hidden += 1
                 continue
-            if not max_exam_dt and max_admit_dt and (max_admit_dt - TODAY).days < -21:
+            if not max_exam_dt and max_admit_dt and (max_admit_dt - TODAY).days < -15:
                 expired_hidden += 1
                 continue
-            if not max_exam_dt and not max_admit_dt and max_detail_dt and (max_detail_dt - TODAY).days < -21:
+            if not max_exam_dt and not max_admit_dt and max_detail_dt and (max_detail_dt - TODAY).days < -15:
+                expired_hidden += 1
+                continue
+            if not max_exam_dt and max_apply_last_dt and (TODAY - max_apply_last_dt).days > 75 and (not max_admit_dt or (TODAY - max_admit_dt).days > 15):
                 expired_hidden += 1
                 continue
         elif cat_now == "results":
-            if max_detail_dt and (max_detail_dt - TODAY).days < -45:
+            if max_detail_dt and (max_detail_dt - TODAY).days < -35:
                 expired_hidden += 1
                 continue
 
         # Never let old notices masquerade at the top with TODAY's fallback sortTs
         ref_dt = max_exam_dt or max_detail_dt
-        if ref_dt and ref_dt < TODAY and (TODAY - ref_dt).days > 10:
+        if ref_dt and ref_dt < TODAY and (TODAY - ref_dt).days > 2:
             real_ms = int(datetime.datetime.combine(ref_dt, datetime.time(12, 0), tzinfo=IST).timestamp() * 1000)
             if real_ms < it.get("sortTs", 0):
                 it["sortTs"] = real_ms
                 it["pubDate"] = ref_dt.strftime("%d %b %Y")
+                it["exactPub"] = True
+        it.pop("exactPub", None)
 
         if it["category"] in ("scholarships", "schemes") and not it.get("amount"):
             amt_src = f"{it.get('title', '')} {merged_det.get('shortInfo', '')}"
