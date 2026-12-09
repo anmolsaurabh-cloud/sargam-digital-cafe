@@ -2279,14 +2279,14 @@ document.getElementById('btnSaveItem').addEventListener('click', async () => {
 function buildAiPassportPrompt() {
   const bg = document.getElementById('aiBgSelect').value;
   const dress = document.getElementById('aiDressSelect').value;
-  return `Transform this uploaded photo into a clean, high-resolution, print-ready official Indian Government Form / Passport-size photograph (3:4 / 3.5x4.5 cm portrait framing).
+  return `Transform this uploaded photo into a crisp, ultra-clean, print-ready DSLR studio Indian Government Form / Passport-size photograph (3:4 / 3.5x4.5 cm portrait framing).
 
 STRICT RULES (DO NOT VIOLATE):
-1. ZERO FACE ALTERATION: Preserve the exact facial identity, exact eye shape, nose, lips, jawline, eyebrows, beard/hairline, natural skin tone, and any moles/marks 100% faithfully from the original image. No face swap, no plastic smoothing, no artificial beauty filter.
-2. POSE & FRAMING: Front-facing straight head and level shoulders, eyes looking directly at camera, centered passport crop showing full head, hair, and upper chest with proper margin above the hair.
-3. BACKGROUND: Replace background cleanly with a ${bg}, ensuring razor-sharp hair edges with no halo or color spill.
-4. ATTIRE: Dress the subject in ${dress}.
-5. STUDIO BRIGHTNESS & PRINT QUALITY: Apply balanced soft 3-point photography studio lighting, natural bright skin clarity (well-lit, clean contrast, zero harsh shadows on face or neck), DSLR 85mm crisp sharpness, suitable for direct high-DPI glossy photo paper printing and official Govt portals.`;
+1. EXACT IDENTITY + CLEAN RETOUCHING: Preserve the exact facial identity, eye shape, nose, lips, jawline, eyebrows, beard/hairline, and natural features 100% faithfully from the original image. Remove minor temporary blemishes, camera grain, blotchy shadows, and harsh flash glare so skin looks naturally smooth, even-toned, and healthy (while keeping real skin pores, eyelashes, and hair crisp — never waxy or over-filtered).
+2. STUDIO LIGHTING & WARM NATURAL FACE TONE: Apply balanced 3-point softbox key + fill studio lighting with a subtle hair/shoulder rim light so the subject pops out cleanly from the background with 3D depth. Neutralize any dull, yellow, or dark mobile camera color cast to achieve clear, well-lit natural complexion with zero under-eye or neck shadows.
+3. POSE & FRAMING: Front-facing straight head and level shoulders, eyes looking directly at camera, centered passport crop showing full head, hair, and upper chest with clean margin above the hair.
+4. BACKGROUND & ATTIRE: Replace background seamlessly with a smooth ${bg} (razor-sharp hair edges, zero halo or spill). Dress the subject neatly in ${dress}.
+5. DSLR POP & PRINT CRISPNESS: Shot on 85mm f/4 studio prime lens — tack-sharp eyes, clean micro-contrast, rich natural contrast suitable for glossy photo paper printing and official Govt portals.`;
 }
 
 function openAiPhotoMakerModal() {

@@ -3,46 +3,81 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Passport Print Sheet &amp; Govt KB Resizer — Sargam Digital Cafe</title>
+<title>Pro DSLR Passport Photo Studio &amp; Print Sheet — Sargam Digital Cafe</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f1f5f9; color: #0f172a; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0f172a; color: #f8fafc; }
   .topbar {
-    position: sticky; top: 0; z-index: 20; background: #0f172a; color: #fff;
+    position: sticky; top: 0; z-index: 30; background: #020617; color: #fff; border-bottom: 1px solid #1e293b;
     padding: 10px 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
   }
-  .topbar h1 { font-size: 16px; }
+  .topbar h1 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .btn {
-    border: 1px solid #475569; background: #1e293b; color: #fff; padding: 7px 12px;
+    border: 1px solid #334155; background: #1e293b; color: #fff; padding: 7px 12px;
     border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+    transition: transform .1s, filter .15s;
   }
+  .btn:hover { filter: brightness(1.12); }
+  .btn:active { transform: scale(0.98); }
   .btn-blue { background: #2563eb; border-color: #2563eb; }
   .btn-green { background: #16a34a; border-color: #16a34a; }
   .btn-amber { background: #d97706; border-color: #d97706; }
+  .btn-purple { background: #7c3aed; border-color: #7c3aed; }
 
-  .workspace { display: grid; grid-template-columns: 370px 1fr; gap: 18px; padding: 16px 18px; align-items: start; }
-  @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+  .workspace { display: grid; grid-template-columns: 400px 1fr; gap: 18px; padding: 16px 18px; align-items: start; }
+  @media (max-width: 980px) { .workspace { grid-template-columns: 1fr; } }
 
   .panel {
-    background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px;
+    background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px;
     display: flex; flex-direction: column; gap: 12px;
   }
-  .card-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
-  .card-box h3 { font-size: 13px; color: #1e40af; margin-bottom: 8px; }
-  label { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: #475569; margin: 5px 0 3px; }
+  .card-box { background: #0f172a; border: 1px solid #334155; border-radius: 11px; padding: 11px 12px; }
+  .card-box h3 { font-size: 13px; color: #60a5fa; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  label { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: #cbd5e1; margin: 6px 0 3px; }
+  label span { color: #38bdf8; font-variant-numeric: tabular-nums; }
   input[type="range"], select, input[type="text"], input[type="file"] {
-    width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 12.5px; background: #fff;
+    width: 100%; padding: 6px 8px; border: 1px solid #334155; border-radius: 7px; font-size: 12.5px; background: #1e293b; color: #f8fafc;
   }
-  input[type="range"] { padding: 0; }
-  .preview-single { display: flex; align-items: center; gap: 12px; }
-  #singleCanvas { width: 105px; height: 135px; border: 1px solid #94a3b8; background: #fff; border-radius: 4px; object-fit: contain; }
-  .kb-badge { font-size: 12px; font-weight: 700; color: #15803d; margin-top: 6px; }
+  input[type="range"] { padding: 0; accent-color: #38bdf8; cursor: pointer; }
 
-  .sheet-area { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  .sheet-info { font-size: 12.5px; color: #475569; font-weight: 600; }
+  .preview-single { display: flex; align-items: flex-start; gap: 12px; }
+  .canvas-frame {
+    position: relative; width: 124px; height: 160px; flex-shrink: 0;
+    border: 2px solid #475569; border-radius: 6px; overflow: hidden; background: #fff; cursor: grab;
+  }
+  .canvas-frame:active { cursor: grabbing; }
+  #singleCanvas { width: 100%; height: 100%; display: block; object-fit: contain; }
+  .head-guide {
+    position: absolute; inset: 0; pointer-events: none; display: none;
+  }
+  .head-guide.show { display: block; }
+  .head-guide::before {
+    content: ""; position: absolute; left: 19%; right: 19%; top: 9%; bottom: 32%;
+    border: 1.5px dashed rgba(37, 99, 235, 0.78); border-radius: 50% 50% 45% 45%;
+  }
+  .head-guide::after {
+    content: ""; position: absolute; left: 8%; right: 8%; top: 38%;
+    border-top: 1px dashed rgba(220, 38, 38, 0.65);
+  }
+
+  .preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 6px; }
+  .preset-btn {
+    border: 1px solid #334155; background: #1e293b; color: #e2e8f0; border-radius: 8px;
+    padding: 7px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: left;
+  }
+  .preset-btn.active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  .preset-btn small { display: block; font-size: 10px; font-weight: 400; color: #94a3b8; margin-top: 1px; }
+  .preset-btn.active small { color: #dbeafe; }
+
+  .kb-badge { font-size: 11.5px; font-weight: 700; color: #4ade80; margin-top: 4px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .check-row { display: flex; justify-content: flex-start; align-items: center; gap: 7px; margin-top: 7px; cursor: pointer; font-size: 12px; color: #cbd5e1; }
+
+  .sheet-area { display: flex; flex-direction: column; align-items: center; gap: 10px; background: #e2e8f0; color: #0f172a; padding: 18px; border-radius: 14px; min-height: 82vh; }
+  .sheet-info { font-size: 12.5px; color: #334155; font-weight: 700; }
   .print-sheet {
-    background: #fff; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+    background: #fff; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
     padding: 5mm; display: grid; gap: 3.5mm; justify-content: center; align-content: start;
   }
   .sheet-4x6 { width: 152.4mm; min-height: 101.6mm; grid-template-columns: repeat(4, 34mm); }
@@ -50,13 +85,14 @@
   .pp-cell { width: 34mm; height: 44mm; border: 0.35mm solid #0f172a; overflow: hidden; background: #fff; display: flex; align-items: center; justify-content: center; }
   .sheet-a4 .pp-cell { width: 35mm; height: 45mm; }
   .pp-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .empty-tip { padding: 40px 20px; text-align: center; color: #64748b; grid-column: 1 / -1; border: 1.5px dashed #cbd5e1; border-radius: 10px; }
+  .empty-tip { padding: 48px 24px; text-align: center; color: #475569; grid-column: 1 / -1; border: 1.5px dashed #94a3b8; border-radius: 10px; font-size: 13.5px; }
 
   @media print {
     @page { margin: 4mm; }
-    body { background: #fff; }
+    body { background: #fff; color: #000; }
     .topbar, .panel, .sheet-info { display: none !important; }
     .workspace { display: block; padding: 0; }
+    .sheet-area { background: #fff; padding: 0; min-height: auto; }
     .print-sheet { box-shadow: none; margin: 0 auto; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   }
@@ -64,9 +100,10 @@
 </head>
 <body>
   <div class="topbar">
-    <h1>🖨️ Passport Photo Studio (Brightness • Govt Form KB Resizer • 4×6 / A4 Sheet)</h1>
+    <h1>📸 Pro DSLR Passport Photo Studio <span>• Skin Smooth • Face Light • 3D Pop Crispness • 4×6 / A4</span></h1>
     <div class="actions">
-      <button class="btn btn-amber" id="btnResetTune">↺ Reset Colors</button>
+      <button class="btn btn-purple" id="btnHoldCompare" title="Press & hold to inspect raw original photo">👁️ Hold Original (Compare)</button>
+      <button class="btn btn-amber" id="btnResetTune">↺ Studio DSLR Default</button>
       <button class="btn btn-green" onclick="window.print()">🖨️ Print Photo Sheet</button>
       <a class="btn btn-blue" href="./">← Back to Cafe Portal</a>
     </div>
@@ -75,67 +112,127 @@
   <div class="workspace">
     <aside class="panel">
       <div class="card-box">
-        <h3>1. Upload Customer / AI Photo</h3>
+        <h3>1. Upload Customer Photo <small style="font-weight:400;color:#94a3b8">(Drag preview to center face)</small></h3>
         <input type="file" id="photoInput" accept="image/*" />
         <div class="preview-single" style="margin-top:10px">
-          <canvas id="singleCanvas" width="413" height="531"></canvas>
+          <div class="canvas-frame" id="canvasFrame">
+            <canvas id="singleCanvas" width="413" height="531"></canvas>
+            <div class="head-guide show" id="headGuideOverlay"></div>
+          </div>
           <div style="flex:1">
-            <div style="font-size:12px;color:#475569">Standard 3.5 × 4.5 cm (300 DPI)</div>
+            <div style="font-size:12px;color:#cbd5e1;font-weight:600">3.5 × 4.5 cm (413×531 @ 300 DPI)</div>
             <div class="kb-badge" id="kbStatus">Photo upload karein...</div>
-            <button class="btn btn-blue" id="btnDownloadSingle" style="margin-top:8px;width:100%">⬇ Download Govt JPG</button>
+            <button class="btn btn-blue" id="btnDownloadSingle" style="margin-top:8px;width:100%">⬇ Download Crisp Govt JPG</button>
+            <label class="check-row" style="margin-top:6px">
+              <input type="checkbox" id="chkGuide" checked /> Head Align Guide (Preview Only)
+            </label>
+          </div>
+        </div>
+        <div class="two-col" style="margin-top:6px">
+          <div>
+            <label>Zoom <span id="lblZoom">100%</span></label>
+            <input type="range" id="rngZoom" min="100" max="240" value="100" />
+          </div>
+          <div>
+            <label>Up / Down <span id="lblPanY">0px</span></label>
+            <input type="range" id="rngPanY" min="-140" max="140" value="0" />
           </div>
         </div>
       </div>
 
       <div class="card-box">
-        <h3>2. Print Brightness, Contrast &amp; BG Fill</h3>
-        <label>Brightness <span id="lblBri">106%</span></label>
-        <input type="range" id="rngBri" min="70" max="155" value="106" />
-        <label>Contrast <span id="lblCon">105%</span></label>
-        <input type="range" id="rngCon" min="75" max="145" value="105" />
-        <label>Color / Warmth <span id="lblSat">104%</span></label>
-        <input type="range" id="rngSat" min="70" max="140" value="104" />
-        <label>Background Color (For PNG Cutouts)</label>
-        <select id="selBg">
-          <option value="#ffffff">Pure White (#FFFFFF) — Best for Govt Forms</option>
-          <option value="#d6ecfa">Light Sky Blue — Passport / Bihar Portal</option>
-          <option value="#2563eb">Royal Studio Blue</option>
-          <option value="#f8fafc">Off-White Cream</option>
-        </select>
-        <label style="justify-content:flex-start;gap:7px;margin-top:8px;cursor:pointer">
-          <input type="checkbox" id="chkBorder" checked /> Thin Print Cut Border
+        <h3>2. One-Click Studio Presets</h3>
+        <div class="preset-grid" id="presetGrid">
+          <button type="button" class="preset-btn active" data-preset="dslr">✨ Studio DSLR Pop<small>Smooth skin + bright face + crisp eyes</small></button>
+          <button type="button" class="preset-btn" data-preset="bright">☀️ Bright Fair &amp; Soft<small>Extra shadow lift + glowing skin tone</small></button>
+          <button type="button" class="preset-btn" data-preset="govt">💼 Govt Form Natural<small>Balanced crisp look for SSC / BPSC</small></button>
+          <button type="button" class="preset-btn" data-preset="raw">🖼️ Raw Original<small>Zero filter / original camera output</small></button>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="chkAutoWb" checked /> Auto Fix Yellow / Dull Camera Tint (White Balance)
         </label>
       </div>
 
       <div class="card-box">
-        <h3>3. Govt Form Stamp &amp; KB Limit</h3>
-        <label>Optional Bottom Strip (Name &amp; Photo Date)</label>
-        <input type="text" id="txtStamp" placeholder="e.g. RAHUL KUMAR • 02-12-2026 (Blank = Off)" />
-        <label>Target JPG Size (For SSC / BPSC / Passport)</label>
-        <select id="selMaxKb">
-          <option value="20">Under 20 KB (Tight Govt Forms)</option>
-          <option value="50" selected>Under 50 KB (SSC / BPSC / Railway Standard)</option>
-          <option value="100">Under 100 KB (High Clarity)</option>
-          <option value="999">Full Print Quality (High DPI)</option>
-        </select>
+        <h3>3. Face Retouch, Lighting &amp; Crispness</h3>
+        <label>Skin Smoothness (Eyes/Hair Crisp) <span id="lblSmooth">54%</span></label>
+        <input type="range" id="rngSmooth" min="0" max="100" value="54" />
+
+        <label>Face Shadow Lift (Light Under Eyes/Face) <span id="lblFaceLight">34%</span></label>
+        <input type="range" id="rngFaceLight" min="-20" max="80" value="34" />
+
+        <label>Face Tone Glow (Warm Studio Complexion) <span id="lblTone">18%</span></label>
+        <input type="range" id="rngTone" min="-35" max="55" value="18" />
+
+        <label>3D Subject Pop (Micro-Contrast Depth) <span id="lblPop">42%</span></label>
+        <input type="range" id="rngPop" min="0" max="100" value="42" />
+
+        <label>DSLR Crispness (Unsharp Mask) <span id="lblSharp">58%</span></label>
+        <input type="range" id="rngSharp" min="0" max="100" value="58" />
+
+        <div class="two-col">
+          <div>
+            <label>Brightness <span id="lblBri">107%</span></label>
+            <input type="range" id="rngBri" min="75" max="150" value="107" />
+          </div>
+          <div>
+            <label>Contrast <span id="lblCon">110%</span></label>
+            <input type="range" id="rngCon" min="80" max="145" value="110" />
+          </div>
+        </div>
+        <div class="two-col">
+          <div>
+            <label>Color Vibrance <span id="lblSat">108%</span></label>
+            <input type="range" id="rngSat" min="70" max="145" value="108" />
+          </div>
+          <div>
+            <label>Wall / BG Whiten <span id="lblBgClean">28%</span></label>
+            <input type="range" id="rngBgClean" min="0" max="100" value="28" />
+          </div>
+        </div>
       </div>
 
       <div class="card-box">
-        <h3>4. Print Paper &amp; Copies</h3>
-        <label>Paper Layout</label>
-        <select id="selPaper">
-          <option value="4x6-8">4×6 Glossy Photo Paper — 8 Copies</option>
-          <option value="4x6-12">4×6 Glossy Photo Paper — 12 Copies (3 Rows)</option>
-          <option value="a4-15">A4 Sheet — 15 Copies</option>
-          <option value="a4-30">A4 Sheet — 30 Copies</option>
+        <h3>4. Backdrop, Govt KB Limit &amp; Print Paper</h3>
+        <label>Background Fill (PNG Cutouts) &amp; Light Edge</label>
+        <select id="selBg">
+          <option value="#ffffff">Pure White (#FFFFFF) — Best for Govt Forms</option>
+          <option value="#d6ecfa">Light Sky Blue — Passport / Bihar Portal</option>
+          <option value="#2563eb">Royal Studio Blue</option>
+          <option value="#f8fafc">Soft Off-White Cream</option>
         </select>
+        <label>Name &amp; Date Stamp (Optional Bottom Strip)</label>
+        <input type="text" id="txtStamp" placeholder="e.g. RAHUL KUMAR • 09-12-2026 (Blank = Off)" />
+        <div class="two-col">
+          <div>
+            <label>Target JPG KB</label>
+            <select id="selMaxKb">
+              <option value="20">Under 20 KB</option>
+              <option value="50" selected>Under 50 KB (SSC/BPSC)</option>
+              <option value="100">Under 100 KB</option>
+              <option value="999">Full Print (300 DPI)</option>
+            </select>
+          </div>
+          <div>
+            <label>Paper Layout</label>
+            <select id="selPaper">
+              <option value="4x6-8">4×6 — 8 Copies</option>
+              <option value="4x6-12">4×6 — 12 Copies</option>
+              <option value="a4-15">A4 — 15 Copies</option>
+              <option value="a4-30">A4 — 30 Copies</option>
+            </select>
+          </div>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="chkBorder" checked /> Thin Print Cut Border
+        </label>
       </div>
     </aside>
 
     <main class="sheet-area">
       <div class="sheet-info" id="sheetLabel">Print Sheet Preview (4×6 Photo Paper • 8 Copies)</div>
       <div class="print-sheet sheet-4x6" id="printSheet">
-        <div class="empty-tip">Left side se photo upload karein — turant print sheet aur Govt Form JPG taiyar ho jayegi!</div>
+        <div class="empty-tip">Left side se customer photo upload karein — turant Studio DSLR smoothing, balanced face lighting, skin tone aur pop-out sharpness ke saath ready sheet taiyar ho jayegi!</div>
       </div>
     </main>
   </div>
@@ -143,20 +240,278 @@
 <script>
 let loadedImg = null;
 let latestJpgDataUrl = '';
+let panX = 0;
+let compareRaw = false;
+let rafPending = false;
 
 const singleCanvas = document.getElementById('singleCanvas');
-const ctx = singleCanvas.getContext('2d');
+const ctx = singleCanvas.getContext('2d', { willReadFrequently: true });
+const workCanvas = document.createElement('canvas');
+workCanvas.width = singleCanvas.width;
+workCanvas.height = singleCanvas.height;
+const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+
+const PRESETS = {
+  dslr:   { smooth: 54, faceLight: 34, tone: 18, pop: 42, sharp: 58, bri: 107, con: 110, sat: 108, bgClean: 28, autoWb: true },
+  bright: { smooth: 66, faceLight: 48, tone: 24, pop: 34, sharp: 50, bri: 114, con: 106, sat: 105, bgClean: 40, autoWb: true },
+  govt:   { smooth: 36, faceLight: 22, tone: 8,  pop: 28, sharp: 48, bri: 104, con: 106, sat: 103, bgClean: 15, autoWb: true },
+  raw:    { smooth: 0,  faceLight: 0,  tone: 0,  pop: 0,  sharp: 0,  bri: 100, con: 100, sat: 100, bgClean: 0,  autoWb: false }
+};
+
+function clamp(v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
+
+// Fast separable box blur for luminance channel (used for 3D Local Contrast Pop)
+function boxBlurFloat(src, w, h, rad) {
+  const tmp = new Float32Array(w * h);
+  const dst = new Float32Array(w * h);
+  const win = rad * 2 + 1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sum = 0;
+    for (let k = -rad; k <= rad; k++) sum += src[row + Math.max(0, Math.min(w - 1, k))];
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = sum / win;
+      const outX = Math.max(0, x - rad);
+      const inX = Math.min(w - 1, x + rad + 1);
+      sum += src[row + inX] - src[row + outX];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let k = -rad; k <= rad; k++) sum += tmp[Math.max(0, Math.min(h - 1, k)) * w + x];
+    for (let y = 0; y < h; y++) {
+      dst[y * w + x] = sum / win;
+      const outY = Math.max(0, y - rad);
+      const inY = Math.min(h - 1, y + rad + 1);
+      sum += tmp[inY * w + x] - tmp[outY * w + x];
+    }
+  }
+  return dst;
+}
+
+// Studio-grade pixel retouching DSP: White Balance -> Edge-Preserving Skin Bilateral -> Shadow Lift -> Warm Skin Tone -> 3D Pop -> Unsharp Mask
+function applyStudioRetouch(imgData, opt) {
+  const w = imgData.width, h = imgData.height, n = w * h;
+  const d = imgData.data;
+
+  // Compute global white-balance tint offsets (subtle 28% strength so natural warmth remains)
+  let rAvg = 0, gAvg = 0, bAvg = 0, visCount = 0;
+  for (let i = 0; i < n; i++) {
+    const idx = i * 4;
+    if (d[idx + 3] > 200) { rAvg += d[idx]; gAvg += d[idx + 1]; bAvg += d[idx + 2]; visCount++; }
+  }
+  let wbR = 1, wbG = 1, wbB = 1;
+  if (opt.autoWb && visCount > 100) {
+    rAvg /= visCount; gAvg /= visCount; bAvg /= visCount;
+    const grey = (rAvg + gAvg + bAvg) / 3;
+    const blend = 0.28;
+    wbR = 1 + (Math.min(1.18, Math.max(0.84, grey / (rAvg || 1))) - 1) * blend;
+    wbG = 1 + (Math.min(1.16, Math.max(0.86, grey / (gAvg || 1))) - 1) * blend;
+    wbB = 1 + (Math.min(1.22, Math.max(0.82, grey / (bAvg || 1))) - 1) * blend;
+  }
+
+  // Build YCbCr soft skin mask & pre-corrected RGB copy
+  const srcR = new Float32Array(n);
+  const srcG = new Float32Array(n);
+  const srcB = new Float32Array(n);
+  const skin = new Float32Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const idx = i * 4;
+    const r = Math.min(255, d[idx] * wbR);
+    const g = Math.min(255, d[idx + 1] * wbG);
+    const b = Math.min(255, d[idx + 2] * wbB);
+    srcR[i] = r; srcG[i] = g; srcB[i] = b;
+
+    const cb = -0.1687 * r - 0.3313 * g + 0.5 * b + 128;
+    const cr = 0.5 * r - 0.4187 * g - 0.0813 * b + 128;
+    if (r > 48 && cb >= 74 && cb <= 132 && cr >= 131 && cr <= 180) {
+      const dCb = Math.min(cb - 74, 132 - cb) / 14;
+      const dCr = Math.min(cr - 131, 180 - cr) / 14;
+      skin[i] = Math.min(1, Math.min(dCb, dCr));
+    }
+  }
+
+  // 1. Edge-Preserving Bilateral Skin Smoothing (keeps eyes, eyelashes, beard & shirt 100% sharp)
+  const smStr = opt.smooth / 100;
+  if (smStr > 0.02) {
+    const rad = smStr > 0.65 ? 3 : 2;
+    const sigmaInv = 1 / (2 * Math.pow(24 + smStr * 22, 2));
+    const smR = new Float32Array(srcR);
+    const smG = new Float32Array(srcG);
+    const smB = new Float32Array(srcB);
+    for (let y = rad; y < h - rad; y++) {
+      for (let x = rad; x < w - rad; x++) {
+        const i = y * w + x;
+        const sk = skin[i];
+        if (sk < 0.04) continue;
+        const r0 = srcR[i], g0 = srcG[i], b0 = srcB[i];
+        let sumW = 0, aR = 0, aG = 0, aB = 0;
+        for (let ky = -rad; ky <= rad; ky++) {
+          const row = (y + ky) * w;
+          for (let kx = -rad; kx <= rad; kx++) {
+            const j = row + x + kx;
+            const dr = srcR[j] - r0, dg = srcG[j] - g0, db = srcB[j] - b0;
+            const wgt = Math.exp(-(dr * dr + dg * dg + db * db) * sigmaInv);
+            sumW += wgt;
+            aR += srcR[j] * wgt;
+            aG += srcG[j] * wgt;
+            aB += srcB[j] * wgt;
+          }
+        }
+        // Keep 14% original micro-pore texture so skin looks natural, never plastic
+        const mix = sk * smStr * 0.86;
+        smR[i] = r0 * (1 - mix) + (aR / sumW) * mix;
+        smG[i] = g0 * (1 - mix) + (aG / sumW) * mix;
+        smB[i] = b0 * (1 - mix) + (aB / sumW) * mix;
+      }
+    }
+    srcR.set(smR); srcG.set(smG); srcB.set(smB);
+  }
+
+  // 2. Shadow Lift + Tone Glow + Global Brightness / Contrast / Vibrance + Wall Whitening
+  const lum = new Float32Array(n);
+  const fLight = opt.faceLight / 100;
+  const tGlow = opt.tone / 100;
+  const briMul = opt.bri / 100;
+  const conMul = opt.con / 100;
+  const satMul = opt.sat / 100;
+  const bgW = opt.bgClean / 100;
+
+  for (let i = 0; i < n; i++) {
+    let r = srcR[i], g = srcG[i], b = srcB[i];
+    const sk = skin[i];
+    const yNorm = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+    // Targeted face shadow lift & soft highlight protection
+    if (Math.abs(fLight) > 0.01) {
+      const shadowGain = 1 + fLight * Math.pow(1 - yNorm, 1.8) * (0.45 + 0.55 * sk);
+      r *= shadowGain; g *= shadowGain; b *= shadowGain;
+    }
+
+    // Studio warm complexion on skin pixels only
+    if (Math.abs(tGlow) > 0.01 && sk > 0.02) {
+      const k = tGlow * sk;
+      r += k * 24;
+      g += k * 14;
+      b -= k * 8;
+    }
+
+    // Brightness & S-curve-like studio contrast around midtone
+    r = (r * briMul - 128) * conMul + 128;
+    g = (g * briMul - 128) * conMul + 128;
+    b = (b * briMul - 128) * conMul + 128;
+
+    // Soft highlight rolloff above 228 so bright foreheads never clip flat
+    if (r > 228) r = 228 + (r - 228) * 0.55;
+    if (g > 228) g = 228 + (g - 228) * 0.55;
+    if (b > 228) b = 228 + (b - 228) * 0.55;
+
+    // Vibrance / saturation
+    const yMid = 0.299 * r + 0.587 * g + 0.114 * b;
+    r = yMid + (r - yMid) * satMul;
+    g = yMid + (g - yMid) * satMul;
+    b = yMid + (b - yMid) * satMul;
+
+    // Neutral light wall / backdrop cleaner (leaves hair, skin, sky-blue BG & clothes intact)
+    if (bgW > 0.02 && sk < 0.08 && yMid > 165) {
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (chroma < 22) {
+        const push = bgW * Math.min(1, (yMid - 165) / 55) * (1 - chroma / 24);
+        r = r + (255 - r) * push;
+        g = g + (255 - g) * push;
+        b = b + (255 - b) * push;
+      }
+    }
+
+    srcR[i] = r; srcG[i] = g; srcB[i] = b;
+    lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+  }
+
+  // 3. 3D Subject Pop (Wide Local Contrast / Clarity) + Unsharp Mask Crispness
+  const popStr = (opt.pop / 100) * 0.55;
+  const sharpStr = (opt.sharp / 100) * 1.15;
+  const wideBlur = popStr > 0.02 ? boxBlurFloat(lum, w, h, 10) : null;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let deltaY = 0;
+
+      if (wideBlur) {
+        const diffWide = lum[i] - wideBlur[i];
+        // Suppress pop boost on very smooth cheek skin and near-white backdrops
+        const toneFade = lum[i] > 235 ? 0.2 : 1;
+        deltaY += diffWide * popStr * (1 - 0.35 * skin[i]) * toneFade;
+      }
+
+      if (sharpStr > 0.02 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+        const blur3 = (
+          lum[i - w - 1] + 2 * lum[i - w] + lum[i - w + 1] +
+          2 * lum[i - 1] + 4 * lum[i]     + 2 * lum[i + 1] +
+          lum[i + w - 1] + 2 * lum[i + w] + lum[i + w + 1]
+        ) / 16;
+        const hi = lum[i] - blur3;
+        if (Math.abs(hi) > 1.8) {
+          deltaY += hi * sharpStr * (1 - 0.52 * skin[i]);
+        }
+      }
+
+      const idx = i * 4;
+      d[idx]     = clamp(srcR[i] + deltaY);
+      d[idx + 1] = clamp(srcG[i] + deltaY);
+      d[idx + 2] = clamp(srcB[i] + deltaY);
+    }
+  }
+  return imgData;
+}
+
+function getOptFromUI() {
+  return {
+    smooth:    Number(document.getElementById('rngSmooth').value),
+    faceLight: Number(document.getElementById('rngFaceLight').value),
+    tone:      Number(document.getElementById('rngTone').value),
+    pop:       Number(document.getElementById('rngPop').value),
+    sharp:     Number(document.getElementById('rngSharp').value),
+    bri:       Number(document.getElementById('rngBri').value),
+    con:       Number(document.getElementById('rngCon').value),
+    sat:       Number(document.getElementById('rngSat').value),
+    bgClean:   Number(document.getElementById('rngBgClean').value),
+    autoWb:    document.getElementById('chkAutoWb').checked
+  };
+}
+
+function syncLabels(opt) {
+  document.getElementById('lblSmooth').textContent = `${opt.smooth}%`;
+  document.getElementById('lblFaceLight').textContent = `${opt.faceLight > 0 ? '+' : ''}${opt.faceLight}%`;
+  document.getElementById('lblTone').textContent = `${opt.tone > 0 ? '+' : ''}${opt.tone}%`;
+  document.getElementById('lblPop').textContent = `${opt.pop}%`;
+  document.getElementById('lblSharp').textContent = `${opt.sharp}%`;
+  document.getElementById('lblBri').textContent = `${opt.bri}%`;
+  document.getElementById('lblCon').textContent = `${opt.con}%`;
+  document.getElementById('lblSat').textContent = `${opt.sat}%`;
+  document.getElementById('lblBgClean').textContent = `${opt.bgClean}%`;
+  document.getElementById('lblZoom').textContent = `${document.getElementById('rngZoom').value}%`;
+  document.getElementById('lblPanY').textContent = `${document.getElementById('rngPanY').value}px`;
+}
+
+function scheduleRender() {
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => {
+    rafPending = false;
+    updateSingleAndSheet();
+  });
+}
 
 function updateSingleAndSheet() {
-  const bri = document.getElementById('rngBri').value;
-  const con = document.getElementById('rngCon').value;
-  const sat = document.getElementById('rngSat').value;
-  document.getElementById('lblBri').textContent = `${bri}%`;
-  document.getElementById('lblCon').textContent = `${con}%`;
-  document.getElementById('lblSat').textContent = `${sat}%`;
+  const opt = getOptFromUI();
+  syncLabels(opt);
 
   const bg = document.getElementById('selBg').value;
   const stamp = document.getElementById('txtStamp').value.trim();
+  const cw = singleCanvas.width;
+  const ch = stamp ? singleCanvas.height - 62 : singleCanvas.height;
 
   ctx.clearRect(0, 0, singleCanvas.width, singleCanvas.height);
   ctx.fillStyle = bg;
@@ -164,19 +519,31 @@ function updateSingleAndSheet() {
 
   if (!loadedImg) return;
 
-  ctx.save();
-  ctx.filter = `brightness(${bri}%) contrast(${con}%) saturate(${sat}%)`;
+  // Step 1: Draw photo cleanly into workCanvas at user framing
+  wctx.clearRect(0, 0, singleCanvas.width, singleCanvas.height);
+  wctx.fillStyle = bg;
+  wctx.fillRect(0, 0, singleCanvas.width, singleCanvas.height);
 
-  // Cover-fit customer photo cleanly into 413x531 (3.5 x 4.5 cm @ 300 DPI)
-  const cw = singleCanvas.width;
-  const ch = stamp ? singleCanvas.height - 62 : singleCanvas.height;
-  const scale = Math.max(cw / loadedImg.width, ch / loadedImg.height);
-  const dw = loadedImg.width * scale;
-  const dh = loadedImg.height * scale;
-  const dx = (cw - dw) / 2;
-  const dy = (ch - dh) / 2;
-  ctx.drawImage(loadedImg, dx, dy, dw, dh);
-  ctx.restore();
+  const zoom = Number(document.getElementById('rngZoom').value) / 100;
+  const panY = Number(document.getElementById('rngPanY').value);
+  const baseScale = Math.max(cw / loadedImg.width, ch / loadedImg.height) * zoom;
+  const dw = loadedImg.width * baseScale;
+  const dh = loadedImg.height * baseScale;
+  const dx = (cw - dw) / 2 + panX;
+  const dy = (ch - dh) / 2 + panY;
+
+  wctx.imageSmoothingEnabled = true;
+  wctx.imageSmoothingQuality = 'high';
+  wctx.drawImage(loadedImg, dx, dy, dw, dh);
+
+  // Step 2: Run Studio DSLR DSP pipeline unless Compare Original is held
+  if (!compareRaw) {
+    const imgData = wctx.getImageData(0, 0, cw, ch);
+    applyStudioRetouch(imgData, opt);
+    ctx.putImageData(imgData, 0, 0);
+  } else {
+    ctx.drawImage(workCanvas, 0, 0, cw, ch, 0, 0, cw, ch);
+  }
 
   if (stamp) {
     ctx.fillStyle = '#ffffff';
@@ -194,18 +561,20 @@ function updateSingleAndSheet() {
     ctx.fillText(stamp.toUpperCase(), singleCanvas.width / 2, singleCanvas.height - 30);
   }
 
-  // Compute target KB JPG
+  // Export Govt KB target JPG
   const maxKb = Number(document.getElementById('selMaxKb').value);
-  let q = 0.94;
+  let q = 0.96;
   let dataUrl = singleCanvas.toDataURL('image/jpeg', q);
   let sizeKb = Math.round((dataUrl.length * 0.75) / 1024);
   while (sizeKb > maxKb && q > 0.22) {
-    q -= 0.06;
+    q -= 0.05;
     dataUrl = singleCanvas.toDataURL('image/jpeg', q);
     sizeKb = Math.round((dataUrl.length * 0.75) / 1024);
   }
   latestJpgDataUrl = dataUrl;
-  document.getElementById('kbStatus').textContent = `Ready JPG: ~${sizeKb} KB (413×531 px)`;
+  document.getElementById('kbStatus').textContent = compareRaw
+    ? `👁️ Showing RAW Original`
+    : `Studio Ready: ~${sizeKb} KB (413×531 px)`;
 
   // Render print sheet
   const paper = document.getElementById('selPaper').value;
@@ -223,30 +592,93 @@ function updateSingleAndSheet() {
   sheet.innerHTML = html;
 }
 
+function applyPreset(name) {
+  const p = PRESETS[name] || PRESETS.dslr;
+  document.getElementById('rngSmooth').value = p.smooth;
+  document.getElementById('rngFaceLight').value = p.faceLight;
+  document.getElementById('rngTone').value = p.tone;
+  document.getElementById('rngPop').value = p.pop;
+  document.getElementById('rngSharp').value = p.sharp;
+  document.getElementById('rngBri').value = p.bri;
+  document.getElementById('rngCon').value = p.con;
+  document.getElementById('rngSat').value = p.sat;
+  document.getElementById('rngBgClean').value = p.bgClean;
+  document.getElementById('chkAutoWb').checked = p.autoWb;
+  document.querySelectorAll('#presetGrid [data-preset]').forEach(b => b.classList.toggle('active', b.dataset.preset === name));
+  scheduleRender();
+}
+
+document.querySelectorAll('#presetGrid [data-preset]').forEach(btn => {
+  btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+});
+
 document.getElementById('photoInput').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   const img = new Image();
-  img.onload = () => { loadedImg = img; updateSingleAndSheet(); };
+  img.onload = () => {
+    loadedImg = img;
+    panX = 0;
+    document.getElementById('rngZoom').value = 100;
+    document.getElementById('rngPanY').value = 0;
+    scheduleRender();
+  };
   img.src = URL.createObjectURL(f);
 });
 
-['rngBri','rngCon','rngSat','selBg','chkBorder','txtStamp','selMaxKb','selPaper'].forEach(id => {
-  document.getElementById(id).addEventListener('input', updateSingleAndSheet);
-  document.getElementById(id).addEventListener('change', updateSingleAndSheet);
+['rngSmooth','rngFaceLight','rngTone','rngPop','rngSharp','rngBri','rngCon','rngSat','rngBgClean','rngZoom','rngPanY','selBg','chkAutoWb','chkBorder','txtStamp','selMaxKb','selPaper'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    if (id.startsWith('rng') && id !== 'rngZoom' && id !== 'rngPanY') {
+      document.querySelectorAll('#presetGrid [data-preset]').forEach(b => b.classList.remove('active'));
+    }
+    scheduleRender();
+  });
+  el.addEventListener('change', scheduleRender);
 });
 
+document.getElementById('chkGuide').addEventListener('change', e => {
+  document.getElementById('headGuideOverlay').classList.toggle('show', e.target.checked);
+});
+
+// Drag on canvas preview to re-center customer face easily
+const frameEl = document.getElementById('canvasFrame');
+let dragging = false, startX = 0, startY = 0, startPanX = 0, startPanY = 0;
+frameEl.addEventListener('pointerdown', e => {
+  if (!loadedImg) return;
+  dragging = true;
+  startX = e.clientX; startY = e.clientY;
+  startPanX = panX; startPanY = Number(document.getElementById('rngPanY').value);
+  frameEl.setPointerCapture(e.pointerId);
+});
+frameEl.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  panX = Math.max(-140, Math.min(140, Math.round(startPanX + (e.clientX - startX) * 2.5)));
+  const ny = Math.max(-140, Math.min(140, Math.round(startPanY + (e.clientY - startY) * 2.5)));
+  document.getElementById('rngPanY').value = ny;
+  scheduleRender();
+});
+frameEl.addEventListener('pointerup', () => { dragging = false; });
+frameEl.addEventListener('pointercancel', () => { dragging = false; });
+
+// Hold to compare raw vs DSLR studio
+const cmpBtn = document.getElementById('btnHoldCompare');
+const setCmp = val => { compareRaw = val; scheduleRender(); };
+cmpBtn.addEventListener('pointerdown', () => setCmp(true));
+cmpBtn.addEventListener('pointerup', () => setCmp(false));
+cmpBtn.addEventListener('pointerleave', () => { if (compareRaw) setCmp(false); });
+
 document.getElementById('btnResetTune').addEventListener('click', () => {
-  document.getElementById('rngBri').value = 106;
-  document.getElementById('rngCon').value = 105;
-  document.getElementById('rngSat').value = 104;
-  updateSingleAndSheet();
+  panX = 0;
+  document.getElementById('rngZoom').value = 100;
+  document.getElementById('rngPanY').value = 0;
+  applyPreset('dslr');
 });
 
 document.getElementById('btnDownloadSingle').addEventListener('click', () => {
   if (!latestJpgDataUrl) return alert('Pehle customer photo upload karein!');
   const a = document.createElement('a');
   a.href = latestJpgDataUrl;
-  a.download = 'govt-passport-photo.jpg';
+  a.download = 'studio-crisp-passport-photo.jpg';
   a.click();
 });
 </script>
