@@ -235,8 +235,8 @@ def stable_hash(s: str) -> str:
 
 
 BLOCKED_PORTAL_HOSTS_RE = re.compile(
-    r"(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|"
-    r"biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|"
+    r"(?:sarkariresult|sarkariresulttools|sarkariresultvacancy|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|"
+    r"biharhelp|biharjobportal|freejobalert|slate\.freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|"
     r"sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|"
     r"dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|"
     r"livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|"
@@ -250,6 +250,35 @@ BLOCKED_PORTAL_HOSTS_RE = re.compile(
     r"(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)",
     re.I,
 )
+
+
+def detect_bihar_university(title: str) -> str:
+    t = title or ""
+    rules = [
+        (r"\bmagadh\b|magadh\s*univ", "Magadh University"),
+        (r"patliputra|\bppu\b", "Patliputra University"),
+        (r"patna\s*univ|\bpup\.ac", "Patna University"),
+        (r"\blnmu\b|lalit\s*narayan|mithila\s*univ", "LNMU Darbhanga"),
+        (r"\bbrabu\b|babasaheb.*bhimrao.*bihar|bhimrao.*ambedkar.*bihar", "BRABU Muzaffarpur"),
+        (r"\bvksu\b|veer\s*kunwar\s*singh", "VKSU Ara"),
+        (r"\btmbu\b|tilka\s*manjhi", "TMBU Bhagalpur"),
+        (r"\bbnmu\b|bhupendra\s*narayan", "BNMU Madhepura"),
+        (r"\bjpu\b|jai\s*prakash\s*univ", "JP University Chapra"),
+        (r"purnea\s*univ|purneau", "Purnea University"),
+        (r"munger\s*univ", "Munger University"),
+        (r"aryabhatta\s*knowledge|\baku\s*patna\b|\baku\s*bihar\b", "AKU Patna"),
+        (r"bihar\s*animal\s*sciences|\bbasu\s*patna\b", "BASU Patna"),
+        (r"chanakya\s*national\s*law|\bcnlu\b", "CNLU Patna"),
+        (r"bihar\s*engineering\s*univ|\bbeu\s*(?:patna|bihar)\b", "BEU Patna"),
+        (r"nalanda\s*open\s*univ|\bnou\s*(?:patna|bihar)\b", "Nalanda Open University"),
+        (r"kameshwar\s*singh|\bksdsu\b|darbhanga\s*sanskrit", "KSDSU Darbhanga"),
+        (r"central\s*univ(?:ersity)?\s*of\s*south\s*bihar|\bcusb\b", "CUSB Gaya"),
+        (r"mahatma\s*gandhi\s*central\s*univ|\bmgcub\b", "MGCUB Motihari"),
+    ]
+    for pat, label in rules:
+        if re.search(pat, t, re.I):
+            return label
+    return ""
 
 OFFICIAL_GOV_TLD_RE = re.compile(r"\.(?:gov|nic|ac|edu|res|ernet|bank|mil)\.in$", re.I)
 KNOWN_OFFICIAL_HOST_RE = re.compile(
@@ -936,38 +965,280 @@ def parse_biharhelp(limit: int = 16) -> list[dict]:
     return items
 
 
-def parse_freejobalert(limit: int = 20) -> list[dict]:
-    xml_str = fetch_text("https://www.freejobalert.com/feed/")
+def parse_freejobalert(limit: int = 55) -> list[dict]:
     items = []
-    if not xml_str:
-        return items
-    try:
-        root = ET.fromstring(xml_str)
-        for idx, it in enumerate(root.findall("./channel/item")):
-            title = clean_text(it.findtext("title", ""))
-            link = (it.findtext("link", "") or "").strip()
-            if not title or not link:
+    seen_u = set()
+
+    # 1. HTML structured recruitment / admit / result / Bihar tables (much deeper than RSS)
+    fja_pages = [
+        ("https://www.freejobalert.com/bihar-government-jobs/", "forms"),
+        ("https://www.freejobalert.com/latest-notifications/", "forms"),
+        ("https://www.freejobalert.com/admit-card/", "admit_cards"),
+        ("https://www.freejobalert.com/exam-results/", "results"),
+    ]
+    for pg_url, def_cat in fja_pages:
+        html = fetch_text(pg_url, timeout=12)
+        if not html:
+            continue
+        for row_m in re.finditer(r"<tr[^>]*class=[\"'][^\"']*lattr[^\"']*[\"'][^>]*>([\s\S]*?)</tr>", html, re.I):
+            row = row_m.group(1)
+            link_m = re.search(r'<a[^>]+href="(https://www\.freejobalert\.com/[^"]+)"[^>]*>([\s\S]*?)</a>', row, re.I)
+            if not link_m:
                 continue
-            desc = clean_text(it.findtext("description", ""))
-            ld_m = re.search(r"(Last\s*Date\s*:?\s*[0-9]{1,2}[/\-\s][0-9A-Za-z]{2,9}[/\-\s]20[0-9]{2})", desc, re.I)
-            raw_pub = clean_text(it.findtext("pubDate", ""))
-            pub = raw_pub[:16]
-            ts_fja = 0
-            try:
-                dt_fja = datetime.datetime.strptime(re.sub(r"\s+\+\d{4}$", "", raw_pub.replace(" GMT", "")), "%a, %d %b %Y %H:%M:%S")
-                dt_ist = (dt_fja + datetime.timedelta(hours=5, minutes=30)).replace(tzinfo=IST)
-                pub = dt_ist.strftime("%d %b %Y, %I:%M %p")
-                ts_fja = int(dt_ist.timestamp() * 1000)
-            except Exception:
-                pass
-            obj = make_feed_item("fja-" + stable_hash(link), title, classify_title(title, "forms"), link, "FreeJobAlert", ld_m.group(1) if ld_m else "", pub, idx < 5, "", desc)
-            if ts_fja:
-                obj["sortTs"] = ts_fja
+            href = link_m.group(1).strip()
+            if href in seen_u or re.search(r"/feed/?$|\.(?:png|jpg|pdf)$", href, re.I):
+                continue
+            org_m = re.search(r'class=["\'][^"\']*latcr[^"\']*["\'][^>]*>([\s\S]*?)</td>', row, re.I)
+            post_m = re.search(r'class=["\'][^"\']*latceb[^"\']*["\'][^>]*>([\s\S]*?)</td>', row, re.I)
+            ld_m = re.search(r'class=["\'][^"\']*latclb[^"\']*["\'][^>]*>([\s\S]*?)</td>', row, re.I)
+            dt_m = re.search(r'class=["\'][^"\']*latcpb[^"\']*["\'][^>]*>([\s\S]*?)</td>', row, re.I)
+            org = clean_text(org_m.group(1)) if org_m else ""
+            post = clean_text(post_m.group(1)) if post_m else ""
+            a_txt = clean_text(link_m.group(2))
+            if org and post:
+                title = f"{org} {post}" if org.lower() not in post.lower() else post
+            elif not re.match(r"^(?:Get\s*Details|Click\s*Here|Apply)$", a_txt, re.I):
+                title = a_txt
+            else:
+                title = post or org
+            title = re.sub(r"\s+", " ", title).strip(" -|:")
+            if len(title) < 10:
+                continue
+            if re.search(r"\b202[0-4]\b", title) and not re.search(r"\b202[5-7]\b", title):
+                continue
+            seen_u.add(href)
+            ld_txt = clean_text(ld_m.group(1)) if ld_m else ""
+            pub_txt = clean_text(dt_m.group(1)) if dt_m else ""
+            idx = len(items)
+            items.append(make_feed_item(
+                "fja-" + stable_hash(href),
+                title[:160],
+                classify_title(title, def_cat),
+                href,
+                "FreeJobAlert",
+                f"Last Date: {ld_txt}" if ld_txt else "",
+                pub_txt,
+                idx < 8,
+                rank_idx=idx,
+                undated_step_hours=4.0,
+            ))
+            if len(items) >= limit:
+                return items
+
+    # 2. RSS Feed supplement
+    xml_str = fetch_text("https://www.freejobalert.com/feed/")
+    if xml_str:
+        try:
+            root = ET.fromstring(xml_str)
+            for idx, it in enumerate(root.findall("./channel/item")):
+                title = clean_text(it.findtext("title", ""))
+                link = (it.findtext("link", "") or "").strip()
+                if not title or not link or link in seen_u:
+                    continue
+                seen_u.add(link)
+                desc = clean_text(it.findtext("description", ""))
+                ld_m = re.search(r"(Last\s*Date\s*:?\s*[0-9]{1,2}[/\-\s][0-9A-Za-z]{2,9}[/\-\s]20[0-9]{2})", desc, re.I)
+                raw_pub = clean_text(it.findtext("pubDate", ""))
+                pub = raw_pub[:16]
+                ts_fja = 0
+                try:
+                    dt_fja = datetime.datetime.strptime(re.sub(r"\s+\+\d{4}$", "", raw_pub.replace(" GMT", "")), "%a, %d %b %Y %H:%M:%S")
+                    dt_ist = (dt_fja + datetime.timedelta(hours=5, minutes=30)).replace(tzinfo=IST)
+                    pub = dt_ist.strftime("%d %b %Y, %I:%M %p")
+                    ts_fja = int(dt_ist.timestamp() * 1000)
+                except Exception:
+                    pass
+                obj = make_feed_item("fja-" + stable_hash(link), title, classify_title(title, "forms"), link, "FreeJobAlert", ld_m.group(1) if ld_m else "", pub, idx < 5, "", desc)
+                if ts_fja:
+                    obj["sortTs"] = ts_fja
+                items.append(obj)
+                if len(items) >= limit + 15:
+                    break
+        except Exception:
+            pass
+    return items
+
+
+def parse_sarkari_cm(limit: int = 75) -> list[dict]:
+    """Fetch authentic job/admit/result updates from sarkariresult.com.cm (WP-JSON + category pages)."""
+    items = []
+    seen = set()
+
+    # 1. WordPress JSON API (dated, structured posts)
+    raw = fetch_text("https://sarkariresult.com.cm/wp-json/wp/v2/posts?per_page=40&_fields=id,date,link,title,excerpt", timeout=12)
+    if raw:
+        try:
+            for p in json.loads(raw):
+                title = clean_text(p.get("title", {}).get("rendered", ""))
+                link = (p.get("link") or "").strip()
+                if not title or len(title) < 10 or not link or link in seen:
+                    continue
+                if re.search(r"syllabus|question\s*paper", title, re.I):
+                    continue
+                seen.add(link)
+                desc = clean_text(p.get("excerpt", {}).get("rendered", ""))[:180]
+                raw_iso = p.get("date") or ""
+                pub = ""
+                try:
+                    pub = datetime.datetime.fromisoformat(raw_iso[:19]).strftime("%d %b %Y, %I:%M %p")
+                except Exception:
+                    pass
+                obj = make_feed_item("srcm-" + stable_hash(link), title[:160], classify_title(title, "forms"), link, "SarkariResult CM", "", pub, len(items) < 8, "", desc)
+                if raw_iso:
+                    obj["sortTs"] = parse_pub_ts(raw_iso)
+                items.append(obj)
+                if len(items) >= limit:
+                    return items
+        except Exception:
+            pass
+
+    # 2. Category HTML listings (/latest-jobs/, /admit-card/, /result/, /answer-key/, /admission/)
+    skip_cm = re.compile(r"/(?:latest-jobs|admit-card|result|answer-key|admission|syllabus|privacy-policy|disclaimer|contact-us|about-us)/?$|\.(?:png|jpg|webp|css|js)$", re.I)
+    for pg_url, def_cat, cap in [
+        ("https://sarkariresult.com.cm/latest-jobs/", "forms", 25),
+        ("https://sarkariresult.com.cm/admit-card/", "admit_cards", 15),
+        ("https://sarkariresult.com.cm/result/", "results", 15),
+        ("https://sarkariresult.com.cm/answer-key/", "answer_keys", 10),
+        ("https://sarkariresult.com.cm/admission/", "admission", 10),
+    ]:
+        html = fetch_text(pg_url, timeout=12)
+        if not html:
+            continue
+        added_here = 0
+        for link, raw_t in re.findall(r'<a[^>]+href="(https?://sarkariresult\.com\.cm/[^"]+)"[^>]*>([\s\S]*?)</a>', html, re.I):
+            link = link.strip()
+            if skip_cm.search(link) or link in seen or "/wp-" in link or "/category/" in link or "/tag/" in link:
+                continue
+            t = clean_text(raw_t)
+            if len(t) < 12 or re.search(r"^(?:Home|Next|Prev|Read\s*More|Latest\s*Jobs|Admit\s*Card|Result)$", t, re.I):
+                continue
+            seen.add(link)
+            idx = len(items)
+            items.append(make_feed_item("srcm-" + stable_hash(link), t[:160], classify_title(t, def_cat), link, "SarkariResult CM", "", "", idx < 6, rank_idx=idx, undated_step_hours=5.0))
+            added_here += 1
+            if added_here >= cap or len(items) >= limit:
+                break
+        if len(items) >= limit:
+            break
+    return items
+
+
+def parse_biharjobportal(limit: int = 50) -> list[dict]:
+    """Fetch Bihar vacancies, results, merit lists, scholarships & university notices from biharjobportal.com."""
+    items = []
+    seen = set()
+
+    raw = fetch_text("https://www.biharjobportal.com/wp-json/wp/v2/posts?per_page=45&_fields=id,date,link,title,excerpt", timeout=12)
+    if raw:
+        try:
+            for p in json.loads(raw):
+                title = clean_text(p.get("title", {}).get("rendered", ""))
+                link = (p.get("link") or "").strip()
+                if not title or len(title) < 10 or not link or link in seen:
+                    continue
+                if re.search(r"recharge|share\s*price|gold\s*rate|laptop\s*yojana\s*fake|best\s*phone", title, re.I):
+                    continue
+                seen.add(link)
+                desc = clean_text(p.get("excerpt", {}).get("rendered", ""))[:180]
+                raw_iso = p.get("date") or ""
+                pub = ""
+                try:
+                    pub = datetime.datetime.fromisoformat(raw_iso[:19]).strftime("%d %b %Y, %I:%M %p")
+                except Exception:
+                    pass
+                obj = make_feed_item("bjp-" + stable_hash(link), title[:160], classify_title(title, "forms"), link, "BiharJobPortal", "", pub, len(items) < 8, "", desc)
+                obj["isBihar"] = True
+                if raw_iso:
+                    obj["sortTs"] = parse_pub_ts(raw_iso)
+                items.append(obj)
+                if len(items) >= limit:
+                    return items
+        except Exception:
+            pass
+
+    html = fetch_text("https://www.biharjobportal.com/", timeout=12)
+    if html:
+        for link, raw_t in re.findall(r'<a[^>]+href="(https?://(?:www\.)?biharjobportal\.com/[^"]+)"[^>]*>([\s\S]*?)</a>', html, re.I):
+            link = link.strip()
+            if link in seen or re.search(r"/category/|/tag/|/wp-|contact|privacy|disclaimer|about-us|/?$", link, re.I):
+                continue
+            t = clean_text(raw_t)
+            if len(t) < 14:
+                continue
+            seen.add(link)
+            idx = len(items)
+            obj = make_feed_item("bjp-" + stable_hash(link), t[:160], classify_title(t, "forms"), link, "BiharJobPortal", "", "", idx < 6, rank_idx=idx, undated_step_hours=5.0)
+            obj["isBihar"] = True
             items.append(obj)
             if len(items) >= limit:
                 break
-    except Exception:
-        pass
+    return items
+
+
+def parse_rojgarresult(limit: int = 40) -> list[dict]:
+    """Fetch Central & State jobs, admit cards, results from rojgarresult.com."""
+    items = []
+    seen = set()
+    raw = fetch_text("https://www.rojgarresult.com/wp-json/wp/v2/posts?per_page=35&_fields=id,date,link,title,excerpt", timeout=12)
+    if raw:
+        try:
+            for p in json.loads(raw):
+                title = clean_text(p.get("title", {}).get("rendered", ""))
+                link = (p.get("link") or "").strip()
+                if not title or len(title) < 10 or not link or link in seen:
+                    continue
+                seen.add(link)
+                desc = clean_text(p.get("excerpt", {}).get("rendered", ""))[:180]
+                raw_iso = p.get("date") or ""
+                pub = ""
+                try:
+                    pub = datetime.datetime.fromisoformat(raw_iso[:19]).strftime("%d %b %Y, %I:%M %p")
+                except Exception:
+                    pass
+                obj = make_feed_item("rr-" + stable_hash(link), title[:160], classify_title(title, "forms"), link, "RojgarResult", "", pub, len(items) < 6, "", desc)
+                if raw_iso:
+                    obj["sortTs"] = parse_pub_ts(raw_iso)
+                items.append(obj)
+                if len(items) >= limit:
+                    return items
+        except Exception:
+            pass
+    html = fetch_text("https://www.rojgarresult.com/", timeout=12)
+    if html:
+        for link, raw_t in re.findall(r'<li[^>]*>\s*<a[^>]+href="(https?://(?:www\.)?rojgarresult\.com/[^"]+)"[^>]*>([\s\S]*?)</a>', html, re.I):
+            link = link.strip()
+            if link in seen or re.search(r"/(?:latest-jobs|admit-card|result|answer-key|syllabus|contact|privacy)/?$", link, re.I):
+                continue
+            t = clean_text(raw_t)
+            if len(t) < 12:
+                continue
+            seen.add(link)
+            idx = len(items)
+            items.append(make_feed_item("rr-" + stable_hash(link), t[:160], classify_title(t, "forms"), link, "RojgarResult", "", "", idx < 5, rank_idx=idx, undated_step_hours=5.0))
+            if len(items) >= limit:
+                break
+    return items
+
+
+def parse_resultbharat(limit: int = 35) -> list[dict]:
+    """Fetch All-India & State job/admit/result postings from resultbharat.com."""
+    items = []
+    seen = set()
+    html = fetch_text("https://www.resultbharat.com/", timeout=12)
+    if not html:
+        return items
+    for link, raw_t in re.findall(r'<a[^>]+href="(https?://(?:www\.)?resultbharat\.com/[^"]+\.html)"[^>]*>([\s\S]*?)</a>', html, re.I):
+        link = link.strip()
+        if link in seen or re.search(r"index\.html|privacy|contact|about|disclaimer", link, re.I):
+            continue
+        t = clean_text(raw_t)
+        if len(t) < 12 or re.search(r"202[0-4]\b", t) and not re.search(r"202[5-7]\b", t):
+            continue
+        seen.add(link)
+        idx = len(items)
+        items.append(make_feed_item("rb-" + stable_hash(link), t[:160], classify_title(t, "forms"), link, "ResultBharat", "", "", idx < 5, rank_idx=idx, undated_step_hours=6.0))
+        if len(items) >= limit:
+            break
     return items
 
 
@@ -1136,6 +1407,78 @@ def parse_direct_official_govt() -> list[dict]:
             if len(seen_btsc) >= 8:
                 break
 
+    # 6. BCECEB Official (https://bceceboard.bihar.gov.in/NoticeBoard.php)
+    bce_h = fetch_text("https://bceceboard.bihar.gov.in/NoticeBoard.php", timeout=12)
+    if bce_h:
+        seen_bce = set()
+        for idx, (href, raw_t) in enumerate(re.findall(r'<a[^>]+href="([^"]*\.pdf[^"]*)"[^>]*>([\s\S]*?)</a>', bce_h, re.I)):
+            txt = clean_text(raw_t)
+            if len(txt) < 12 or re.search(r"202[0-4]\b", txt) and not re.search(r"202[5-7]\b", txt):
+                continue
+            full_u = urllib.parse.urljoin("https://bceceboard.bihar.gov.in/", href.strip())
+            if full_u in seen_bce or not is_official_url(full_u):
+                continue
+            seen_bce.add(full_u)
+            m_d = re.search(r"Dated\s*([0-9]{2}\.[0-9]{2}\.202\d)", txt, re.I)
+            pub_str = m_d.group(1).replace(".", "-") if m_d else ""
+            cat = classify_title(txt, "admission")
+            it = make_feed_item("bceceb-" + stable_hash(full_u), f"BCECEB Official: {txt[:150]}", cat, full_u, "BCECEB Bihar", "", pub_str, len(seen_bce) <= 4, "", "Official BCECEB Bihar notice verified directly from bceceboard.bihar.gov.in.", "", idx, 10.0)
+            it["officialUrl"] = "https://bceceboard.bihar.gov.in/"
+            it["applyUrl"] = full_u
+            it["notifUrl"] = full_u
+            it["officialDomain"] = "bceceboard.bihar.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_bce) >= 10:
+                break
+
+    # 7. State Health Society Bihar (https://shs.bihar.gov.in/)
+    shs_h = fetch_text("https://shs.bihar.gov.in/", timeout=12)
+    if shs_h:
+        seen_shs = set()
+        for idx, (href, raw_t) in enumerate(re.findall(r'<a[^>]+href="([^"]*notice_board[^"]*\.pdf[^"]*)"[^>]*>([\s\S]*?)</a>', shs_h, re.I)):
+            txt = clean_text(raw_t)
+            if len(txt) < 12:
+                continue
+            full_u = urllib.parse.urljoin("https://shs.bihar.gov.in/", href.strip())
+            if full_u in seen_shs:
+                continue
+            seen_shs.add(full_u)
+            m_d = re.search(r"DATED\s*([0-9]{2}\.[0-9]{2}\.202\d)", txt, re.I)
+            pub_str = m_d.group(1).replace(".", "-") if m_d else ""
+            cat = classify_title(txt, "forms")
+            it = make_feed_item("shs-" + stable_hash(full_u), f"SHS Bihar Official: {txt[:150]}", cat, full_u, "SHS Bihar", "", pub_str, len(seen_shs) <= 4, "", "Official State Health Society Bihar notice verified directly from shs.bihar.gov.in.", "", idx, 10.0)
+            it["officialUrl"] = "https://shs.bihar.gov.in/"
+            it["applyUrl"] = full_u
+            it["notifUrl"] = full_u
+            it["officialDomain"] = "shs.bihar.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_shs) >= 8:
+                break
+
+    # 8. RRB Official Indian Railways CEN Notice Portal
+    rrb_h = fetch_text("https://rrb.indianrailways.gov.in/chandigarh", timeout=12)
+    if rrb_h:
+        seen_rrb = set()
+        for idx, (href, raw_t) in enumerate(re.findall(r'<a[^>]+href="([^"]*(?:uploads|CEN|pdf|getdata)[^"]*)"[^>]*>([\s\S]*?)</a>', rrb_h, re.I)):
+            txt = clean_text(raw_t)
+            if len(txt) < 12 or re.search(r"^(?:Indicative Notice|Exam Schedule|Document Verification|E-Call Letters)$", txt, re.I):
+                continue
+            full_u = urllib.parse.urljoin("https://rrb.indianrailways.gov.in/", href.strip())
+            if full_u in seen_rrb or not is_official_url(full_u):
+                continue
+            seen_rrb.add(full_u)
+            it = make_feed_item("rrb-" + stable_hash(full_u), f"RRB Railway Official: {txt[:150]}", classify_title(txt, "forms"), full_u, "RRB Indian Railways", "", "", len(seen_rrb) <= 3, "", "Official Railway Recruitment Board notice from rrb.indianrailways.gov.in.", "", idx, 12.0)
+            it["officialUrl"] = "https://rrb.indianrailways.gov.in/chandigarh"
+            it["applyUrl"] = "https://www.rrbapply.gov.in/"
+            it["notifUrl"] = full_u if full_u.lower().endswith(".pdf") else ""
+            it["officialDomain"] = "rrb.indianrailways.gov.in"
+            it["verifiedLevel"] = "govt"
+            items.append(it)
+            if len(seen_rrb) >= 6:
+                break
+
     return items
 
 
@@ -1230,6 +1573,173 @@ def parse_bihar_universities() -> list[dict]:
                     break
             if seen_pu:
                 break
+
+    # 4-12. Direct HTML PDF/Notice Scrapers for ALL Reachable Bihar Universities
+    direct_univ_sites = [
+        {
+            "key": "brabu",
+            "univ": "BRABU Muzaffarpur",
+            "prefix": "BRABU",
+            "page": "https://brabu.ac.in/",
+            "base": "https://brabu.ac.in/",
+            "href_re": r'(?:uploads/homeevent|Img/|result\.braburesults\.com)',
+            "skip_re": r'Act\s*1976|Glance|PSO|2021|2022',
+            "summary": "Babasaheb Bhimrao Ambedkar Bihar University (BRABU) Muzaffarpur official notice / result portal.",
+            "timeout": 12,
+        },
+        {
+            "key": "vksu",
+            "univ": "VKSU Ara",
+            "prefix": "VKSU Ara",
+            "page": "https://vksu.ac.in/",
+            "base": "https://vksu.ac.in/",
+            "href_re": r'(?:admin\.vksu\.ac\.in/uploads|vksuexams\.com|\.pdf)',
+            "skip_re": r'NIRF|NAAC|AQAR|SSR|Ordinance',
+            "summary": "Veer Kunwar Singh University (VKSU) Ara official notification / student exam portal.",
+            "timeout": 12,
+        },
+        {
+            "key": "purneau",
+            "univ": "Purnea University",
+            "prefix": "Purnea Univ",
+            "page": "https://www.purneau.ac.in/",
+            "base": "https://purneau.ac.in/",
+            "href_re": r'(?:public/files/.*\.pdf|pages/(?:exam|admission|pg-exam|ug-exam))',
+            "skip_re": r'NIRF|NAAC|Holiday|Tender',
+            "summary": "Purnea University Bihar official examination, form & admission portal.",
+            "timeout": 12,
+        },
+        {
+            "key": "munger",
+            "univ": "Munger University",
+            "prefix": "Munger Univ",
+            "page": "https://www.mungeruniversity.ac.in/",
+            "base": "https://mungeruniversity.ac.in/",
+            "href_re": r'images/document/.*\.pdf',
+            "skip_re": r'Syllabus|Act|Holiday|Tender|Rules',
+            "summary": "Munger University Bihar official examination / admission / scrutiny notice PDF.",
+            "timeout": 20,
+        },
+        {
+            "key": "aku",
+            "univ": "AKU Patna",
+            "prefix": "AKU Patna",
+            "page": "https://akubihar.ac.in/EN/Default.aspx",
+            "base": "https://akubihar.ac.in/",
+            "href_re": r'(?:assets/docs/|News_Events/Docs/).*\.pdf',
+            "skip_re": r'Holiday|Tender|Minutes',
+            "summary": "Aryabhatta Knowledge University (AKU) Patna official academic / exam / PhD notice.",
+            "timeout": 12,
+        },
+        {
+            "key": "basu",
+            "univ": "BASU Patna",
+            "prefix": "BASU Patna",
+            "page": "https://basu.org.in/",
+            "base": "https://basu.org.in/",
+            "href_re": r'wp-content/uploads/202[5-7]/.*\.pdf',
+            "skip_re": r'202[0-3]|Tender|Newsletter',
+            "summary": "Bihar Animal Sciences University (BASU) Patna official notice / prospectus.",
+            "timeout": 12,
+        },
+        {
+            "key": "cusb",
+            "univ": "CUSB Gaya",
+            "prefix": "CUSB Gaya",
+            "page": "https://www.cusb.ac.in/",
+            "base": "https://www.cusb.ac.in/",
+            "href_re": r'(?:images/202[5-7]/.*\.pdf|view=article&(?:amp;)?id=\d+:(?:admission|recruitment|exam|result))',
+            "skip_re": r'Tender|Holiday',
+            "summary": "Central University of South Bihar (CUSB) Gaya admission, PhD & recruitment update.",
+            "timeout": 12,
+        },
+        {
+            "key": "mgcub",
+            "univ": "MGCUB Motihari",
+            "prefix": "MGCUB",
+            "page": "https://mgcub.ac.in/",
+            "base": "https://mgcub.ac.in/",
+            "href_re": r'storage/content_files/.*\.pdf',
+            "skip_re": r'Newsletter|Tender|Annual\s*Report',
+            "summary": "Mahatma Gandhi Central University (MGCUB) Motihari official admission & faculty notice.",
+            "timeout": 12,
+        },
+        {
+            "key": "cnlu",
+            "univ": "CNLU Patna",
+            "prefix": "CNLU Patna",
+            "page": "https://cnlu.ac.in/",
+            "base": "https://cnlu.ac.in/",
+            "href_re": r'wp-content/uploads/202[5-7]/.*\.pdf',
+            "skip_re": r'Tender|Holiday',
+            "summary": "Chanakya National Law University (CNLU) Patna examination & result notice.",
+            "timeout": 12,
+        },
+    ]
+
+    for cfg in direct_univ_sites:
+        uh = fetch_text(cfg["page"], timeout=cfg["timeout"])
+        if not uh:
+            continue
+        seen_u = set()
+        href_pat = re.compile(cfg["href_re"], re.I)
+        skip_pat = re.compile(cfg["skip_re"], re.I)
+        for href, raw_t in re.findall(r'<a[^>]+href="([^"]{1,350})"[^>]{0,200}>((?:(?!</a>)[\s\S]){1,350}?)</a>', uh, re.I):
+            raw_href = href.strip()
+            if not href_pat.search(raw_href):
+                continue
+            txt = clean_text(raw_t)
+            if len(txt) < 10 or skip_pat.search(txt):
+                continue
+            full_u = urllib.parse.urljoin(cfg["base"], raw_href).replace(" ", "%20")
+            if full_u in seen_u:
+                continue
+            seen_u.add(full_u)
+            m_dt = re.search(r"(\d{1,2}[-/.]\d{1,2}[-/.]202\d)", txt)
+            pub_str = m_dt.group(1).replace("/", "-").replace(".", "-") if m_dt else ""
+            idx_u = len(seen_u)
+            items.append(make_feed_item(
+                f"{cfg['key']}-" + stable_hash(full_u),
+                f"{cfg['prefix']}: {txt[:140]}",
+                "universities",
+                full_u,
+                cfg["univ"],
+                "",
+                pub_str,
+                idx_u <= 2,
+                cfg["univ"],
+                cfg["summary"],
+                "",
+                idx_u,
+                16.0,
+            ))
+            if len(seen_u) >= 6:
+                break
+
+    # 13-19. Official Portals for WAF/JS Bihar Universities (paired with aggregator auto-routing)
+    curated_univ_portals = [
+        ("lnmu", "LNMU Darbhanga: Official Portal, Result, Admit Card & Exam Form Notice Board", "https://www.lnmu.ac.in/", "LNMU Darbhanga", "Lalit Narayan Mithila University (LNMU) Darbhanga UG/PG Admission, Admit Card & Result Portal."),
+        ("tmbu", "TMBU Bhagalpur: Official Examination, Result & Admission Notification Portal", "https://tmbuniv.ac.in/", "TMBU Bhagalpur", "Tilka Manjhi Bhagalpur University (TMBU) Bhagalpur UG/PG Admission, Exam Form & Result Portal."),
+        ("bnmu", "BNMU Madhepura: UMIS Student Portal, Result, Admit Card & Exam Notice Board", "https://bnmu.ac.in/", "BNMU Madhepura", "Bhupendra Narayan Mandal University (BNMU) Madhepura UMIS Admission, Exam & Result Portal."),
+        ("jpu", "JP University Chapra: Official Examination, Result & UG/PG Admission Portal", "https://jpv.ac.in/", "JP University Chapra", "Jai Prakash University (JPU) Chapra UG/PG Registration, Exam Form & Result Portal."),
+        ("nou", "Nalanda Open University (NOU): Admission, Exam Schedule & Result Portal", "https://nou.ac.in/", "Nalanda Open University", "Nalanda Open University (NOU) Patna Distance UG/PG/Certificate Admission & Result Portal."),
+        ("beu", "Bihar Engineering University (BEU): B.Tech / M.Tech Exam Notice & Result Portal", "https://beu-bih.ac.in/", "BEU Patna", "Bihar Engineering University (BEU) Patna Engineering Semester Exam Notice & Result Portal."),
+        ("ksdsu", "KSDSU Darbhanga: Sanskrit University Examination & Admission Notice Portal", "https://ksdsu.edu.in/", "KSDSU Darbhanga", "Kameshwar Singh Darbhanga Sanskrit University (KSDSU) Official Portal & Notifications."),
+    ]
+    for cid, ctitle, curl, cuniv, csum in curated_univ_portals:
+        items.append(make_feed_item(
+            f"{cid}-portal",
+            ctitle,
+            "universities",
+            curl,
+            cuniv,
+            "",
+            "Active Portal",
+            False,
+            cuniv,
+            csum,
+            "UG & PG",
+        ))
 
     return items
 
@@ -1745,17 +2255,21 @@ def main():
     tasks = [
         lambda: parse_direct_official_govt(),
         lambda: parse_bihar_universities(),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/latestjob/", "forms", 85),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/admitcard/", "admit_cards", 45),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/admission/", "admission", 30),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/answerkey/", "answer_keys", 30),
-        lambda: parse_sarkari_page("https://www.sarkariresult.com/result/", "results", 24),
-        lambda: parse_fastjobsearchers(34),
-        lambda: parse_biharhelp(16),
-        lambda: parse_freejobalert(18),
-        lambda: parse_indgovtjobs(10),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/latestjob/", "forms", 90),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/admitcard/", "admit_cards", 50),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/admission/", "admission", 35),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/answerkey/", "answer_keys", 35),
+        lambda: parse_sarkari_page("https://www.sarkariresult.com/result/", "results", 35),
+        lambda: parse_sarkari_cm(75),
+        lambda: parse_biharjobportal(50),
+        lambda: parse_freejobalert(55),
+        lambda: parse_rojgarresult(40),
+        lambda: parse_resultbharat(35),
+        lambda: parse_fastjobsearchers(45),
+        lambda: parse_biharhelp(24),
+        lambda: parse_indgovtjobs(12),
     ]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=7) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
         for res in ex.map(lambda fn: fn(), tasks):
             all_items.extend(res)
 
@@ -1780,7 +2294,7 @@ def main():
     ]
 
     raw_details = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
         futs = {ex.submit(get_post_details, u, cat): (u, cat) for (u, cat) in to_resolve}
         for fut in concurrent.futures.as_completed(futs):
             u, _cat = futs[fut]
@@ -1914,7 +2428,7 @@ def main():
 
     portal_info_map = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
-        pfuts = {ex.submit(inspect_portal_page, u, tit, cat): u for (u, tit, cat) in portal_check_targets[:280]}
+        pfuts = {ex.submit(inspect_portal_page, u, tit, cat): u for (u, tit, cat) in portal_check_targets[:450]}
         for pf in concurrent.futures.as_completed(pfuts):
             u = pfuts[pf]
             try:
@@ -2186,6 +2700,19 @@ def main():
         if qual:
             qual = re.sub(r"^[^:]{2,35}:\s*", "", qual).strip()
             it["qualification"] = (qual[:68] + "...") if len(qual) > 70 else qual
+
+        # Auto-route aggregator Bihar University updates into isolated Universities section
+        u_match = detect_bihar_university(it.get("title", ""))
+        if u_match:
+            it["category"] = "universities"
+            it["univ"] = u_match
+            it["source"] = u_match
+            it["isBihar"] = True
+            um = extract_univ_meta(it.get("title", ""), "")
+            it["uPurpose"] = um["purpose"]
+            it["uCourse"] = um["course"]
+            it["uSem"] = um["sem"]
+            it["uSession"] = um["session"]
 
         details_map[it["id"]] = merged_det
         active.append(it)

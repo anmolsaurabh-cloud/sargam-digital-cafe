@@ -26,7 +26,7 @@ Add-Type -AssemblyName System.Web
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls11
 
 $script:HttpClient = New-Object System.Net.Http.HttpClient
-$script:HttpClient.Timeout = [TimeSpan]::FromSeconds(10)
+$script:HttpClient.Timeout = [TimeSpan]::FromSeconds(5)
 $script:HttpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
 $script:DetailsCache = @{}
 $script:DetailsById = @{}
@@ -95,12 +95,36 @@ function Start-BackgroundScrape {
   }
 }
 
-function Fetch-Text($url) {
+function Fetch-Text([string]$url, [int]$timeoutSec = 7) {
   try {
     $task = $script:HttpClient.GetStringAsync($url)
-    return $task.GetAwaiter().GetResult()
+    $res = $task.GetAwaiter().GetResult()
+    if ($res -and $res.Length -gt 100) { return $res }
+  } catch {}
+  try {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = "curl.exe"
+    $psi.Arguments = "-fsSLk --compressed --connect-timeout 4 --max-time $timeoutSec -A `"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36`" -H `"Accept-Language: en-IN,en-US;q=0.9,en;q=0.8`" `"$url`""
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $false
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $out = $proc.StandardOutput.ReadToEnd()
+    $null = $proc.WaitForExit(($timeoutSec + 3) * 1000)
+    if ($proc.ExitCode -eq 0 -and $out -and $out.Length -gt 100) { return $out }
+  } catch {}
+  return $null
+}
+
+function Resolve-AbsUrl([string]$baseUrl, [string]$rel) {
+  if (-not $rel) { return "" }
+  $r = $rel.Trim()
+  try {
+    return ([Uri]::new([Uri]$baseUrl, $r)).AbsoluteUri
   } catch {
-    return $null
+    return $r
   }
 }
 
@@ -276,7 +300,36 @@ function Get-PubTimestamp([string]$pubStr, [int]$rankIdx = 0, [double]$stepHours
   return [long]($now.ToUnixTimeMilliseconds() - $stepMs)
 }
 
-$script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|buddy4study|unstop|indeed|prepp\.in|getmyuni|aglasem|careerpower|bankersadda|studyiq|gradeup|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org|(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)'
+$script:BlockedPortalHostsRe = '(?i)(?:sarkariresult|sarkariresulttools|sarkariresultvacancy|sarkariexam|rojgarresult|riktiresult|resultbharat|fastjobsearchers|biharhelp|biharjobportal|freejobalert|slate\.freejobalert|indgovtjobs|sarkarijobfind|sarkariyojana|sarkariupdate|mysarkarinaukri|fresherslive|freshersnow|jobriya|naukriguru|dshelpingforever|indiaexaminfo|jagranjosh|timesofindia|hindustantimes|livehindustan|ndtv|aajtak|abplive|zeenews|news18|amarujala|bhaskar|prabhatkhabar|patrika|careers360|shiksha|collegedunia|embibe|byjus|testbook|adda247|oliveboard|buddy4study|unstop|indeed|prepp\.in|getmyuni|aglasem|careerpower|bankersadda|studyiq|gradeup|facebook|twitter|telegram|whatsapp|youtube|youtu\.be|instagram|linkedin|pinterest|threads\.(?:net|com)|snapchat|reddit\.com|quora\.com|arattai|play\.google|apps\.apple|itunes\.apple|news\.google|drive\.google|docs\.google|linktr\.ee|tinyurl\.com|blogspot|wordpress|medium\.com|schema\.org|fonts\.|googleapis|addtoany|gravatar|cloudflare|jsdelivr|wikipedia\.org|(?:^|\.)(?:t\.co|x\.com|fb\.com|t\.me|wa\.me|w3\.org|goo\.gl|bit\.ly|ow\.ly|cutt\.ly)$)'
+
+function Get-BiharUniversityName([string]$title) {
+  $t = "$title"
+  $rules = @(
+    @{ re = '(?i)\bmagadh\b|magadh\s*univ'; name = 'Magadh University' },
+    @{ re = '(?i)patliputra|\bppu\b'; name = 'Patliputra University' },
+    @{ re = '(?i)patna\s*univ|\bpup\.ac'; name = 'Patna University' },
+    @{ re = '(?i)\blnmu\b|lalit\s*narayan|mithila\s*univ'; name = 'LNMU Darbhanga' },
+    @{ re = '(?i)\bbrabu\b|babasaheb.*bhimrao.*bihar|bhimrao.*ambedkar.*bihar'; name = 'BRABU Muzaffarpur' },
+    @{ re = '(?i)\bvksu\b|veer\s*kunwar\s*singh'; name = 'VKSU Ara' },
+    @{ re = '(?i)\btmbu\b|tilka\s*manjhi'; name = 'TMBU Bhagalpur' },
+    @{ re = '(?i)\bbnmu\b|bhupendra\s*narayan'; name = 'BNMU Madhepura' },
+    @{ re = '(?i)\bjpu\b|jai\s*prakash\s*univ'; name = 'JP University Chapra' },
+    @{ re = '(?i)purnea\s*univ|purneau'; name = 'Purnea University' },
+    @{ re = '(?i)munger\s*univ'; name = 'Munger University' },
+    @{ re = '(?i)aryabhatta\s*knowledge|\baku\s*patna\b|\baku\s*bihar\b'; name = 'AKU Patna' },
+    @{ re = '(?i)bihar\s*animal\s*sciences|\bbasu\s*patna\b'; name = 'BASU Patna' },
+    @{ re = '(?i)chanakya\s*national\s*law|\bcnlu\b'; name = 'CNLU Patna' },
+    @{ re = '(?i)bihar\s*engineering\s*univ|\bbeu\s*(?:patna|bihar)\b'; name = 'BEU Patna' },
+    @{ re = '(?i)nalanda\s*open\s*univ|\bnou\s*(?:patna|bihar)\b'; name = 'Nalanda Open University' },
+    @{ re = '(?i)kameshwar\s*singh|\bksdsu\b|darbhanga\s*sanskrit'; name = 'KSDSU Darbhanga' },
+    @{ re = '(?i)central\s*univ(?:ersity)?\s*of\s*south\s*bihar|\bcusb\b'; name = 'CUSB Gaya' },
+    @{ re = '(?i)mahatma\s*gandhi\s*central\s*univ|\bmgcub\b'; name = 'MGCUB Motihari' }
+  )
+  foreach ($r in $rules) {
+    if ($t -match $r.re) { return $r.name }
+  }
+  return ""
+}
 $script:OfficialGovTldRe = '(?i)\.(?:gov|nic|ac|edu|res|ernet|bank|mil)\.in$'
 $script:KnownOfficialHostRe = '(?i)(?:ibps|sbi\.bank|sbi\.co\.in|rbi\.org|bhel|ongc|iocl|ntpc|sail|nhpc|gail|licindia|digialm|cbrt|onlinebssc|apply-csbc|biharboard|bseb|ofssbihar|ppuponline|rrbcdg|rrbapply|rrbonlinereg|rrc|icar|aiims|drdo|isro|ecourts|upanganwadi|nbe|natboard|samarth\.edu|protean|utiitsl|uidai|nsdl|registernow|applypost|sletregistration|bsebdeled|buhs\.ac\.in|buhsparadiploma\.in|buhsjet\.net\.in|csbc|bpssc|bssc|upsc|ssc|nta)'
 $script:SuspectBlogHostRe = '(?i)(?:sarkari|rojgar|rikti|result|jobalert|fastjob|biharhelp|helping|freshers|naukri|jobportal|jobfind|career|news|times|blog|pdfdownload|coaching|academy|update|vacancy|guide|info)'
@@ -811,9 +864,54 @@ function Parse-BiharHelp([int]$limit = 16) {
   return $items
 }
 
-function Parse-FreeJobAlert([int]$limit = 20) {
-  $xmlStr = Fetch-Text "https://www.freejobalert.com/feed/"
+function Parse-FreeJobAlert([int]$limit = 55) {
   $items = New-Object System.Collections.Generic.List[object]
+  $seenU = @{}
+
+  foreach ($pg in @(
+    @{ url = "https://www.freejobalert.com/bihar-government-jobs/"; cat = "forms" },
+    @{ url = "https://www.freejobalert.com/latest-notifications/"; cat = "forms" },
+    @{ url = "https://www.freejobalert.com/admit-card/"; cat = "admit_cards" },
+    @{ url = "https://www.freejobalert.com/exam-results/"; cat = "results" }
+  )) {
+    $html = Fetch-Text $pg.url 12
+    if (-not $html) { continue }
+    $rowMs = [regex]::Matches($html, '<tr[^>]*class=["''][^"'']*lattr[^"'']*["''][^>]*>([\s\S]*?)</tr>', 'IgnoreCase')
+    foreach ($rm in $rowMs) {
+      $row = $rm.Groups[1].Value
+      $lm = [regex]::Match($row, '<a[^>]+href="(https://www\.freejobalert\.com/[^"]+)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')
+      if (-not $lm.Success) { continue }
+      $href = $lm.Groups[1].Value.Trim()
+      if ($seenU.ContainsKey($href) -or $href -match '(?i)/feed/?$|\.(?:png|jpg|pdf)$') { continue }
+      $om = [regex]::Match($row, 'class=["''][^"'']*latcr[^"'']*["''][^>]*>([\s\S]*?)</td>', 'IgnoreCase')
+      $pm = [regex]::Match($row, 'class=["''][^"'']*latceb[^"'']*["''][^>]*>([\s\S]*?)</td>', 'IgnoreCase')
+      $ldm = [regex]::Match($row, 'class=["''][^"'']*latclb[^"'']*["''][^>]*>([\s\S]*?)</td>', 'IgnoreCase')
+      $dtm = [regex]::Match($row, 'class=["''][^"'']*latcpb[^"'']*["''][^>]*>([\s\S]*?)</td>', 'IgnoreCase')
+      $org = if ($om.Success) { Clean-Text $om.Groups[1].Value } else { "" }
+      $post = if ($pm.Success) { Clean-Text $pm.Groups[1].Value } else { "" }
+      $aTxt = Clean-Text $lm.Groups[2].Value
+      if ($org -and $post) {
+        $title = if ($post.ToLowerInvariant().Contains($org.ToLowerInvariant())) { $post } else { "$org $post" }
+      } elseif ($aTxt -notmatch '(?i)^(?:Get\s*Details|Click\s*Here|Apply)$') {
+        $title = $aTxt
+      } else {
+        $title = if ($post) { $post } else { $org }
+      }
+      $title = ($title -replace '\s+', ' ').Trim(' ', '-', '|', ':')
+      if ($title.Length -lt 10) { continue }
+      if ($title -match '\b202[0-4]\b' -and $title -notmatch '\b202[5-7]\b') { continue }
+      $seenU[$href] = $true
+      $ldTxt = if ($ldm.Success) { Clean-Text $ldm.Groups[1].Value } else { "" }
+      $pubTxt = if ($dtm.Success) { Clean-Text $dtm.Groups[1].Value } else { "" }
+      $idx = $items.Count
+      $ldArg = if ($ldTxt) { "Last Date: $ldTxt" } else { "" }
+      $tShort = if ($title.Length -gt 160) { $title.Substring(0, 160) } else { $title }
+      $items.Add((Make-FeedItem ("fja-" + [Math]::Abs($href.GetHashCode())) $tShort (Classify-Title $tShort $pg.cat) $href "FreeJobAlert" $ldArg $pubTxt ($idx -lt 8) "" "" "" $idx 4.0))
+      if ($items.Count -ge $limit) { return $items }
+    }
+  }
+
+  $xmlStr = Fetch-Text "https://www.freejobalert.com/feed/"
   if (-not $xmlStr) { return $items }
   try {
     $xml = [xml]$xmlStr
@@ -823,7 +921,8 @@ function Parse-FreeJobAlert([int]$limit = 20) {
       $title = [System.Web.HttpUtility]::HtmlDecode($rawTitle).Trim()
       $rawLink = if ($it.link -is [System.Xml.XmlElement]) { $it.link.InnerText } else { "$($it.link)" }
       $link = $rawLink.Trim()
-      if (-not $title -or -not $link) { continue }
+      if (-not $title -or -not $link -or $seenU.ContainsKey($link)) { continue }
+      $seenU[$link] = $true
       $cat = Classify-Title $title "forms"
       $pub = ""
       try { $pub = ([DateTime]::Parse("$($it.pubDate)")).ToString("dd MMM yyyy, hh:mm tt") } catch { $pub = "$($it.pubDate)" }
@@ -839,9 +938,163 @@ function Parse-FreeJobAlert([int]$limit = 20) {
       $obj = Make-FeedItem ("fja-" + [Math]::Abs($link.GetHashCode())) $title $cat $link "FreeJobAlert" $ldMatch $pub ($idx -lt 5) "" $desc "" $idx 3.0
       $items.Add($obj)
       $idx++
-      if ($items.Count -ge $limit) { break }
+      if ($items.Count -ge ($limit + 15)) { break }
     }
   } catch {}
+  return $items
+}
+
+function Parse-SarkariCm([int]$limit = 75) {
+  $items = New-Object System.Collections.Generic.List[object]
+  $seen = @{}
+  $raw = Fetch-Text "https://sarkariresult.com.cm/wp-json/wp/v2/posts?per_page=40&_fields=id,date,link,title,excerpt" 12
+  if ($raw) {
+    try {
+      foreach ($p in ($raw | ConvertFrom-Json)) {
+        $title = Clean-Text $p.title.rendered
+        $link = "$($p.link)".Trim()
+        if (-not $title -or $title.Length -lt 10 -or -not $link -or $seen.ContainsKey($link)) { continue }
+        if ($title -match '(?i)syllabus|question\s*paper') { continue }
+        $seen[$link] = $true
+        $desc = Clean-Text $p.excerpt.rendered
+        if ($desc.Length -gt 180) { $desc = $desc.Substring(0, 180) }
+        $pub = ""
+        try { $pub = ([DateTime]::Parse("$($p.date)")).ToString("dd MMM yyyy, hh:mm tt") } catch {}
+        $tShort = if ($title.Length -gt 160) { $title.Substring(0, 160) } else { $title }
+        $items.Add((Make-FeedItem ("srcm-" + [Math]::Abs($link.GetHashCode())) $tShort (Classify-Title $tShort "forms") $link "SarkariResult CM" "" $pub ($items.Count -lt 8) "" $desc "" $items.Count 4.0))
+        if ($items.Count -ge $limit) { return $items }
+      }
+    } catch {}
+  }
+
+  $skipCm = '(?i)/(?:latest-jobs|admit-card|result|answer-key|admission|syllabus|privacy-policy|disclaimer|contact-us|about-us)/?$|\.(?:png|jpg|webp|css|js)$'
+  foreach ($pg in @(
+    @{ url = "https://sarkariresult.com.cm/latest-jobs/"; cat = "forms"; cap = 25 },
+    @{ url = "https://sarkariresult.com.cm/admit-card/"; cat = "admit_cards"; cap = 15 },
+    @{ url = "https://sarkariresult.com.cm/result/"; cat = "results"; cap = 15 },
+    @{ url = "https://sarkariresult.com.cm/answer-key/"; cat = "answer_keys"; cap = 10 },
+    @{ url = "https://sarkariresult.com.cm/admission/"; cat = "admission"; cap = 10 }
+  )) {
+    $html = Fetch-Text $pg.url 12
+    if (-not $html) { continue }
+    $addedHere = 0
+    foreach ($m in [regex]::Matches($html, '<a[^>]+href="(https?://sarkariresult\.com\.cm/[^"]+)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $link = $m.Groups[1].Value.Trim()
+      if ($link -match $skipCm -or $seen.ContainsKey($link) -or $link -match '/wp-|/category/|/tag/') { continue }
+      $t = Clean-Text $m.Groups[2].Value
+      if ($t.Length -lt 12 -or $t -match '(?i)^(?:Home|Next|Prev|Read\s*More|Latest\s*Jobs|Admit\s*Card|Result)$') { continue }
+      $seen[$link] = $true
+      $idx = $items.Count
+      $tShort = if ($t.Length -gt 160) { $t.Substring(0, 160) } else { $t }
+      $items.Add((Make-FeedItem ("srcm-" + [Math]::Abs($link.GetHashCode())) $tShort (Classify-Title $tShort $pg.cat) $link "SarkariResult CM" "" "" ($idx -lt 6) "" "" "" $idx 5.0))
+      $addedHere++
+      if ($addedHere -ge $pg.cap -or $items.Count -ge $limit) { break }
+    }
+    if ($items.Count -ge $limit) { break }
+  }
+  return $items
+}
+
+function Parse-BiharJobPortal([int]$limit = 50) {
+  $items = New-Object System.Collections.Generic.List[object]
+  $seen = @{}
+  $raw = Fetch-Text "https://www.biharjobportal.com/wp-json/wp/v2/posts?per_page=45&_fields=id,date,link,title,excerpt" 12
+  if ($raw) {
+    try {
+      foreach ($p in ($raw | ConvertFrom-Json)) {
+        $title = Clean-Text $p.title.rendered
+        $link = "$($p.link)".Trim()
+        if (-not $title -or $title.Length -lt 10 -or -not $link -or $seen.ContainsKey($link)) { continue }
+        if ($title -match '(?i)recharge|share\s*price|gold\s*rate|laptop\s*yojana\s*fake|best\s*phone') { continue }
+        $seen[$link] = $true
+        $desc = Clean-Text $p.excerpt.rendered
+        if ($desc.Length -gt 180) { $desc = $desc.Substring(0, 180) }
+        $pub = ""
+        try { $pub = ([DateTime]::Parse("$($p.date)")).ToString("dd MMM yyyy, hh:mm tt") } catch {}
+        $tShort = if ($title.Length -gt 160) { $title.Substring(0, 160) } else { $title }
+        $obj = Make-FeedItem ("bjp-" + [Math]::Abs($link.GetHashCode())) $tShort (Classify-Title $tShort "forms") $link "BiharJobPortal" "" $pub ($items.Count -lt 8) "" $desc "" $items.Count 4.0
+        $obj.isBihar = $true
+        $items.Add($obj)
+        if ($items.Count -ge $limit) { return $items }
+      }
+    } catch {}
+  }
+
+  $html = Fetch-Text "https://www.biharjobportal.com/" 12
+  if ($html) {
+    foreach ($m in [regex]::Matches($html, '<a[^>]+href="(https?://(?:www\.)?biharjobportal\.com/[^"]+)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $link = $m.Groups[1].Value.Trim()
+      if ($seen.ContainsKey($link) -or $link -match '(?i)/category/|/tag/|/wp-|contact|privacy|disclaimer|about-us|/?$') { continue }
+      $t = Clean-Text $m.Groups[2].Value
+      if ($t.Length -lt 14) { continue }
+      $seen[$link] = $true
+      $idx = $items.Count
+      $tShort = if ($t.Length -gt 160) { $t.Substring(0, 160) } else { $t }
+      $obj = Make-FeedItem ("bjp-" + [Math]::Abs($link.GetHashCode())) $tShort (Classify-Title $tShort "forms") $link "BiharJobPortal" "" "" ($idx -lt 6) "" "" "" $idx 5.0
+      $obj.isBihar = $true
+      $items.Add($obj)
+      if ($items.Count -ge $limit) { break }
+    }
+  }
+  return $items
+}
+
+function Parse-RojgarResult([int]$limit = 40) {
+  $items = New-Object System.Collections.Generic.List[object]
+  $seen = @{}
+  $raw = Fetch-Text "https://www.rojgarresult.com/wp-json/wp/v2/posts?per_page=35&_fields=id,date,link,title,excerpt" 12
+  if ($raw) {
+    try {
+      foreach ($p in ($raw | ConvertFrom-Json)) {
+        $title = Clean-Text $p.title.rendered
+        $link = "$($p.link)".Trim()
+        if (-not $title -or $title.Length -lt 10 -or -not $link -or $seen.ContainsKey($link)) { continue }
+        $seen[$link] = $true
+        $desc = Clean-Text $p.excerpt.rendered
+        if ($desc.Length -gt 180) { $desc = $desc.Substring(0, 180) }
+        $pub = ""
+        try { $pub = ([DateTime]::Parse("$($p.date)")).ToString("dd MMM yyyy, hh:mm tt") } catch {}
+        $tShort = if ($title.Length -gt 160) { $title.Substring(0, 160) } else { $title }
+        $items.Add((Make-FeedItem ("rr-" + [Math]::Abs($link.GetHashCode())) $tShort (Classify-Title $tShort "forms") $link "RojgarResult" "" $pub ($items.Count -lt 6) "" $desc "" $items.Count 4.0))
+        if ($items.Count -ge $limit) { return $items }
+      }
+    } catch {}
+  }
+
+  $html = Fetch-Text "https://www.rojgarresult.com/" 12
+  if ($html) {
+    foreach ($m in [regex]::Matches($html, '<li[^>]*>\s*<a[^>]+href="(https?://(?:www\.)?rojgarresult\.com/[^"]+)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $link = $m.Groups[1].Value.Trim()
+      if ($seen.ContainsKey($link) -or $link -match '(?i)/(?:latest-jobs|admit-card|result|answer-key|syllabus|contact|privacy)/?$') { continue }
+      $t = Clean-Text $m.Groups[2].Value
+      if ($t.Length -lt 12) { continue }
+      $seen[$link] = $true
+      $idx = $items.Count
+      $tShort = if ($t.Length -gt 160) { $t.Substring(0, 160) } else { $t }
+      $items.Add((Make-FeedItem ("rr-" + [Math]::Abs($link.GetHashCode())) $tShort (Classify-Title $tShort "forms") $link "RojgarResult" "" "" ($idx -lt 5) "" "" "" $idx 5.0))
+      if ($items.Count -ge $limit) { break }
+    }
+  }
+  return $items
+}
+
+function Parse-ResultBharat([int]$limit = 35) {
+  $items = New-Object System.Collections.Generic.List[object]
+  $seen = @{}
+  $html = Fetch-Text "https://www.resultbharat.com/" 12
+  if (-not $html) { return $items }
+  foreach ($m in [regex]::Matches($html, '<a[^>]+href="(https?://(?:www\.)?resultbharat\.com/[^"]+\.html)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+    $link = $m.Groups[1].Value.Trim()
+    if ($seen.ContainsKey($link) -or $link -match '(?i)index\.html|privacy|contact|about|disclaimer') { continue }
+    $t = Clean-Text $m.Groups[2].Value
+    if ($t.Length -lt 12) { continue }
+    if ($t -match '\b202[0-4]\b' -and $t -notmatch '\b202[5-7]\b') { continue }
+    $seen[$link] = $true
+    $idx = $items.Count
+    $tShort = if ($t.Length -gt 160) { $t.Substring(0, 160) } else { $t }
+    $items.Add((Make-FeedItem ("rb-" + [Math]::Abs($link.GetHashCode())) $tShort (Classify-Title $tShort "forms") $link "ResultBharat" "" "" ($idx -lt 5) "" "" "" $idx 6.0))
+    if ($items.Count -ge $limit) { break }
+  }
   return $items
 }
 
@@ -1007,6 +1260,89 @@ function Parse-DirectOfficialGovt() {
     }
   }
 
+  # 6. BCECEB Official (https://bceceboard.bihar.gov.in/NoticeBoard.php)
+  $bceH = Fetch-Text "https://bceceboard.bihar.gov.in/NoticeBoard.php" 12
+  if ($bceH) {
+    $seenBce = @{}
+    $idx = 0
+    foreach ($m in [regex]::Matches($bceH, '<a[^>]+href="([^"]*\.pdf[^"]*)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $href = $m.Groups[1].Value.Trim()
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 12) { continue }
+      if ($txt -match '\b202[0-4]\b' -and $txt -notmatch '\b202[5-7]\b') { continue }
+      $fullU = Resolve-AbsUrl "https://bceceboard.bihar.gov.in/" $href
+      if ($seenBce.ContainsKey($fullU) -or -not (Test-OfficialUrl $fullU)) { continue }
+      $seenBce[$fullU] = $true
+      $pubStr = ""
+      if ($txt -match '(?i)Dated\s*([0-9]{2}\.[0-9]{2}\.202\d)') { $pubStr = $Matches[1].Replace('.', '-') }
+      $cat = Classify-Title $txt "admission"
+      $tShort = if ($txt.Length -gt 150) { $txt.Substring(0, 150) } else { $txt }
+      $it = Make-FeedItem ("bceceb-" + [Math]::Abs($fullU.GetHashCode())) "BCECEB Official: $tShort" $cat $fullU "BCECEB Bihar" "" $pubStr ($seenBce.Count -le 4) "" "Official BCECEB Bihar notice verified directly from bceceboard.bihar.gov.in." "" $idx 10.0
+      $it.officialUrl = "https://bceceboard.bihar.gov.in/"
+      $it.applyUrl = $fullU
+      $it.notifUrl = $fullU
+      $it.officialDomain = "bceceboard.bihar.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenBce.Count -ge 10) { break }
+    }
+  }
+
+  # 7. State Health Society Bihar (https://shs.bihar.gov.in/)
+  $shsH = Fetch-Text "https://shs.bihar.gov.in/" 12
+  if ($shsH) {
+    $seenShs = @{}
+    $idx = 0
+    foreach ($m in [regex]::Matches($shsH, '<a[^>]+href="([^"]*notice_board[^"]*\.pdf[^"]*)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $href = $m.Groups[1].Value.Trim()
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 12) { continue }
+      $fullU = Resolve-AbsUrl "https://shs.bihar.gov.in/" $href
+      if ($seenShs.ContainsKey($fullU)) { continue }
+      $seenShs[$fullU] = $true
+      $pubStr = ""
+      if ($txt -match '(?i)DATED\s*([0-9]{2}\.[0-9]{2}\.202\d)') { $pubStr = $Matches[1].Replace('.', '-') }
+      $cat = Classify-Title $txt "forms"
+      $tShort = if ($txt.Length -gt 150) { $txt.Substring(0, 150) } else { $txt }
+      $it = Make-FeedItem ("shs-" + [Math]::Abs($fullU.GetHashCode())) "SHS Bihar Official: $tShort" $cat $fullU "SHS Bihar" "" $pubStr ($seenShs.Count -le 4) "" "Official State Health Society Bihar notice verified directly from shs.bihar.gov.in." "" $idx 10.0
+      $it.officialUrl = "https://shs.bihar.gov.in/"
+      $it.applyUrl = $fullU
+      $it.notifUrl = $fullU
+      $it.officialDomain = "shs.bihar.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenShs.Count -ge 8) { break }
+    }
+  }
+
+  # 8. RRB Official Indian Railways CEN Notice Portal
+  $rrbH = Fetch-Text "https://rrb.indianrailways.gov.in/chandigarh" 12
+  if ($rrbH) {
+    $seenRrb = @{}
+    $idx = 0
+    foreach ($m in [regex]::Matches($rrbH, '<a[^>]+href="([^"]*(?:uploads|CEN|pdf|getdata)[^"]*)"[^>]*>([\s\S]*?)</a>', 'IgnoreCase')) {
+      $href = $m.Groups[1].Value.Trim()
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 12 -or $txt -match '(?i)^(?:Indicative Notice|Exam Schedule|Document Verification|E-Call Letters)$') { continue }
+      $fullU = Resolve-AbsUrl "https://rrb.indianrailways.gov.in/" $href
+      if ($seenRrb.ContainsKey($fullU) -or -not (Test-OfficialUrl $fullU)) { continue }
+      $seenRrb[$fullU] = $true
+      $cat = Classify-Title $txt "forms"
+      $tShort = if ($txt.Length -gt 150) { $txt.Substring(0, 150) } else { $txt }
+      $it = Make-FeedItem ("rrb-" + [Math]::Abs($fullU.GetHashCode())) "RRB Railway Official: $tShort" $cat $fullU "RRB Indian Railways" "" "" ($seenRrb.Count -le 3) "" "Official Railway Recruitment Board notice from rrb.indianrailways.gov.in." "" $idx 12.0
+      $it.officialUrl = "https://rrb.indianrailways.gov.in/chandigarh"
+      $it.applyUrl = "https://www.rrbapply.gov.in/"
+      $it.notifUrl = if ($fullU -match '(?i)\.pdf$') { $fullU } else { "" }
+      $it.officialDomain = "rrb.indianrailways.gov.in"
+      $it.verifiedLevel = "govt"
+      $items.Add($it)
+      $idx++
+      if ($seenRrb.Count -ge 6) { break }
+    }
+  }
+
   return $items
 }
 
@@ -1112,6 +1448,98 @@ function Parse-BiharUniversities() {
       }
       if ($cnt -gt 0) { break }
     }
+  }
+
+  # 4-12. Direct HTML PDF/Notice Scrapers for ALL Reachable Bihar Universities
+  $directUnivSites = @(
+    @{
+      key = "brabu"; univ = "BRABU Muzaffarpur"; prefix = "BRABU"; page = "https://brabu.ac.in/"; base = "https://brabu.ac.in/"
+      hrefRe = '(?i)(?:uploads/homeevent|Img/|result\.braburesults\.com)'
+      skipRe = '(?i)Act\s*1976|Glance|PSO|2021|2022'
+      summary = "Babasaheb Bhimrao Ambedkar Bihar University (BRABU) Muzaffarpur official notice / result portal."; timeout = 12
+    },
+    @{
+      key = "vksu"; univ = "VKSU Ara"; prefix = "VKSU Ara"; page = "https://vksu.ac.in/"; base = "https://vksu.ac.in/"
+      hrefRe = '(?i)(?:admin\.vksu\.ac\.in/uploads|vksuexams\.com|\.pdf)'
+      skipRe = '(?i)NIRF|NAAC|AQAR|SSR|Ordinance'
+      summary = "Veer Kunwar Singh University (VKSU) Ara official notification / student exam portal."; timeout = 12
+    },
+    @{
+      key = "purneau"; univ = "Purnea University"; prefix = "Purnea Univ"; page = "https://www.purneau.ac.in/"; base = "https://purneau.ac.in/"
+      hrefRe = '(?i)(?:public/files/.*\.pdf|pages/(?:exam|admission|pg-exam|ug-exam))'
+      skipRe = '(?i)NIRF|NAAC|Holiday|Tender'
+      summary = "Purnea University Bihar official examination, form & admission portal."; timeout = 12
+    },
+    @{
+      key = "munger"; univ = "Munger University"; prefix = "Munger Univ"; page = "https://www.mungeruniversity.ac.in/"; base = "https://mungeruniversity.ac.in/"
+      hrefRe = '(?i)images/document/.*\.pdf'
+      skipRe = '(?i)Syllabus|Act|Holiday|Tender|Rules'
+      summary = "Munger University Bihar official examination / admission / scrutiny notice PDF."; timeout = 10
+    },
+    @{
+      key = "aku"; univ = "AKU Patna"; prefix = "AKU Patna"; page = "https://akubihar.ac.in/EN/Default.aspx"; base = "https://akubihar.ac.in/"
+      hrefRe = '(?i)(?:assets/docs/|News_Events/Docs/).*\.pdf'
+      skipRe = '(?i)Holiday|Tender|Minutes'
+      summary = "Aryabhatta Knowledge University (AKU) Patna official academic / exam / PhD notice."; timeout = 12
+    },
+    @{
+      key = "basu"; univ = "BASU Patna"; prefix = "BASU Patna"; page = "https://basu.org.in/"; base = "https://basu.org.in/"
+      hrefRe = '(?i)wp-content/uploads/202[5-7]/.*\.pdf'
+      skipRe = '(?i)202[0-3]|Tender|Newsletter'
+      summary = "Bihar Animal Sciences University (BASU) Patna official notice / prospectus."; timeout = 12
+    },
+    @{
+      key = "cusb"; univ = "CUSB Gaya"; prefix = "CUSB Gaya"; page = "https://www.cusb.ac.in/"; base = "https://www.cusb.ac.in/"
+      hrefRe = '(?i)(?:images/202[5-7]/.*\.pdf|view=article&(?:amp;)?id=\d+:(?:admission|recruitment|exam|result))'
+      skipRe = '(?i)Tender|Holiday'
+      summary = "Central University of South Bihar (CUSB) Gaya admission, PhD & recruitment update."; timeout = 12
+    },
+    @{
+      key = "mgcub"; univ = "MGCUB Motihari"; prefix = "MGCUB"; page = "https://mgcub.ac.in/"; base = "https://mgcub.ac.in/"
+      hrefRe = '(?i)storage/content_files/.*\.pdf'
+      skipRe = '(?i)Newsletter|Tender|Annual\s*Report'
+      summary = "Mahatma Gandhi Central University (MGCUB) Motihari official admission & faculty notice."; timeout = 12
+    },
+    @{
+      key = "cnlu"; univ = "CNLU Patna"; prefix = "CNLU Patna"; page = "https://cnlu.ac.in/"; base = "https://cnlu.ac.in/"
+      hrefRe = '(?i)wp-content/uploads/202[5-7]/.*\.pdf'
+      skipRe = '(?i)Tender|Holiday'
+      summary = "Chanakya National Law University (CNLU) Patna examination & result notice."; timeout = 12
+    }
+  )
+
+  foreach ($cfg in $directUnivSites) {
+    $uh = Fetch-Text $cfg.page $cfg.timeout
+    if (-not $uh) { continue }
+    $seenU = @{}
+    foreach ($m in [regex]::Matches($uh, '<a[^>]+href="([^"]{1,350})"[^>]{0,200}>((?:(?!</a>)[\s\S]){1,350}?)</a>', 'IgnoreCase')) {
+      $rawHref = $m.Groups[1].Value.Trim()
+      if ($rawHref -notmatch $cfg.hrefRe) { continue }
+      $txt = Clean-Text $m.Groups[2].Value
+      if ($txt.Length -lt 10 -or $txt -match $cfg.skipRe) { continue }
+      $fullU = (Resolve-AbsUrl $cfg.base $rawHref).Replace(" ", "%20")
+      if ($seenU.ContainsKey($fullU)) { continue }
+      $seenU[$fullU] = $true
+      $pubStr = ""
+      if ($txt -match '(\d{1,2}[-/.]\d{1,2}[-/.]202\d)') { $pubStr = $Matches[1].Replace('/', '-').Replace('.', '-') }
+      $idxU = $seenU.Count
+      $tShort = if ($txt.Length -gt 140) { $txt.Substring(0, 140) } else { $txt }
+      $items.Add((Make-FeedItem ("$($cfg.key)-" + [Math]::Abs($fullU.GetHashCode())) "$($cfg.prefix): $tShort" "universities" $fullU $cfg.univ "" $pubStr ($idxU -le 2) $cfg.univ $cfg.summary "" $idxU 16.0))
+      if ($seenU.Count -ge 6) { break }
+    }
+  }
+
+  # 13-19. Official Portals for WAF/JS Bihar Universities (paired with aggregator auto-routing)
+  foreach ($cu in @(
+    @{ id = "lnmu"; title = "LNMU Darbhanga: Official Portal, Result, Admit Card & Exam Form Notice Board"; url = "https://www.lnmu.ac.in/"; univ = "LNMU Darbhanga"; sum = "Lalit Narayan Mithila University (LNMU) Darbhanga UG/PG Admission, Admit Card & Result Portal." },
+    @{ id = "tmbu"; title = "TMBU Bhagalpur: Official Examination, Result & Admission Notification Portal"; url = "https://tmbuniv.ac.in/"; univ = "TMBU Bhagalpur"; sum = "Tilka Manjhi Bhagalpur University (TMBU) Bhagalpur UG/PG Admission, Exam Form & Result Portal." },
+    @{ id = "bnmu"; title = "BNMU Madhepura: UMIS Student Portal, Result, Admit Card & Exam Notice Board"; url = "https://bnmu.ac.in/"; univ = "BNMU Madhepura"; sum = "Bhupendra Narayan Mandal University (BNMU) Madhepura UMIS Admission, Exam & Result Portal." },
+    @{ id = "jpu"; title = "JP University Chapra: Official Examination, Result & UG/PG Admission Portal"; url = "https://jpv.ac.in/"; univ = "JP University Chapra"; sum = "Jai Prakash University (JPU) Chapra UG/PG Registration, Exam Form & Result Portal." },
+    @{ id = "nou"; title = "Nalanda Open University (NOU): Admission, Exam Schedule & Result Portal"; url = "https://nou.ac.in/"; univ = "Nalanda Open University"; sum = "Nalanda Open University (NOU) Patna Distance UG/PG/Certificate Admission & Result Portal." },
+    @{ id = "beu"; title = "Bihar Engineering University (BEU): B.Tech / M.Tech Exam Notice & Result Portal"; url = "https://beu-bih.ac.in/"; univ = "BEU Patna"; sum = "Bihar Engineering University (BEU) Patna Engineering Semester Exam Notice & Result Portal." },
+    @{ id = "ksdsu"; title = "KSDSU Darbhanga: Sanskrit University Examination & Admission Notice Portal"; url = "https://ksdsu.edu.in/"; univ = "KSDSU Darbhanga"; sum = "Kameshwar Singh Darbhanga Sanskrit University (KSDSU) Official Portal & Notifications." }
+  )) {
+    $items.Add((Make-FeedItem "$($cu.id)-portal" $cu.title "universities" $cu.url $cu.univ "" "Active Portal" $false $cu.univ $cu.sum "UG & PG"))
   }
 
   return $items
@@ -1595,9 +2023,9 @@ function Get-PostDetails([string]$targetUrl, [string]$itemCat = "forms", [string
   if ($actions.Count -eq 0) {
     $allLinks = [regex]::Matches($html, '<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', 'IgnoreCase,Singleline')
     foreach ($a in $allLinks) {
-      $href = $a.Groups[1].Value.Trim()
+      $href = Clean-OfficialUrl $a.Groups[1].Value.Trim()
       $lbl = Clean-Text $a.Groups[2].Value
-      if ($href -match $spamLinks -or $href -eq $targetUrl -or $lbl.Length -lt 4) { continue }
+      if (-not $href -or -not (Test-OfficialUrl $href) -or $href -eq $targetUrl -or $lbl.Length -lt 4) { continue }
       if ($lbl -match '(?i)Apply\s*Online|Official\s*Website|Notification|Admit\s*Card|Exam\s*City|Download\s*PDF|Check\s*Result') {
         if (-not $seenAction.ContainsKey($href)) {
           $seenAction[$href] = $true
@@ -1706,18 +2134,24 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
     }
   }
 
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
   $all = New-Object System.Collections.Generic.List[object]
   foreach ($x in (Parse-DirectOfficialGovt)) { $all.Add($x) }
   foreach ($x in (Parse-BiharUniversities)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/latestjob/" "forms" 85)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admitcard/" "admit_cards" 45)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admission/" "admission" 30)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/answerkey/" "answer_keys" 30)) { $all.Add($x) }
-  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/result/" "results" 24)) { $all.Add($x) }
-  foreach ($x in (Parse-FastJobSearchers 34)) { $all.Add($x) }
-  foreach ($x in (Parse-BiharHelp 16)) { $all.Add($x) }
-  foreach ($x in (Parse-FreeJobAlert 18)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/latestjob/" "forms" 90)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admitcard/" "admit_cards" 50)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/admission/" "admission" 35)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/answerkey/" "answer_keys" 35)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariPage "https://www.sarkariresult.com/result/" "results" 35)) { $all.Add($x) }
+  foreach ($x in (Parse-SarkariCm 60)) { $all.Add($x) }
+  foreach ($x in (Parse-BiharJobPortal 45)) { $all.Add($x) }
+  foreach ($x in (Parse-FreeJobAlert 45)) { $all.Add($x) }
+  foreach ($x in (Parse-RojgarResult 35)) { $all.Add($x) }
+  foreach ($x in (Parse-ResultBharat 20)) { $all.Add($x) }
+  foreach ($x in (Parse-FastJobSearchers 40)) { $all.Add($x) }
+  foreach ($x in (Parse-BiharHelp 20)) { $all.Add($x) }
   foreach ($x in (Parse-IndGovtJobs 10)) { $all.Add($x) }
+  if ($ScrapeOnly) { [Console]::Error.WriteLine("[Scrape] Phase1 listings=$($all.Count) in $($sw.Elapsed.TotalSeconds.ToString('0.1'))s") }
 
   $candidates = New-Object System.Collections.Generic.List[object]
   $seenListing = @{}
@@ -1737,10 +2171,10 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
   $toResolve = @($candidates | Where-Object { $_.category -ne 'universities' -and -not (Test-OfficialUrl $_.url) -and $_.url -notmatch '(?i)\.(pdf|jpg|jpeg|png)(\?|$)' })
   $rawHtmlMap = @{}
   $fastHttp = New-Object System.Net.Http.HttpClient
-  $fastHttp.Timeout = [TimeSpan]::FromSeconds(10)
+  $fastHttp.Timeout = [TimeSpan]::FromSeconds(6)
   $fastHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
   try {
-    $batchSize = 8
+    $batchSize = 24
     for ($off = 0; $off -lt $toResolve.Count; $off += $batchSize) {
       $endIdx = [Math]::Min($toResolve.Count - 1, $off + $batchSize - 1)
       $batch = $toResolve[$off..$endIdx]
@@ -1757,25 +2191,16 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
         } catch {}
       }
     }
-    # Gentle retry for rate-limited Scholarship / Scheme / BiharHelp pages
-    $missed = @($toResolve | Where-Object { -not $rawHtmlMap.ContainsKey($_.url) -and ($_.category -in @('scholarships','schemes') -or $_.url -match 'biharhelp') })
-    for ($off = 0; $off -lt $missed.Count; $off += 4) {
-      Start-Sleep -Milliseconds 350
-      $endIdx = [Math]::Min($missed.Count - 1, $off + 3)
-      $taskMap = @()
-      foreach ($it in $missed[$off..$endIdx]) {
-        try { $taskMap += [PSCustomObject]@{ url = $it.url; task = $fastHttp.GetStringAsync($it.url) } } catch {}
-      }
-      foreach ($tm in $taskMap) {
-        try {
-          $h = $tm.task.GetAwaiter().GetResult()
-          if ($h) { $rawHtmlMap[$tm.url] = $h }
-        } catch {}
-      }
+    # Gentle retry + curl fallback for WAF/rate-limited Scholarship, Scheme, BiharHelp, ResultBharat pages
+    $missed = @($toResolve | Where-Object { -not $rawHtmlMap.ContainsKey($_.url) -and ($_.category -in @('scholarships','schemes') -or $_.url -match 'biharhelp|resultbharat') } | Select-Object -First 25)
+    foreach ($mit in $missed) {
+      $mh = Fetch-Text $mit.url 6
+      if ($mh) { $rawHtmlMap[$mit.url] = $mh }
     }
   } finally {
     $fastHttp.Dispose()
   }
+  if ($ScrapeOnly) { [Console]::Error.WriteLine("[Scrape] Phase2 resolved=$($rawHtmlMap.Count)/$($toResolve.Count) in $($sw.Elapsed.TotalSeconds.ToString('0.1'))s") }
 
   $rawDetails = @{}
   foreach ($it in $candidates) {
@@ -1904,11 +2329,11 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
 
   $portalInfoMap = @{}
   $portalHttp = New-Object System.Net.Http.HttpClient
-  $portalHttp.Timeout = [TimeSpan]::FromSeconds(6)
+  $portalHttp.Timeout = [TimeSpan]::FromSeconds(4)
   $portalHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
   try {
-    $maxCheck = [Math]::Min(280, $portalTargets.Count)
-    $batchSize = 25
+    $maxCheck = [Math]::Min(320, $portalTargets.Count)
+    $batchSize = 40
     for ($off = 0; $off -lt $maxCheck; $off += $batchSize) {
       $endIdx = [Math]::Min($maxCheck - 1, $off + $batchSize - 1)
       $tMap = @()
@@ -2203,6 +2628,20 @@ function Get-LiveFeeds([bool]$forceRefresh = $false) {
       highlights        = @($mergedHigh | Select-Object -First 12)
       actions           = @($cleanPooled | Select-Object -First 8)
     }
+    # Auto-route aggregator Bihar University updates into isolated Universities section
+    $uMatch = Get-BiharUniversityName $it.title
+    if ($uMatch) {
+      $it.category = 'universities'
+      $it.univ = $uMatch
+      $it.source = $uMatch
+      $it.isBihar = $true
+      $um = Extract-UnivMeta $it.title ""
+      $it.uPurpose = $um.purpose
+      $it.uCourse = $um.course
+      $it.uSem = $um.sem
+      $it.uSession = $um.session
+    }
+
     $detailsById[$it.id] = $detFinal
     $script:DetailsById[$it.id] = $detFinal
     $active.Add($it)

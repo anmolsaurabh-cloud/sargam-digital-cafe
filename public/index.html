@@ -142,11 +142,37 @@
       <!-- University Sub-Filter (Visible when Bihar Universities tab is active) -->
       <div class="hidden" id="univFilterRow" style="display:flex;flex-direction:column;gap:8px">
         <div class="subfilter-row">
-          <span class="subfilter-label">University:</span>
-          <button class="subpill active" data-univ="all">All 3 Universities</button>
-          <button class="subpill" data-univ="Magadh University">Magadh University</button>
-          <button class="subpill" data-univ="Patliputra University">Patliputra University (PPU)</button>
-          <button class="subpill" data-univ="Patna University">Patna University (PU)</button>
+          <span class="subfilter-label">🏫 University:</span>
+          <select class="tool-select" id="univSelect" aria-label="Select Bihar University">
+            <option value="all" selected>All Bihar Universities (19)</option>
+            <option value="Magadh University">Magadh University (MU)</option>
+            <option value="Patliputra University">Patliputra University (PPU)</option>
+            <option value="Patna University">Patna University (PU)</option>
+            <option value="LNMU Darbhanga">LNMU Darbhanga</option>
+            <option value="BRABU Muzaffarpur">BRABU Muzaffarpur</option>
+            <option value="VKSU Ara">VKSU Ara</option>
+            <option value="TMBU Bhagalpur">TMBU Bhagalpur</option>
+            <option value="BNMU Madhepura">BNMU Madhepura</option>
+            <option value="JP University Chapra">JP University Chapra</option>
+            <option value="Purnea University">Purnea University</option>
+            <option value="Munger University">Munger University</option>
+            <option value="AKU Patna">AKU Patna</option>
+            <option value="BASU Patna">BASU Patna</option>
+            <option value="CNLU Patna">CNLU Patna</option>
+            <option value="BEU Patna">BEU Patna</option>
+            <option value="Nalanda Open University">Nalanda Open University (NOU)</option>
+            <option value="KSDSU Darbhanga">KSDSU Darbhanga</option>
+            <option value="CUSB Gaya">CUSB Gaya</option>
+            <option value="MGCUB Motihari">MGCUB Motihari</option>
+          </select>
+          <button class="subpill active" data-univ="all">All Univ</button>
+          <button class="subpill" data-univ="Magadh University">Magadh</button>
+          <button class="subpill" data-univ="Patliputra University">PPU</button>
+          <button class="subpill" data-univ="LNMU Darbhanga">LNMU</button>
+          <button class="subpill" data-univ="BRABU Muzaffarpur">BRABU</button>
+          <button class="subpill" data-univ="VKSU Ara">VKSU</button>
+          <button class="subpill" data-univ="Munger University">Munger</button>
+          <button class="subpill" data-univ="Purnea University">Purnea</button>
         </div>
         <div class="subfilter-row">
           <span class="subfilter-label">Kis Liye:</span>

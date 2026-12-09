@@ -215,11 +215,11 @@ function animateStatNum(id, target) {
 
 function isBiharItem(it) {
   if (!it) return false;
+  if (it.category === 'universities') return false;
   if (it.isBihar) return true;
   if (it.category === 'bihar_special') return true;
   if (it.portalType === 'bihar_portal') return true;
   if (it.isBihar === false) return false;
-  if (it.category === 'universities') return false;
   const hay = `${it.title || ''} ${it.url || ''} ${it.summary || ''}`;
   return /\bbihar\b|\bbpsc\b|\bbssc\b|\bcsbc\b|\bbpssc\b|\bbtsc\b|\bbeltron\b|\bofss\b|\bbceceb\b|\bmedhasoft\b|\bpmsonline\b|\brtps\b|\bepds\b|\bsmartpds\b|\bbhumi\b|\budyami\b|\belabharthi\b|\bnbpdcl\b|\bsbpdcl\b|\bpatna\b|\bdlrs\b|\b7nishchay\b|\.bihar\.gov\.in|\.bih\.nic\.in|onlinebssc|biharboard|mnssby|jeevika|karpoori/i.test(hay);
 }
@@ -233,7 +233,7 @@ function getBiharSubType(it) {
 }
 
 function updateCounts(all) {
-  const feedVisible = all.filter(x => x.category !== 'govt_portals');
+  const feedVisible = all.filter(x => x.category !== 'govt_portals' && x.category !== 'universities');
   const cClosing = feedVisible.filter(x => x.closingSoon).length;
   const cBihar = feedVisible.filter(isBiharItem).length;
   const cUniv = all.filter(x => x.category === 'universities').length;
@@ -269,7 +269,7 @@ function updateCounts(all) {
 
 function renderTicker() {
   const hidden = getHiddenSet();
-  const visibleFeeds = (state.isAdmin ? state.feeds : state.feeds.filter(x => !isItemHiddenForVisitor(x, hidden))).filter(x => x.category !== 'govt_portals');
+  const visibleFeeds = (state.isAdmin ? state.feeds : state.feeds.filter(x => !isItemHiddenForVisitor(x, hidden))).filter(x => x.category !== 'govt_portals' && x.category !== 'universities');
   const urgent = visibleFeeds.filter(x => x.closingSoon).slice(0, 5);
   const recent = visibleFeeds.slice(0, 10);
   const top = [...urgent, ...recent].slice(0, 14);
@@ -785,9 +785,9 @@ function renderCards() {
   const q = state.query.trim().toLowerCase();
   renderedList = all.filter(it => {
     if (state.onlySaved && !state.bookmarks.has(it.id)) return false;
-    if (state.category === 'all' && it.category === 'govt_portals') return false;
-    if (state.category === 'pinned' && (!it.pinned || it.category === 'govt_portals')) return false;
-    else if (state.category === 'closing_soon' && (!it.closingSoon || it.category === 'govt_portals')) return false;
+    if (state.category === 'all' && (it.category === 'govt_portals' || it.category === 'universities')) return false;
+    if (state.category === 'pinned' && (!it.pinned || it.category === 'govt_portals' || it.category === 'universities')) return false;
+    else if (state.category === 'closing_soon' && (!it.closingSoon || it.category === 'govt_portals' || it.category === 'universities')) return false;
     else if (state.category === 'bihar_special') {
       if (it.category === 'govt_portals' || !isBiharItem(it)) return false;
       if (state.biharFilter !== 'all' && getBiharSubType(it) !== state.biharFilter) return false;
@@ -1666,9 +1666,19 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 if (scrollTopBtn) scrollTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
+const univSelectEl = document.getElementById('univSelect');
+if (univSelectEl) {
+  univSelectEl.addEventListener('change', () => {
+    state.univFilter = univSelectEl.value;
+    document.querySelectorAll('.subpill[data-univ]').forEach(b => b.classList.toggle('active', b.dataset.univ === state.univFilter));
+    renderCards();
+  });
+}
+
 document.querySelectorAll('.subpill[data-univ]').forEach(btn => {
   btn.addEventListener('click', () => {
     state.univFilter = btn.dataset.univ;
+    if (univSelectEl) univSelectEl.value = state.univFilter;
     document.querySelectorAll('.subpill[data-univ]').forEach(b => b.classList.toggle('active', b.dataset.univ === state.univFilter));
     renderCards();
   });
