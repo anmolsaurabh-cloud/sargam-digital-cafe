@@ -127,22 +127,16 @@
     <section class="nav-bar">
       <div class="tabs-row" id="tabsRow">
         <button class="tab active" data-cat="all">All <span class="tab-cnt" id="countAll">0</span></button>
-        <button class="tab tab-urgent" data-cat="closing_soon">⏰ Closing in 5 Days <span class="tab-cnt" id="countClosing">0</span></button>
         <button class="tab tab-bihar" data-cat="bihar_special">🗺️ Special Bihar <span class="tab-cnt" id="countBihar">0</span></button>
-        <button class="tab tab-highlight" data-cat="jaruri_services">⚡ Jaruri Services <span class="tab-cnt" id="countJaruri">0</span></button>
-        <button class="tab" data-cat="universities">🏫 Bihar Universities <span class="tab-cnt" id="countUniv">0</span></button>
-        <button class="tab" data-cat="forms">📋 Forms &amp; Jobs <span class="tab-cnt" id="countForms">0</span></button>
-        <button class="tab" data-cat="admission">🎓 Admission <span class="tab-cnt" id="countAdmission">0</span></button>
+        <button class="tab" data-cat="forms">📋 Jobs &amp; Forms <span class="tab-cnt" id="countForms">0</span></button>
         <button class="tab" data-cat="admit_cards">🎫 Admit Cards <span class="tab-cnt" id="countAdmit">0</span></button>
-        <button class="tab" data-cat="answer_keys">🔑 Answer Keys <span class="tab-cnt" id="countAnswerKeys">0</span></button>
-        <button class="tab" data-cat="scholarships">🎓 Scholarships <span class="tab-cnt" id="countScholarships">0</span></button>
-        <button class="tab" data-cat="offline_forms">📝 Offline Forms <span class="tab-cnt" id="countOffline">0</span></button>
-        <button class="tab" data-cat="schemes">🏛️ Govt Schemes <span class="tab-cnt" id="countSchemes">0</span></button>
-        <button class="tab tab-portals" data-cat="govt_portals">🏢 Govt Portals &amp; Budget/PLI <span class="tab-cnt" id="countPortals">0</span></button>
-        <button class="tab" data-cat="results">📊 Results <span class="tab-cnt" id="countResults">0</span></button>
+        <button class="tab" data-cat="results">📊 Results &amp; Keys <span class="tab-cnt" id="countResults">0</span></button>
+        <button class="tab" data-cat="scholarships">🎓 Scholarships &amp; Schemes <span class="tab-cnt" id="countScholarships">0</span></button>
+        <button class="tab" data-cat="universities">🏫 Bihar Universities <span class="tab-cnt" id="countUniv">0</span></button>
+        <button class="tab tab-highlight" data-cat="jaruri_services">⚡ Jaruri Services <span class="tab-cnt" id="countJaruri">0</span></button>
+        <button class="tab tab-portals" data-cat="govt_portals">🏢 Govt Portals <span class="tab-cnt" id="countPortals">0</span></button>
         <button class="tab tab-studio hidden" data-cat="resume_tools">📄 Resume, Biodata &amp; AI Photo <span class="tab-cnt" id="countResumeTools">0</span></button>
         <button class="tab tab-bg hidden" data-cat="bg_remover">✂️ HD BG Remover <span class="tab-cnt" id="countBgRemover">0</span></button>
-        <button class="tab" data-cat="pinned">★ Pinned <span class="tab-cnt" id="countPinned">0</span></button>
       </div>
 
       <!-- University Sub-Filter (Visible when Bihar Universities tab is active) -->
@@ -193,7 +187,7 @@
 
       <div class="search-wrap">
         <span class="search-icon">🔍</span>
-        <input type="text" id="searchInput" placeholder="Search Magadh, PPU, Patna Univ, RTPS, EPDS 2.0, PAN, Aadhaar, Scholarship... (Ctrl+K)" autocomplete="off" />
+        <input type="text" id="searchInput" placeholder="Search BPSC, Magadh Univ, PPU, RTPS, Ration Card, Admit Card, Result... (Ctrl+K)" autocomplete="off" />
         <button class="clear-search hidden" id="btnClearSearch">✕</button>
       </div>
       <div class="quick-chips" id="quickChips" aria-label="Popular Quick Searches">
@@ -201,48 +195,26 @@
         <button type="button" class="qchip" data-q="RTPS">RTPS Caste/Niwas</button>
         <button type="button" class="qchip" data-q="Ration">Ration Card</button>
         <button type="button" class="qchip" data-q="Magadh">Magadh Univ</button>
-        <button type="button" class="qchip" data-q="PPU">PPU</button>
         <button type="button" class="qchip" data-q="BPSC">BPSC / BSSC</button>
         <button type="button" class="qchip hidden" id="qchipPassport" data-q="Passport">AI Passport Photo</button>
-        <button type="button" class="qchip hidden" id="qchipResume" data-q="Resume">Free Resume</button>
-        <button type="button" class="qchip" data-q="Scholarship">Scholarship</button>
+        <button class="qchip hidden" id="qchipResume" type="button" data-q="Resume">Free Resume</button>
       </div>
 
-      <!-- Strict Post Tag Filter Bar (Only shows posts matching assigned tag) -->
-      <div class="tag-filter-row" id="tagFilterRow" aria-label="Filter Posts by Tag">
-        <span class="qchip-label">Tags:</span>
-        <button type="button" class="tag-pill-btn active" data-tag="all">All Tags</button>
-        <button type="button" class="tag-pill-btn" data-tag="upcoming_form">📢 Upcoming Form</button>
-        <button type="button" class="tag-pill-btn" data-tag="jobs">💼 Jobs / Recruitment</button>
-        <button type="button" class="tag-pill-btn" data-tag="admit_card">🎫 Admit Card</button>
-        <button type="button" class="tag-pill-btn" data-tag="exam_date">📅 Exam Date</button>
-        <button type="button" class="tag-pill-btn" data-tag="result">🏆 Result</button>
-        <button type="button" class="tag-pill-btn" data-tag="answer_key">🔑 Answer Key</button>
-        <button type="button" class="tag-pill-btn" data-tag="result_news">📰 Result News</button>
-        <button type="button" class="tag-pill-btn" data-tag="admission">🎓 Admission</button>
-        <button type="button" class="tag-pill-btn" data-tag="scholarship">💸 Scholarship</button>
-        <button type="button" class="tag-pill-btn" data-tag="govt_scheme">🏛️ Govt Scheme</button>
-        <button type="button" class="tag-pill-btn" data-tag="bihar_special">📍 Bihar Special</button>
-        <button type="button" class="tag-pill-btn" data-tag="offline_form">📄 Offline Form</button>
-      </div>
-
-      <!-- Interactive Qualification, Sort, Bookmark & View Controls -->
+      <!-- Clean Single-Line Controls -->
       <div class="interactive-toolbar" id="interactiveToolbar">
-        <div class="qual-filter-chips" id="qualFilterChips">
-          <span class="qchip-label">🎓 Eligibility:</span>
-          <button type="button" class="tool-pill active" data-qual="all">All</button>
-          <button type="button" class="tool-pill" data-qual="10th">10th</button>
-          <button type="button" class="tool-pill" data-qual="12th">12th</button>
-          <button type="button" class="tool-pill" data-qual="grad">Graduate</button>
-          <button type="button" class="tool-pill" data-qual="iti">ITI / Diploma</button>
+        <div class="freshness-group" id="freshnessChips" role="group" aria-label="Active or Expired Posts Filter">
+          <button type="button" class="tool-pill active" data-fresh="active">🟢 Active Only</button>
+          <button type="button" class="tool-pill" data-fresh="all">📁 All + Closed</button>
         </div>
         <div class="toolbar-right">
-          <div class="freshness-group" id="freshnessChips" role="group" aria-label="Active or Expired Posts Filter">
-            <button type="button" class="tool-pill active" data-fresh="active">🟢 Active Only</button>
-            <button type="button" class="tool-pill" data-fresh="new">🆕 New (7d)</button>
-            <button type="button" class="tool-pill" data-fresh="all">📁 All + Closed</button>
-          </div>
           <button type="button" class="tool-pill" id="btnFilterSaved" title="Show Bookmarked / Saved Forms">🔖 Saved (<span id="savedCount">0</span>)</button>
+          <select class="tool-select" id="qualSelect" aria-label="Filter by Qualification">
+            <option value="all" selected>🎓 All Eligibility</option>
+            <option value="10th">10th Pass</option>
+            <option value="12th">12th Pass</option>
+            <option value="grad">Graduate</option>
+            <option value="iti">ITI / Diploma</option>
+          </select>
           <select class="tool-select" id="sortSelect" aria-label="Sort Updates">
             <option value="bihar_latest" selected>🇮🇳 Bihar First (Latest)</option>
             <option value="latest">🆕 Latest All-India</option>

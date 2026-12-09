@@ -2709,10 +2709,9 @@ function Render-LocalPostHtml([object]$item, [object]$det, [object]$cfg, [object
 function Read-ModerationState {
   $st = Read-JsonFile $ApprovalsPath $null
   if (-not $st) { $st = Read-JsonFile $PubApprovalsPath $null }
-  if (-not $st) { return [PSCustomObject]@{ requireApproval = $true; posts = [PSCustomObject]@{} } }
-  $reqApp = if ($null -ne $st.requireApproval) { [bool]$st.requireApproval } else { $true }
+  if (-not $st) { return [PSCustomObject]@{ requireApproval = $false; posts = [PSCustomObject]@{} } }
   $posts = if ($st.posts) { $st.posts } else { [PSCustomObject]@{} }
-  return [PSCustomObject]@{ requireApproval = $reqApp; posts = $posts }
+  return [PSCustomObject]@{ requireApproval = $false; posts = $posts }
 }
 
 function Write-ModerationState($st) {
@@ -2738,7 +2737,7 @@ function Get-DefaultTagForCategory([string]$cat) {
 
 function Apply-ModerationToItem($item, $modPosts, [bool]$isCustom = $false) {
   $modEntry = if ($modPosts -and $modPosts.PSObject.Properties["$($item.id)"]) { $modPosts."$($item.id)" } else { $null }
-  $status = if ($modEntry -and $modEntry.status) { "$($modEntry.status)" } elseif ($isCustom) { "approved" } else { "pending" }
+  $status = if ($modEntry -and $modEntry.status -eq 'rejected') { "rejected" } else { "approved" }
   $copyObj = [PSCustomObject]@{}
   foreach ($p in $item.PSObject.Properties) { $copyObj | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
 
@@ -3077,24 +3076,16 @@ try {
         $sess = Get-AdminSession $req (Read-JsonFile $AdminPath $null)
         $incPend = ($sess -and $req.QueryString["includePending"] -eq "1")
         $mapped = @($rawFeeds.items | ForEach-Object { Apply-ModerationToItem $_ $mod.posts $false })
-        $pendCnt = 0
-        $corrCnt = 0
-        $appCnt  = 0
         $visList = New-Object System.Collections.Generic.List[object]
         foreach ($mItem in $mapped) {
-          if ($mItem.modStatus -eq 'pending') { $pendCnt++ }
-          elseif ($mItem.modStatus -eq 'corrected') { $corrCnt++ }
-          elseif ($mItem.modStatus -eq 'approved') { $appCnt++ }
-          if ($incPend) { $visList.Add($mItem) }
-          elseif ($mod.requireApproval) { if ($mItem.modStatus -eq 'approved') { $visList.Add($mItem) } }
-          else { if ($mItem.modStatus -ne 'rejected') { $visList.Add($mItem) } }
+          if ($incPend -or $mItem.modStatus -ne 'rejected') { $visList.Add($mItem) }
         }
         $outObj = [PSCustomObject]@{}
         foreach ($p in $rawFeeds.PSObject.Properties) { $outObj | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
-        $outObj | Add-Member -NotePropertyName requireApproval -NotePropertyValue $mod.requireApproval -Force
-        $outObj | Add-Member -NotePropertyName pendingCount -NotePropertyValue $pendCnt -Force
-        $outObj | Add-Member -NotePropertyName correctedCount -NotePropertyValue $corrCnt -Force
-        $outObj | Add-Member -NotePropertyName approvedScrapedCount -NotePropertyValue $appCnt -Force
+        $outObj | Add-Member -NotePropertyName requireApproval -NotePropertyValue $false -Force
+        $outObj | Add-Member -NotePropertyName pendingCount -NotePropertyValue 0 -Force
+        $outObj | Add-Member -NotePropertyName correctedCount -NotePropertyValue 0 -Force
+        $outObj | Add-Member -NotePropertyName approvedScrapedCount -NotePropertyValue $visList.Count -Force
         $outObj | Add-Member -NotePropertyName items -NotePropertyValue ($visList.ToArray()) -Force
         $outObj | Add-Member -NotePropertyName count -NotePropertyValue $visList.Count -Force
         Send-Json $ctx $outObj

@@ -237,29 +237,23 @@ function updateCounts(all) {
   const cClosing = feedVisible.filter(x => x.closingSoon).length;
   const cBihar = feedVisible.filter(isBiharItem).length;
   const cUniv = all.filter(x => x.category === 'universities').length;
-  const cForms = all.filter(x => x.category === 'forms').length;
+  const cForms = all.filter(x => ['forms', 'offline_forms', 'admission'].includes(x.category)).length;
+  const cResults = all.filter(x => ['results', 'answer_keys'].includes(x.category)).length;
+  const cSchol = all.filter(x => ['scholarships', 'schemes'].includes(x.category) || (x.category === 'bihar_special' && (x.biharType === 'scholarships' || x.biharType === 'schemes'))).length;
   const cTools = all.filter(x => x.category === 'resume_tools').length;
 
-  document.getElementById('countAll').textContent = feedVisible.length;
-  document.getElementById('countClosing').textContent = cClosing;
-  const bEl = document.getElementById('countBihar');
-  if (bEl) bEl.textContent = cBihar;
-  document.getElementById('countJaruri').textContent = all.filter(x => x.category === 'jaruri_services').length;
-  document.getElementById('countUniv').textContent = cUniv;
-  document.getElementById('countForms').textContent = cForms;
-  document.getElementById('countAdmission').textContent = all.filter(x => x.category === 'admission').length;
-  document.getElementById('countAdmit').textContent = all.filter(x => x.category === 'admit_cards').length;
-  const akEl = document.getElementById('countAnswerKeys');
-  if (akEl) akEl.textContent = all.filter(x => x.category === 'answer_keys').length;
-  document.getElementById('countScholarships').textContent = all.filter(x => x.category === 'scholarships' || (x.category === 'bihar_special' && x.biharType === 'scholarships')).length;
-  document.getElementById('countOffline').textContent = all.filter(x => x.category === 'offline_forms').length;
-  document.getElementById('countSchemes').textContent = all.filter(x => x.category === 'schemes' || (x.category === 'bihar_special' && x.biharType === 'schemes')).length;
-  const pEl = document.getElementById('countPortals');
-  if (pEl) pEl.textContent = all.filter(x => x.category === 'govt_portals').length;
-  document.getElementById('countResults').textContent = all.filter(x => x.category === 'results').length;
-  document.getElementById('countResumeTools').textContent = cTools;
-  document.getElementById('countBgRemover').textContent = all.filter(x => x.category === 'bg_remover').length;
-  document.getElementById('countPinned').textContent = feedVisible.filter(x => x.pinned).length;
+  const setCnt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setCnt('countAll', feedVisible.length);
+  setCnt('countBihar', cBihar);
+  setCnt('countJaruri', all.filter(x => x.category === 'jaruri_services').length);
+  setCnt('countUniv', cUniv);
+  setCnt('countForms', cForms);
+  setCnt('countAdmit', all.filter(x => x.category === 'admit_cards').length);
+  setCnt('countScholarships', cSchol);
+  setCnt('countPortals', all.filter(x => x.category === 'govt_portals').length);
+  setCnt('countResults', cResults);
+  setCnt('countResumeTools', cTools);
+  setCnt('countBgRemover', all.filter(x => x.category === 'bg_remover').length);
 
   animateStatNum('statClosing', cClosing);
   animateStatNum('statUniv', cUniv);
@@ -602,18 +596,18 @@ function getTagLabel(tag) {
 
 const I18N_TABS = {
   en: {
-    all: 'All', closing_soon: '⏰ Closing in 5 Days', bihar_special: '🗺️ Special Bihar',
-    jaruri_services: '⚡ Jaruri Services', universities: '🏫 Bihar Universities', forms: '📋 Forms & Jobs',
-    admission: '🎓 Admission', admit_cards: '🎫 Admit Cards', answer_keys: '🔑 Answer Keys',
-    scholarships: '🎓 Scholarships', offline_forms: '📝 Offline Forms', schemes: '🏛️ Govt Schemes',
-    govt_portals: '🏢 Govt Portals & Budget/PLI', results: '📊 Results', pinned: '★ Pinned'
+    all: 'All', bihar_special: '🗺️ Special Bihar',
+    forms: '📋 Jobs & Forms', admit_cards: '🎫 Admit Cards',
+    results: '📊 Results & Keys', scholarships: '🎓 Scholarships & Schemes',
+    universities: '🏫 Bihar Universities', jaruri_services: '⚡ Jaruri Services',
+    govt_portals: '🏢 Govt Portals'
   },
   hi: {
-    all: 'सभी (All)', closing_soon: '⏰ 5 दिन में अंतिम तिथि', bihar_special: '🗺️ स्पेशल बिहार',
-    jaruri_services: '⚡ जरूरी सेवाएं', universities: '🏫 बिहार विश्वविद्यालय', forms: '📋 फॉर्म व नौकरियां',
-    admission: '🎓 एडमिशन (प्रवेश)', admit_cards: '🎫 एडमिट कार्ड', answer_keys: '🔑 उत्तर कुंजी',
-    scholarships: '🎓 छात्रवृत्ति', offline_forms: '📝 ऑफलाइन फॉर्म', schemes: '🏛️ सरकारी योजनाएं',
-    govt_portals: '🏢 सरकारी पोर्टल व बजट/PLI', results: '📊 रिजल्ट', pinned: '★ पिन किए गए'
+    all: 'सभी (All)', bihar_special: '🗺️ स्पेशल बिहार',
+    forms: '📋 नौकरी व फॉर्म', admit_cards: '🎫 एडमिट कार्ड',
+    results: '📊 रिजल्ट व उत्तर कुंजी', scholarships: '🎓 छात्रवृत्ति व योजनाएं',
+    universities: '🏫 बिहार विश्वविद्यालय', jaruri_services: '⚡ जरूरी सेवाएं',
+    govt_portals: '🏢 सरकारी पोर्टल'
   }
 };
 
@@ -798,11 +792,14 @@ function renderCards() {
       if (it.category === 'govt_portals' || !isBiharItem(it)) return false;
       if (state.biharFilter !== 'all' && getBiharSubType(it) !== state.biharFilter) return false;
     }
-    else if (state.category === 'scholarships') {
-      if (it.category !== 'scholarships' && !(it.category === 'bihar_special' && it.biharType === 'scholarships')) return false;
+    else if (state.category === 'forms') {
+      if (!['forms', 'offline_forms', 'admission'].includes(it.category)) return false;
     }
-    else if (state.category === 'schemes') {
-      if (it.category !== 'schemes' && !(it.category === 'bihar_special' && it.biharType === 'schemes')) return false;
+    else if (state.category === 'results') {
+      if (!['results', 'answer_keys'].includes(it.category)) return false;
+    }
+    else if (state.category === 'scholarships') {
+      if (!['scholarships', 'schemes'].includes(it.category) && !(it.category === 'bihar_special' && ['scholarships', 'schemes'].includes(it.biharType))) return false;
     }
     else if (state.category === 'govt_portals') {
       if (it.category !== 'govt_portals') return false;
@@ -819,10 +816,6 @@ function renderCards() {
     }
     if (!matchesQualFilter(it)) return false;
     if (!matchesFreshFilter(it)) return false;
-    if (state.tagFilter !== 'all') {
-      const itags = normTags(it.tags);
-      if (!itags.includes(state.tagFilter)) return false;
-    }
 
     if (q) {
       const hay = `${it.title} ${it.advtNo || ''} ${it.amount || ''} ${it.startDate || ''} ${it.summary || ''} ${it.docs || ''} ${it.univ || ''} ${it.badge || ''} ${it.uPurpose || ''} ${it.uCourse || ''} ${it.uSem || ''} ${it.uSession || ''} ${CAT_LABELS[it.category] || ''}`.toLowerCase();
@@ -910,7 +903,6 @@ function renderCards() {
           </div>
         ` : ''}
         <div class="card-quick-links">${actionPillsHtml}</div>
-        ${normTags(it.tags).length ? `<div class="card-tags-row">${normTags(it.tags).map(t => `<button type="button" class="post-tag-badge" data-filter-tag="${esc(t)}" title="Filter by ${esc(getTagLabel(t))}">${esc(getTagLabel(t))}</button>`).join('')}</div>` : ''}
         ${it.summary ? `<p class="card-summary">${esc(it.summary)}</p>` : ''}
       </div>
 
@@ -1446,15 +1438,13 @@ async function loadFeeds(force = false) {
     if (!state.hasApi) {
       try {
         const mod = await fetchJson(`./data/approvals.json?t=${Date.now()}`);
-        const reqApp = mod && typeof mod.requireApproval === 'boolean' ? mod.requireApproval : false;
         const postsMap = (mod && mod.posts) || {};
         incoming = incoming.map(it => {
           const ov = postsMap[it.id] || {};
           const merged = { ...it, ...ov };
-          if (!Array.isArray(merged.tags) || merged.tags.length === 0) merged.tags = [];
-          merged.modStatus = ov.status || (reqApp ? 'pending' : 'approved');
+          merged.modStatus = ov.status === 'rejected' ? 'rejected' : 'approved';
           return merged;
-        }).filter(it => !reqApp || it.modStatus === 'approved');
+        }).filter(it => it.modStatus !== 'rejected');
       } catch {}
     }
     const iso = String(data.fetchedIso || data.fetchedAt || '');
@@ -1602,14 +1592,14 @@ document.querySelectorAll('#quickChips [data-q]').forEach(chip => {
 const heroAiPhotoBtn = document.getElementById('heroAiPhotoBtn');
 if (heroAiPhotoBtn) heroAiPhotoBtn.addEventListener('click', () => openAiPhotoMakerModal());
 
-// Interactive Qualification, Freshness (New vs Old), Bookmark, Sort & List/Grid View Controls
-document.querySelectorAll('#qualFilterChips [data-qual]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    state.qualFilter = btn.dataset.qual;
-    document.querySelectorAll('#qualFilterChips [data-qual]').forEach(b => b.classList.toggle('active', b.dataset.qual === state.qualFilter));
+// Interactive Qualification, Freshness (Active vs All), Bookmark, Sort & List/Grid View Controls
+const qualSelect = document.getElementById('qualSelect');
+if (qualSelect) {
+  qualSelect.addEventListener('change', () => {
+    state.qualFilter = qualSelect.value;
     renderCards();
   });
-});
+}
 
 document.querySelectorAll('#freshnessChips [data-fresh]').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -1617,25 +1607,6 @@ document.querySelectorAll('#freshnessChips [data-fresh]').forEach(btn => {
     document.querySelectorAll('#freshnessChips [data-fresh]').forEach(b => b.classList.toggle('active', b.dataset.fresh === state.freshFilter));
     renderCards();
   });
-});
-
-document.querySelectorAll('#tagFilterRow [data-tag]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    state.tagFilter = btn.dataset.tag;
-    document.querySelectorAll('#tagFilterRow [data-tag]').forEach(b => b.classList.toggle('active', b.dataset.tag === state.tagFilter));
-    renderCards();
-  });
-});
-
-document.getElementById('cardsGrid').addEventListener('click', (e) => {
-  const tagBtn = e.target.closest('[data-filter-tag]');
-  if (!tagBtn) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  const tid = tagBtn.dataset.filterTag;
-  state.tagFilter = (state.tagFilter === tid) ? 'all' : tid;
-  document.querySelectorAll('#tagFilterRow [data-tag]').forEach(b => b.classList.toggle('active', b.dataset.tag === state.tagFilter));
-  renderCards();
 });
 
 const btnFilterSaved = document.getElementById('btnFilterSaved');

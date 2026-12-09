@@ -75,13 +75,13 @@ export async function onRequestGet({ request, env }) {
   const visibleItems = [
     ...customItems.filter(x => x && !x.adminOnly).filter(x => {
       const me = modState.posts[x.id];
-      const st = (me && me.status) ? me.status : 'approved';
-      return modState.requireApproval ? st === 'approved' : st !== 'rejected';
+      const st = (me && me.status === 'rejected') ? 'rejected' : 'approved';
+      return st !== 'rejected';
     }),
     ...(feeds.items || []).filter(x => {
       const me = modState.posts[x.id];
-      const st = (me && me.status) ? me.status : 'pending';
-      return modState.requireApproval ? st === 'approved' : st !== 'rejected';
+      const st = (me && me.status === 'rejected') ? 'rejected' : 'approved';
+      return st !== 'rejected';
     }),
   ];
   for (const item of visibleItems) {

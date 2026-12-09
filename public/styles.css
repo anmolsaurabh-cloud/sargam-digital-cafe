@@ -1736,7 +1736,7 @@ body.simple-mode .card-footer { border-top: none; padding-top: 0; flex-direction
 /* Admin Moderation & Approval Center */
 .mod-kpis {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 .mod-kpi {

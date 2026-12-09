@@ -15,7 +15,7 @@
       </a>
       <div class="brand-text">
         <a href="./" class="brand-link"><span class="brand-name-span" id="cafeNameEl">Sargam Digital Cafe</span></a>
-        <p class="brand-sub">Post Approval System, Tag Manager &amp; Live Analytics</p>
+        <p class="brand-sub">Full Post Editor, Link Manager &amp; Live Analytics</p>
       </div>
     </div>
     <div class="header-actions">
@@ -28,7 +28,7 @@
     <!-- Login View -->
     <section id="adminLoginCard" class="legal-card">
       <h1 id="adminLoginHeading">🔒 Admin Login</h1>
-      <p class="legal-meta" id="adminAuthHint">Apna Admin User ID aur Password enter karein — posts verify/approve karne, tags set karne aur live analytics dekhne ke liye.</p>
+      <p class="legal-meta" id="adminAuthHint">Apna Admin User ID aur Password enter karein — kisi bhi post ko edit karne, links add/remove karne aur live analytics dekhne ke liye.</p>
 
       <form id="formAdminLogin" style="display:flex;flex-direction:column;gap:12px;max-width:420px">
         <div class="form-group">
@@ -78,46 +78,38 @@
     <!-- Dashboard View (Visible After Auth) -->
     <section id="adminDashWrap" class="hidden" style="display:flex;flex-direction:column;gap:16px">
 
-      <!-- 1. Post Approval Queue, Multi-Tagging & Full Editor -->
+      <!-- 1. Full Post Editor & Manager (No Pending/Approval Gate) -->
       <div class="legal-card" id="modCenterCard">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
           <div>
-            <h1 style="margin:0;font-size:21px">✅ Post Approval, Tags &amp; Correction Center</h1>
-            <p class="legal-meta" style="margin:4px 0 0" id="adminWelcomeLine">Saare naye posts pehle yahan Pending me dikhte hain. Edit &amp; Tag set karke Approve karein tabhi Public website me dikhega.</p>
+            <h1 style="margin:0;font-size:21px">🛠️ Post Editor &amp; Manager</h1>
+            <p class="legal-meta" style="margin:4px 0 0" id="adminWelcomeLine">Sabhi active posts direct website par live rehte hain. Yahan se kisi bhi post ki poori detail aur links edit karein ya hide/add karein.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <label class="checkbox-row" style="background:var(--bg);border:1px solid var(--border);padding:6px 10px;border-radius:9px;font-size:12px;font-weight:700">
-              <input type="checkbox" id="chkStrictApproval" checked />
-              <span>🛡️ Strict Manual Approval (Pending Hidden from Public)</span>
-            </label>
             <button type="button" class="btn btn-primary" id="btnOpenAddCustom">+ Create New Post</button>
           </div>
         </div>
 
         <div class="mod-kpis">
-          <div class="mod-kpi k-pend"><span>⏳ Pending Review</span><strong id="modPendCnt">--</strong></div>
-          <div class="mod-kpi k-corr"><span>📝 Corrected Ready</span><strong id="modCorrCnt">--</strong></div>
-          <div class="mod-kpi k-app"><span>✅ Approved Live</span><strong id="modAppCnt">--</strong></div>
-          <div class="mod-kpi k-rej"><span>🚫 Rejected / Hidden</span><strong id="modRejCnt">--</strong></div>
-          <div class="mod-kpi"><span>📋 Total Posts</span><strong id="modTotCnt">--</strong></div>
+          <div class="mod-kpi k-app"><span>🌐 Live Posts</span><strong id="modAppCnt">--</strong></div>
+          <div class="mod-kpi k-corr"><span>✏️ Edited by Admin</span><strong id="modEditedCnt">--</strong></div>
+          <div class="mod-kpi k-rej"><span>🙈 Hidden Posts</span><strong id="modRejCnt">--</strong></div>
         </div>
 
         <div class="mod-toolbar">
           <div class="mod-tabs" id="modStatusTabs">
-            <button type="button" class="tool-pill active" data-mod-st="pending">⏳ Pending (<span id="tabPendCnt">0</span>)</button>
-            <button type="button" class="tool-pill" data-mod-st="corrected">📝 Corrected (<span id="tabCorrCnt">0</span>)</button>
-            <button type="button" class="tool-pill" data-mod-st="approved">✅ Approved (<span id="tabAppCnt">0</span>)</button>
-            <button type="button" class="tool-pill" data-mod-st="rejected">🚫 Rejected (<span id="tabRejCnt">0</span>)</button>
-            <button type="button" class="tool-pill" data-mod-st="all">📋 All Posts</button>
+            <button type="button" class="tool-pill active" data-mod-st="approved">🌐 Live Posts (<span id="tabAppCnt">0</span>)</button>
+            <button type="button" class="tool-pill" data-mod-st="edited">✏️ Admin Edited (<span id="tabEditedCnt">0</span>)</button>
+            <button type="button" class="tool-pill" data-mod-st="rejected">🙈 Hidden Posts (<span id="tabRejCnt">0</span>)</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <input type="text" id="modSearchInput" placeholder="Search title, advt, domain..." style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12.5px;min-width:200px" />
             <select id="modCatFilter" class="tool-select">
-              <option value="all">All Sections</option>
-              <option value="forms">Online Forms</option>
+              <option value="all">All Categories</option>
+              <option value="forms">Jobs &amp; Online Forms</option>
               <option value="admit_cards">Admit Cards</option>
-              <option value="answer_keys">Answer Keys</option>
               <option value="results">Results</option>
+              <option value="answer_keys">Answer Keys</option>
               <option value="admission">Admission</option>
               <option value="scholarships">Scholarships</option>
               <option value="schemes">Govt Schemes</option>
@@ -127,18 +119,14 @@
               <option value="govt_portals">Govt Portals</option>
             </select>
             <select id="modHealthFilter" class="tool-select">
-              <option value="all">All Health</option>
-              <option value="ready">✅ Ready to Publish</option>
-              <option value="needs_review">⚠️ Needs Review / Missing Link</option>
+              <option value="all">All Posts</option>
               <option value="closing_soon">🔥 Closing Soon</option>
               <option value="expired">⏰ Expired / Old</option>
               <option value="bihar">📍 Bihar Priority</option>
-              <option value="duplicate">👯 Possible Duplicates</option>
             </select>
             <select id="modSortSelect" class="tool-select">
               <option value="newest">Sort: Newest First</option>
               <option value="bihar">Sort: Bihar First</option>
-              <option value="closing">Sort: Closing Soon</option>
               <option value="title">Sort: Title A-Z</option>
             </select>
           </div>
@@ -153,27 +141,9 @@
             <button type="button" class="mini-btn hidden" id="btnBulkClear" title="Selection clear karein">✕ Clear</button>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-            <button type="button" class="mini-btn" id="btnBulkApprove" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.45);font-weight:800">✅ Approve Selected (<span id="bulkAppCnt">0</span>)</button>
-            <button type="button" class="mini-btn" id="btnBulkCorrected" style="background:var(--primary-soft);color:var(--primary);border-color:rgba(37,99,235,.4);font-weight:700">📝 Mark Corrected</button>
-            <button type="button" class="mini-btn del" id="btnBulkReject">🚫 Reject Selected</button>
-            <button type="button" class="mini-btn" id="btnSmartAutoTagSel" title="Auto-detect accurate tags from title/domain for selected posts">🤖 Auto-Tag Selected</button>
-            <select id="modBulkTagSel" class="tool-select" style="font-size:11.5px;padding:4px 8px">
-              <option value="">-- Bulk Tag --</option>
-              <option value="upcoming_form">📢 Upcoming Form</option>
-              <option value="jobs">💼 Jobs / Vacancy</option>
-              <option value="admit_card">🎫 Admit Card</option>
-              <option value="exam_date">📅 Exam Date</option>
-              <option value="result">📊 Result</option>
-              <option value="answer_key">🔑 Answer Key</option>
-              <option value="result_news">📰 Result News</option>
-              <option value="admission">🎓 Admission</option>
-              <option value="scholarship">💰 Scholarship</option>
-              <option value="govt_scheme">🏛️ Govt Scheme</option>
-              <option value="bihar_special">🗺️ Bihar Special</option>
-              <option value="offline_form">📝 Offline Form</option>
-            </select>
-            <button type="button" class="mini-btn" id="btnBulkApplyTag">🏷️ Tag Selected</button>
-            <button type="button" class="mini-btn del" id="btnSmartRejectExpired" title="Hide all expired pending posts">🧹 Reject Expired (<span id="expPendCnt">0</span>)</button>
+            <button type="button" class="mini-btn" id="btnBulkApprove" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.45);font-weight:700">👁️ Show Live (<span id="bulkAppCnt">0</span>)</button>
+            <button type="button" class="mini-btn del" id="btnBulkReject">🙈 Hide Selected</button>
+            <button type="button" class="mini-btn del" id="btnSmartRejectExpired" title="Sabhi expired posts hide karein">🧹 Hide Expired (<span id="expPendCnt">0</span>)</button>
             <button type="button" class="mini-btn" id="btnRefreshModQueue">↻ Refresh</button>
           </div>
         </div>
@@ -309,41 +279,34 @@
         <input type="hidden" id="edPostId" />
 
         <div class="smart-audit-bar ok" id="edSmartAudit">
-          <span id="edSmartAuditText">🤖 Smart Assistant: Checking post quality...</span>
-          <button type="button" class="mini-btn" id="btnEdSmartFix" style="background:var(--primary);color:#fff;border-color:var(--primary)">✨ Smart Auto-Fix &amp; Suggest Tags</button>
+          <span id="edSmartAuditText">🛠️ Post ki kisi bhi detail ya link ko edit karke Save dabayein.</span>
+          <button type="button" class="mini-btn" id="btnEdSmartFix" style="background:var(--primary);color:#fff;border-color:var(--primary)">✨ Auto-Fill Clean Details</button>
         </div>
 
         <div class="form-row">
           <div class="form-group">
-            <label>Primary Section (Main Tab)</label>
+            <label>Category</label>
             <select id="edCategory">
-              <option value="forms">Online Forms / Vacancies</option>
-              <option value="admit_cards">Admit Cards / Exam Date</option>
-              <option value="answer_keys">Answer Keys</option>
+              <option value="forms">Jobs &amp; Online Forms</option>
+              <option value="admit_cards">Admit Cards</option>
               <option value="results">Results</option>
-              <option value="admission">Admission / Counselling</option>
+              <option value="answer_keys">Answer Keys</option>
+              <option value="admission">Admission</option>
               <option value="scholarships">Scholarships</option>
               <option value="schemes">Govt Schemes</option>
               <option value="offline_forms">Offline Forms</option>
               <option value="universities">Bihar Universities</option>
               <option value="bihar_special">Special Bihar</option>
-              <option value="govt_portals">Govt Portals / Budget</option>
+              <option value="govt_portals">Govt Portals</option>
             </select>
           </div>
           <div class="form-group">
-            <label>Moderation Status</label>
+            <label>Visibility on Public Site</label>
             <select id="edStatus">
-              <option value="corrected">📝 Corrected (Corrected Tab — Select karke Approve karein)</option>
-              <option value="approved">✅ Approved (Show on Public Website)</option>
-              <option value="pending">⏳ Pending (Admin Panel Only)</option>
-              <option value="rejected">🚫 Rejected (Hide Everywhere)</option>
+              <option value="approved">🌐 Show Live on Website</option>
+              <option value="rejected">🙈 Hide from Website</option>
             </select>
           </div>
-        </div>
-
-        <div class="form-group">
-          <label>Assign Multiple Tags (Post SIRF inhi tags &amp; primary section me show hoga):</label>
-          <div class="mod-tag-picker" id="edTagPicker"></div>
         </div>
 
         <div class="form-group">
@@ -479,12 +442,8 @@
           <a class="btn btn-outline" id="edPreviewLink" href="./" target="_blank" rel="noopener">🌐 View Post ↗</a>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn" id="btnEdReject" style="border-color:rgba(220,38,38,.4);color:#dc2626">🚫 Reject</button>
-          <button type="button" class="btn btn-outline" id="btnEdSaveDraft">💾 Save Pending</button>
-          <button type="button" class="btn btn-outline" id="btnEdSaveCorrected" style="border-color:rgba(37,99,235,.45);color:var(--primary)">📝 Save to Corrected</button>
-          <button type="button" class="btn btn-primary" id="btnEdCorrectedNext">📝 Save Corrected &amp; Next →</button>
-          <button type="button" class="btn btn-outline" id="btnEdApproveLive" style="border-color:rgba(22,163,74,.45);color:var(--green)">✅ Approve Now</button>
-          <button type="button" class="btn btn-outline" id="btnEdApproveNext" style="border-color:rgba(22,163,74,.45);color:var(--green)">⚡ Approve &amp; Next</button>
+          <button type="button" class="btn" id="btnEdReject" style="border-color:rgba(220,38,38,.4);color:#dc2626">🙈 Hide Post</button>
+          <button type="button" class="btn btn-primary" id="btnEdApproveLive">💾 Save &amp; Update Live</button>
         </div>
       </div>
     </div>
@@ -501,9 +460,8 @@
       var modItems = [];
       var modDetails = {};
       var modOverrides = {};
-      var modFilterStatus = 'pending';
+      var modFilterStatus = 'approved';
       var selectedIds = new Set();
-      var editorTags = new Set();
 
       var ALL_TAGS = [
         { id: 'upcoming_form', label: '📢 Upcoming Form' },
@@ -671,17 +629,16 @@
         var hF = document.getElementById('modHealthFilter').value || 'all';
         var sortBy = document.getElementById('modSortSelect').value || 'newest';
         var arr = modItems.filter(function(it){
-          if (modFilterStatus !== 'all' && it.modStatus !== modFilterStatus) return false;
+          if (modFilterStatus === 'edited') { if (!modOverrides[it.id]) return false; }
+          else if (modFilterStatus === 'rejected') { if (it.modStatus !== 'rejected') return false; }
+          else if (modFilterStatus === 'approved') { if (it.modStatus === 'rejected') return false; }
           if (catF !== 'all' && it.category !== catF) return false;
           var h = analyzeModItem(it);
-          if (hF === 'ready' && !h.ready) return false;
-          if (hF === 'needs_review' && !h.needsReview) return false;
           if (hF === 'closing_soon' && !h.closingSoon) return false;
           if (hF === 'expired' && !h.expired) return false;
           if (hF === 'bihar' && !it.isBihar) return false;
-          if (hF === 'duplicate' && !h.possibleDup) return false;
           if (q) {
-            var hay = (it.title + ' ' + (it.advtNo || '') + ' ' + (it.officialDomain || '') + ' ' + normTags(it.tags).join(' ')).toLowerCase();
+            var hay = (it.title + ' ' + (it.advtNo || '') + ' ' + (it.officialDomain || '')).toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -691,11 +648,6 @@
           if (sortBy === 'bihar') {
             var db = (b.isBihar ? 1 : 0) - (a.isBihar ? 1 : 0);
             if (db !== 0) return db;
-          }
-          if (sortBy === 'closing') {
-            var da = (a.daysLeft !== null && a.daysLeft !== undefined && Number(a.daysLeft) >= 0) ? Number(a.daysLeft) : 9999;
-            var dbb = (b.daysLeft !== null && b.daysLeft !== undefined && Number(b.daysLeft) >= 0) ? Number(b.daysLeft) : 9999;
-            if (da !== dbb) return da - dbb;
           }
           return Number(b.sortTs || 0) - Number(a.sortTs || 0);
         });
@@ -711,17 +663,14 @@
           return;
         }
         wrap.innerHTML = list.slice(0, 120).map(function(it){
-          var tagsHtml = normTags(it.tags).map(function(t){ return '<span class="post-tag-badge">' + esc(TAG_MAP[t] || t) + '</span>'; }).join('');
-          var st = it.modStatus || 'pending';
+          var isHidden = it.modStatus === 'rejected';
+          var isEdited = Boolean(modOverrides[it.id]);
           var h = analyzeModItem(it);
           var healthBadges = '';
+          if (isEdited) healthBadges += '<span class="smart-pill ready">✏️ Edited</span>';
           if (h.expired) healthBadges += '<span class="smart-pill expired">⏰ Expired</span>';
           else if (h.closingSoon) healthBadges += '<span class="smart-pill soon">🔥 Closing Soon</span>';
-          else if (h.ready) healthBadges += '<span class="smart-pill ready">✅ Ready</span>';
-          if (h.missingUrl) healthBadges += '<span class="smart-pill warn">⚠️ Missing URL</span>';
-          else if (h.isGov) healthBadges += '<span class="smart-pill ready">🏛️ Official</span>';
           if (h.hasPdf) healthBadges += '<span class="smart-pill">📄 PDF</span>';
-          if (h.possibleDup) healthBadges += '<span class="smart-pill dup">👯 Possible Dup</span>';
           var exCount = Array.isArray(it.extraLinks) ? it.extraLinks.length : 0;
           if (exCount > 0) healthBadges += '<span class="smart-pill">🔗 +' + exCount + ' Link(s)</span>';
 
@@ -731,21 +680,20 @@
               '<div>' +
                 '<div class="mod-row-title">' + esc(it.title) + '</div>' +
                 '<div class="mod-row-meta">' +
-                  '<span class="mod-status-pill ' + esc(st) + '">' + esc(st) + '</span>' +
+                  '<span class="mod-status-pill ' + (isHidden ? 'rejected' : 'approved') + '">' + (isHidden ? 'hidden' : 'live') + '</span>' +
                   '<span class="cat-badge cat-' + esc(it.category) + '">' + esc(it.category) + '</span>' +
                   (it.officialDomain ? '<span>🌐 ' + esc(it.officialDomain) + '</span>' : '') +
                   (it.lastDate ? '<span>⏳ ' + esc(it.lastDate) + '</span>' : '') +
-                  (it._isCustom ? '<span>📌 Curated</span>' : '<span>🤖 Scraped</span>') +
                   healthBadges +
                 '</div>' +
-                (tagsHtml ? '<div class="card-tags-row">' + tagsHtml + '</div>' : '') +
               '</div>' +
             '</div>' +
             '<div class="mod-row-actions">' +
               (h.primaryUrl ? '<a class="mini-btn" href="' + esc(h.primaryUrl) + '" target="_blank" rel="noopener" title="Verify Link">🔗 Open ↗</a>' : '') +
-              '<button type="button" class="mini-btn" data-mod-edit="' + esc(it.id) + '">✏️ Edit &amp; URLs</button>' +
-              (st !== 'approved' ? '<button type="button" class="mini-btn" data-mod-quick="' + esc(it.id) + '" data-st="approved" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.4)">✅ Approve</button>' : '') +
-              (st !== 'rejected' ? '<button type="button" class="mini-btn del" data-mod-quick="' + esc(it.id) + '" data-st="rejected">🚫 Reject</button>' : '') +
+              '<button type="button" class="mini-btn" data-mod-edit="' + esc(it.id) + '" style="background:var(--primary-soft);color:var(--primary);border-color:rgba(37,99,235,.4);font-weight:700">✏️ Edit Post</button>' +
+              (isHidden
+                ? '<button type="button" class="mini-btn" data-mod-quick="' + esc(it.id) + '" data-st="approved" style="background:var(--green-soft);color:var(--green);border-color:rgba(22,163,74,.4)">👁️ Show Live</button>'
+                : '<button type="button" class="mini-btn del" data-mod-quick="' + esc(it.id) + '" data-st="rejected">🙈 Hide</button>') +
             '</div>' +
           '</div>';
         }).join('');
@@ -781,22 +729,18 @@
           modItems = res.items || [];
           modDetails = res.detailsMap || {};
           modOverrides = res.overrides || {};
-          approvedNormSet = new Set(modItems.filter(function(x){ return x.modStatus === 'approved'; }).map(function(x){ return normTitleKey(x.title); }).filter(Boolean));
-          var expPend = modItems.filter(function(x){ return x.modStatus === 'pending' && analyzeModItem(x).expired; }).length;
+          var liveCnt = modItems.filter(function(x){ return x.modStatus !== 'rejected'; }).length;
+          var editedCnt = modItems.filter(function(x){ return Boolean(modOverrides[x.id]); }).length;
+          var hidCnt = modItems.filter(function(x){ return x.modStatus === 'rejected'; }).length;
+          var expLive = modItems.filter(function(x){ return x.modStatus !== 'rejected' && analyzeModItem(x).expired; }).length;
           var expEl = document.getElementById('expPendCnt');
-          if (expEl) expEl.textContent = expPend;
-          document.getElementById('chkStrictApproval').checked = res.requireApproval !== false;
-          var c = res.counts || { pending: 0, corrected: 0, approved: 0, rejected: 0, total: 0 };
-          var corrCnt = c.corrected !== undefined ? c.corrected : modItems.filter(function(x){ return x.modStatus === 'corrected'; }).length;
-          document.getElementById('modPendCnt').textContent = c.pending;
-          document.getElementById('modCorrCnt').textContent = corrCnt;
-          document.getElementById('modAppCnt').textContent = c.approved;
-          document.getElementById('modRejCnt').textContent = c.rejected;
-          document.getElementById('modTotCnt').textContent = c.total;
-          document.getElementById('tabPendCnt').textContent = c.pending;
-          document.getElementById('tabCorrCnt').textContent = corrCnt;
-          document.getElementById('tabAppCnt').textContent = c.approved;
-          document.getElementById('tabRejCnt').textContent = c.rejected;
+          if (expEl) expEl.textContent = expLive;
+          document.getElementById('modAppCnt').textContent = liveCnt;
+          document.getElementById('modEditedCnt').textContent = editedCnt;
+          document.getElementById('modRejCnt').textContent = hidCnt;
+          document.getElementById('tabAppCnt').textContent = liveCnt;
+          document.getElementById('tabEditedCnt').textContent = editedCnt;
+          document.getElementById('tabRejCnt').textContent = hidCnt;
           renderModQueue();
         } catch (err) {
           document.getElementById('modQueueList').innerHTML = '<div class="auth-err">' + esc(err.message) + '</div>';
@@ -905,44 +849,24 @@
         var ld = document.getElementById('edLastDate').value.trim();
         var appU = document.getElementById('edApplyUrl').value.trim();
         var offU = document.getElementById('edOfficialUrl').value.trim();
-        var notU = document.getElementById('edNotifUrl').value.trim();
         syncExtraLinksFromDom();
         var hasExtra = editorExtraLinks.some(function(x){ return normalizeUrlStr(x.url); });
         if (!t) issues.push('Title missing');
         if (!appU && !offU && !hasExtra) issues.push('Koi Official/Apply URL nahi hai');
-        if (!notU && !hasExtra) issues.push('Notice PDF/Extra link missing');
         if (/\(closed\)/i.test(ld)) issues.push('Last Date Closed/Expired dikh rahi hai');
-        if (editorTags.size === 0) issues.push('Kam se kam 1 Tag select karein');
         if (issues.length) {
           bar.className = 'smart-audit-bar warn';
-          txt.textContent = '⚠️ Smart Audit: ' + issues.join(' • ');
+          txt.textContent = '⚠️ Check: ' + issues.join(' • ');
         } else {
           bar.className = 'smart-audit-bar ok';
-          txt.textContent = '✅ Smart Audit Passed: Title, URLs aur ' + editorTags.size + ' Tag(s) ready to publish!';
+          txt.textContent = '✅ Post details aur URLs ready hain — Save & Update Live dabayein.';
         }
       }
-
-      function renderEditorTags() {
-        var box = document.getElementById('edTagPicker');
-        box.innerHTML = ALL_TAGS.map(function(t){
-          var sel = editorTags.has(t.id);
-          return '<button type="button" class="mod-tag-chip ' + (sel?'selected':'') + '" data-ed-tag="' + esc(t.id) + '">' + (sel?'✓ ':'') + esc(t.label) + '</button>';
-        }).join('');
-      }
-
-      document.getElementById('edTagPicker').addEventListener('click', function(e){
-        var b = e.target.closest('[data-ed-tag]');
-        if (!b) return;
-        var tid = b.dataset.edTag;
-        if (editorTags.has(tid)) editorTags.delete(tid); else editorTags.add(tid);
-        renderEditorTags();
-        updateEditorAudit();
-      });
 
       function openModEditor(itemId) {
         if (itemId === '__new__') {
           document.getElementById('edPostId').value = '__new__';
-          document.getElementById('edModalHeading').textContent = '➕ Create & Publish New Post (Unlimited URLs & Tags)';
+          document.getElementById('edModalHeading').textContent = '➕ Create & Publish New Post';
           document.getElementById('edHeaderStatus').textContent = 'NEW POST';
           document.getElementById('edCategory').value = 'forms';
           document.getElementById('edStatus').value = 'approved';
@@ -954,10 +878,7 @@
           document.getElementById('edPreviewLink').classList.add('hidden');
           document.getElementById('btnEdPrev').classList.add('hidden');
           document.getElementById('btnEdNext').classList.add('hidden');
-          document.getElementById('btnEdApproveNext').classList.add('hidden');
-          editorTags = new Set(['jobs']);
           editorExtraLinks = [];
-          renderEditorTags();
           renderEditorExtraLinks();
           updateEditorAudit();
           document.getElementById('modalModEdit').classList.remove('hidden');
@@ -968,10 +889,10 @@
         var det = modDetails[itemId] || {};
         var ov = modOverrides[itemId] || {};
         document.getElementById('edPostId').value = itemId;
-        document.getElementById('edModalHeading').textContent = 'Edit & Approve: ' + it.title;
-        document.getElementById('edHeaderStatus').textContent = (it.modStatus || 'pending').toUpperCase();
+        document.getElementById('edModalHeading').textContent = 'Edit Post: ' + it.title;
+        document.getElementById('edHeaderStatus').textContent = (it.modStatus === 'rejected' ? 'HIDDEN' : 'LIVE');
         document.getElementById('edCategory').value = it.category || 'forms';
-        document.getElementById('edStatus').value = it.modStatus || 'pending';
+        document.getElementById('edStatus').value = (it.modStatus === 'rejected' ? 'rejected' : 'approved');
         document.getElementById('edTitle').value = it.title || '';
         document.getElementById('edSlug').value = it.slug || '';
         document.getElementById('edAdvtNo').value = it.advtNo || det.advtNo || '';
@@ -1001,7 +922,6 @@
         document.getElementById('edPreviewLink').href = './post/' + encodeURIComponent(it.slug || it.id);
         document.getElementById('btnEdPrev').classList.remove('hidden');
         document.getElementById('btnEdNext').classList.remove('hidden');
-        document.getElementById('btnEdApproveNext').classList.remove('hidden');
 
         var rawEx = Array.isArray(ov.extraLinks) ? normLinkArr(ov.extraLinks) : normLinkArr(it.extraLinks);
         var rawAct = Array.isArray(ov.actions) ? normLinkArr(ov.actions) : normLinkArr(det.actions || it.actions);
@@ -1019,8 +939,6 @@
           }
         });
         editorExtraLinks = Array.from(linkMap.values());
-        editorTags = new Set(normTags(it.tags));
-        renderEditorTags();
         renderEditorExtraLinks();
         updateEditorAudit();
         document.getElementById('modalModEdit').classList.remove('hidden');
@@ -1041,15 +959,9 @@
         if (!document.getElementById('edDomain').value.trim() && uHost) {
           document.getElementById('edDomain').value = uHost;
         }
-        var suggested = inferSmartTags({
-          title: cleanT,
-          summary: document.getElementById('edShortInfo').value,
-          officialDomain: document.getElementById('edDomain').value,
-          category: document.getElementById('edCategory').value,
-          isBihar: document.getElementById('edIsBihar').checked
-        });
-        suggested.forEach(function(tg){ editorTags.add(tg); });
-        if (suggested.includes('bihar_special')) document.getElementById('edIsBihar').checked = true;
+        if (/bihar|patna|bpsc|bssc|csbc|btsc|lrc|bppsc|bceceb|magadh|ppu|bseb/i.test(cleanT)) {
+          document.getElementById('edIsBihar').checked = true;
+        }
         if (!document.getElementById('edHowToApply').value.trim()) {
           var domName = document.getElementById('edDomain').value.trim() || 'the official website';
           document.getElementById('edHowToApply').value = [
@@ -1067,9 +979,8 @@
             'Active Mobile Number & Email ID'
           ].join('\n');
         }
-        renderEditorTags();
         updateEditorAudit();
-        toast('✨ Smart Auto-Fix applied! Tags aur details verify karein.');
+        toast('✨ Details clean aur auto-fill ho gayi hain!');
       });
 
       ['edTitle','edLastDate','edApplyUrl','edOfficialUrl','edNotifUrl'].forEach(function(fid){
@@ -1109,7 +1020,6 @@
         var data = {
           status: targetStatus,
           category: cat,
-          tags: Array.from(editorTags),
           title: titleVal,
           slug: document.getElementById('edSlug').value.trim(),
           advtNo: document.getElementById('edAdvtNo').value.trim(),
@@ -1168,15 +1078,7 @@
             body: JSON.stringify({ action: 'savePost', id: id, data: data })
           });
           await loadModerationQueue();
-          toast(targetStatus === 'approved' ? '✅ Post Approved & Published Live!' : (targetStatus === 'corrected' ? '📝 Post Corrected tab me save ho gaya!' : (targetStatus === 'rejected' ? '🚫 Post Rejected.' : '💾 Draft saved in Pending.')));
-          if (openNextPending) {
-            var nextPend = modItems.find(function(x){ return x.modStatus === 'pending'; });
-            if (nextPend) { openModEditor(nextPend.id); return; }
-            toast('🎉 Sabhi Pending posts review ho gaye! Ab Corrected tab me select karke Approve karein.');
-            if (targetStatus === 'corrected') switchModTab('corrected');
-          } else if (targetStatus === 'corrected') {
-            switchModTab('corrected');
-          }
+          toast(targetStatus === 'rejected' ? '🙈 Post website se hide ho gaya.' : '✅ Post changes live save ho gaye!');
           document.getElementById('modalModEdit').classList.add('hidden');
         } catch (err) { toast(err.message); }
       }
@@ -1191,12 +1093,8 @@
       }
 
       document.getElementById('btnCloseModEdit').addEventListener('click', function(){ document.getElementById('modalModEdit').classList.add('hidden'); });
-      document.getElementById('btnEdApproveLive').addEventListener('click', function(){ saveModEditor('approved', false); });
-      document.getElementById('btnEdApproveNext').addEventListener('click', function(){ saveModEditor('approved', true); });
-      document.getElementById('btnEdSaveCorrected').addEventListener('click', function(){ saveModEditor('corrected', false); });
-      document.getElementById('btnEdCorrectedNext').addEventListener('click', function(){ saveModEditor('corrected', true); });
-      document.getElementById('btnEdSaveDraft').addEventListener('click', function(){ saveModEditor('pending', false); });
-      document.getElementById('btnEdReject').addEventListener('click', function(){ saveModEditor('rejected', false); });
+      document.getElementById('btnEdApproveLive').addEventListener('click', function(){ saveModEditor(document.getElementById('edStatus').value || 'approved'); });
+      document.getElementById('btnEdReject').addEventListener('click', function(){ saveModEditor('rejected'); });
       document.getElementById('btnEdPrev').addEventListener('click', function(){ stepEditorPost(-1); });
       document.getElementById('btnEdNext').addEventListener('click', function(){ stepEditorPost(1); });
 
@@ -1212,52 +1110,12 @@
       document.getElementById('btnRefreshModQueue').addEventListener('click', loadModerationQueue);
 
       document.getElementById('btnSmartRejectExpired').addEventListener('click', async function(){
-        var expIds = modItems.filter(function(x){ return x.modStatus === 'pending' && analyzeModItem(x).expired; }).map(function(x){ return x.id; });
-        if (!expIds.length) return toast('Abhi koi expired pending post nahi hai!');
+        var expIds = modItems.filter(function(x){ return x.modStatus !== 'rejected' && analyzeModItem(x).expired; }).map(function(x){ return x.id; });
+        if (!expIds.length) return toast('Abhi koi expired live post nahi hai!');
         try {
           await api('/api/moderation', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'bulkStatus', ids: expIds, status: 'rejected' }) });
           await loadModerationQueue();
-          toast('🧹 ' + expIds.length + ' expired pending post(s) auto-rejected!');
-        } catch (err) { toast(err.message); }
-      });
-
-      document.getElementById('btnSmartAutoTagSel').addEventListener('click', async function(){
-        var ids = Array.from(selectedIds);
-        if (!ids.length) return toast('Pehle checkboxes se posts select karein.');
-        var doneCnt = 0;
-        try {
-          for (var i = 0; i < ids.length; i++) {
-            var it = modItems.find(function(x){ return x.id === ids[i]; });
-            if (!it) continue;
-            var mergedTags = Array.from(new Set(normTags(it.tags).concat(inferSmartTags(it))));
-            await api('/api/moderation', {
-              method:'POST', headers:{'Content-Type':'application/json'},
-              body: JSON.stringify({ action:'bulkStatus', ids: [it.id], status: it.modStatus || 'pending', tags: mergedTags })
-            });
-            doneCnt++;
-          }
-          await loadModerationQueue();
-          toast('🤖 Auto-tagged ' + doneCnt + ' selected post(s)!');
-        } catch (err) { toast(err.message); }
-      });
-
-      document.getElementById('btnBulkApplyTag').addEventListener('click', async function(){
-        var ids = Array.from(selectedIds);
-        var tg = document.getElementById('modBulkTagSel').value;
-        if (!ids.length) return toast('Pehle posts select karein.');
-        if (!tg) return toast('Dropdown se ek tag chunein.');
-        try {
-          for (var i = 0; i < ids.length; i++) {
-            var it = modItems.find(function(x){ return x.id === ids[i]; });
-            var curSt = (it && it.modStatus) || 'pending';
-            var mergedTags = Array.from(new Set(normTags(it && it.tags).concat([tg])));
-            await api('/api/moderation', {
-              method:'POST', headers:{'Content-Type':'application/json'},
-              body: JSON.stringify({ action:'bulkStatus', ids: [ids[i]], status: curSt, tags: mergedTags })
-            });
-          }
-          await loadModerationQueue();
-          toast('🏷️ Tag applied to ' + ids.length + ' post(s)!');
+          toast('🧹 ' + expIds.length + ' expired post(s) hide kar diye gaye!');
         } catch (err) { toast(err.message); }
       });
 
@@ -1279,19 +1137,11 @@
           await api('/api/moderation', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'bulkStatus', ids: ids, status: status }) });
           selectedIds.clear();
           await loadModerationQueue();
-          toast(status === 'approved' ? '✅ ' + ids.length + ' post(s) Approved & Published Live!' : (status === 'corrected' ? '📝 ' + ids.length + ' post(s) moved to Corrected tab!' : '🚫 ' + ids.length + ' post(s) Rejected.'));
+          toast(status === 'rejected' ? '🙈 ' + ids.length + ' post(s) hide kar diye gaye.' : '✅ ' + ids.length + ' post(s) live kar diye gaye!');
         } catch (err) { toast(err.message); }
       }
       document.getElementById('btnBulkApprove').addEventListener('click', function(){ doBulk('approved'); });
-      document.getElementById('btnBulkCorrected').addEventListener('click', function(){ doBulk('corrected'); });
       document.getElementById('btnBulkReject').addEventListener('click', function(){ doBulk('rejected'); });
-
-      document.getElementById('chkStrictApproval').addEventListener('change', async function(e){
-        try {
-          await api('/api/moderation', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'setPolicy', requireApproval: e.target.checked }) });
-          toast(e.target.checked ? '🛡️ Strict Approval ON: Pending posts hidden from Public!' : '🌐 Auto-Publish ON: All non-rejected posts visible.');
-        } catch (err) { toast(err.message); }
-      });
 
       document.getElementById('modQueueList').addEventListener('click', async function(e){
         var chk = e.target.closest('.mod-row-chk');

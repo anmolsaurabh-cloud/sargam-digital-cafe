@@ -379,11 +379,11 @@ export async function onRequest(context) {
     }
 
 async function readModeration(env, origin, hasKv) {
-  const base = await readStaticJson(env, origin, '/data/approvals.json', { requireApproval: true, posts: {} });
+  const base = await readStaticJson(env, origin, '/data/approvals.json', { requireApproval: false, posts: {} });
   const kv = hasKv ? await env.SDC_DATA.get('post_moderation_v1', 'json') : null;
-  if (!kv) return { requireApproval: base.requireApproval !== false, posts: base.posts || {} };
+  if (!kv) return { requireApproval: false, posts: base.posts || {} };
   return {
-    requireApproval: kv.requireApproval !== undefined ? Boolean(kv.requireApproval) : (base.requireApproval !== false),
+    requireApproval: false,
     posts: { ...(base.posts || {}), ...(kv.posts || {}) },
   };
 }
@@ -404,7 +404,7 @@ function defaultTagForCategory(cat) {
 }
 
 function applyModerationToItem(item, modEntry, isCustom = false) {
-  const st = (modEntry && modEntry.status) ? modEntry.status : (isCustom ? 'approved' : 'pending');
+  const st = (modEntry && modEntry.status === 'rejected') ? 'rejected' : 'approved';
   if (!modEntry) {
     return {
       ...item,
@@ -498,17 +498,15 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
       const sess = await verifySession(request, env, adminRec);
       const allRaw = Array.isArray(feeds.items) ? feeds.items : [];
       const mapped = allRaw.map(it => applyModerationToItem(it, mod.posts[it.id], false));
-      const pendingCount = mapped.filter(it => it.modStatus === 'pending').length;
-      const correctedCount = mapped.filter(it => it.modStatus === 'corrected').length;
       const visible = (sess && url.searchParams.get('includePending') === '1')
         ? mapped
-        : mapped.filter(it => mod.requireApproval ? it.modStatus === 'approved' : it.modStatus !== 'rejected');
+        : mapped.filter(it => it.modStatus !== 'rejected');
       return json({
         ...feeds,
-        requireApproval: mod.requireApproval,
-        pendingCount,
-        correctedCount,
-        approvedScrapedCount: mapped.filter(it => it.modStatus === 'approved').length,
+        requireApproval: false,
+        pendingCount: 0,
+        correctedCount: 0,
+        approvedScrapedCount: visible.length,
         count: visible.length,
         items: visible,
       });
@@ -597,7 +595,7 @@ function overlayModerationDetails(det, modEntry, fallbackUrl = '') {
         const hsList = Array.isArray(cfg.hiddenSections) ? cfg.hiddenSections : ['resume_tools', 'bg_remover', 'doc_scanner'];
         const hs = new Set(hsList);
         const aiLocked = hs.has('resume_tools') || hs.has('doc_scanner');
-        items = items.filter(it => !it.adminOnly && it.modStatus === 'approved' && !hs.has(it.category) && !(hs.has('doc_scanner') && it.url === './doc-scanner.html') && !(aiLocked && /(?:#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html)/i.test(String(it.url || ''))));
+        items = items.filter(it => !it.adminOnly && it.modStatus !== 'rejected' && !hs.has(it.category) && !(hs.has('doc_scanner') && it.url === './doc-scanner.html') && !(aiLocked && /(?:#ai-photo-maker|resume\.html|biodata\.html|photo-sheet\.html|doc-scanner\.html)/i.test(String(it.url || ''))));
       }
       return json({ items });
     }

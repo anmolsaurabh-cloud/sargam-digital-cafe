@@ -161,7 +161,7 @@ export async function onRequestGet({ params, request, env }) {
 
   const applyMod = (it, isCustom) => {
     const me = modState.posts[it.id];
-    const st = (me && me.status) ? me.status : (isCustom ? 'approved' : 'pending');
+    const st = (me && me.status === 'rejected') ? 'rejected' : 'approved';
     const out = { ...it, modStatus: st };
     if (me) {
       const clearableUrls = new Set(['officialUrl', 'applyUrl', 'loginUrl', 'paymentUrl', 'notifUrl', 'examCityUrl', 'answerKeyUrl', 'objectionUrl']);
@@ -189,7 +189,7 @@ export async function onRequestGet({ params, request, env }) {
   const allPosts = [
     ...customItems.filter(x => x && !x.adminOnly).map(x => applyMod(x, true)),
     ...(feeds.items || []).map(x => applyMod(x, false)),
-  ].filter(it => modState.requireApproval ? it.modStatus === 'approved' : it.modStatus !== 'rejected');
+  ].filter(it => it.modStatus !== 'rejected');
 
   const item = allPosts.find(it => {
     const s = (it.slug || makePostSlug(it.title, it.id)).toLowerCase();
