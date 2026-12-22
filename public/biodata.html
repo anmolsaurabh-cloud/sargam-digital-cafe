@@ -8,23 +8,26 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Segoe UI', system-ui, sans-serif; background: #fef2f2; color: #1f2937; }
   .topbar {
-    position: sticky; top: 0; z-index: 20; background: #7f1d1d; color: #fff;
+    position: sticky; top: 0; z-index: 30; background: #7f1d1d; color: #fff;
     padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
   }
-  .topbar h1 { font-size: 16px; }
-  .topbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .topbar h1 { font-size: 15.5px; }
+  .topbar-actions { display: flex; flex-wrap: wrap; gap: 7px; }
   .btn {
     border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.12); color: #fff;
-    padding: 7px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+    padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none;
+    display: inline-flex; align-items: center; gap: 4px;
   }
+  .btn:hover { filter: brightness(1.08); }
   .btn-green { background: #16a34a; border-color: #16a34a; }
   .btn-gold { background: #d97706; border-color: #d97706; }
+  .btn-blue { background: #2563eb; border-color: #2563eb; }
   .btn-light { background: #fff; color: #1f2937; border: 1px solid #cbd5e1; }
-  .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+  .btn-sm { padding: 4px 8px; font-size: 11px; }
   .btn-del { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
 
   .tpl-strip {
-    background: #fff; border-bottom: 1px solid #fecaca; padding: 10px 18px;
+    background: #fff; border-bottom: 1px solid #fecaca; padding: 9px 18px;
     display: flex; align-items: center; gap: 8px; overflow-x: auto;
   }
   .tpl-pill {
@@ -33,28 +36,59 @@
   }
   .tpl-pill.active { background: #b91c1c; border-color: #b91c1c; color: #fff; }
 
-  .workspace { display: grid; grid-template-columns: 440px 1fr; gap: 18px; padding: 16px 18px; align-items: start; }
-  @media (max-width: 1020px) { .workspace { grid-template-columns: 1fr; } }
+  .workspace { display: grid; grid-template-columns: 465px 1fr; gap: 18px; padding: 16px 18px; align-items: start; }
+  @media (max-width: 1060px) { .workspace { grid-template-columns: 1fr; } }
 
   .editor-panel {
     background: #fff; border: 1px solid #fecaca; border-radius: 12px; padding: 14px;
-    display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 130px); overflow-y: auto;
+    display: flex; flex-direction: column; gap: 11px; max-height: calc(100vh - 125px); overflow-y: auto;
   }
-  .sec-card { border: 1px solid #fee2e2; border-radius: 10px; padding: 10px; background: #fffafa; }
-  .sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .sec-head h3 { font-size: 13px; color: #7f1d1d; }
+  .sec-card { border: 1px solid #fee2e2; border-radius: 10px; padding: 10px; background: #fffafa; transition: border-color .15s, box-shadow .15s; }
+  .sec-card.drag-over-sec { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.2); }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .sec-title-inp {
+    font-size: 12.5px; font-weight: 700; color: #7f1d1d; border: 1px solid transparent; background: transparent;
+    padding: 3px 5px; border-radius: 5px; margin-bottom: 0 !important; flex: 1; min-width: 130px;
+  }
+  .sec-title-inp:focus { border-color: #fca5a5; background: #fff; outline: none; }
+  .sec-btns { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+
   label { display: block; font-size: 11px; color: #64748b; font-weight: 600; margin-bottom: 3px; }
   input, select {
     width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px;
     font-size: 12.5px; background: #fff; margin-bottom: 6px; font-family: inherit;
   }
-  .dyn-row { display: grid; grid-template-columns: 1fr 1.25fr auto; gap: 6px; align-items: center; margin-bottom: 5px; }
-  .dyn-row input { margin-bottom: 0; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .check-row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: #475569; margin: 4px 0 6px; cursor: pointer; }
+  .check-row input { width: auto; margin: 0; }
 
-  .preview-wrap { display: flex; justify-content: center; }
+  .dyn-row {
+    display: grid; grid-template-columns: 20px 1fr 1.25fr auto; gap: 5px; align-items: center;
+    margin-bottom: 5px; padding: 3px 4px; border-radius: 6px; background: #fff; border: 1px solid #f1f5f9;
+  }
+  .dyn-row.is-line { grid-template-columns: 20px 1fr auto; }
+  .dyn-row.dragging { opacity: 0.42; border-style: dashed; border-color: #dc2626; }
+  .dyn-row.drag-over { border-top: 2.5px solid #2563eb; background: #eff6ff; }
+  .dyn-row input { margin-bottom: 0; }
+  .drag-handle {
+    cursor: grab; color: #94a3b8; font-weight: 800; text-align: center; user-select: none; font-size: 14px; line-height: 1;
+  }
+  .drag-handle:active { cursor: grabbing; color: #dc2626; }
+  .row-actions { display: flex; gap: 3px; }
+  .btn-mv { padding: 3px 6px; font-size: 10.5px; background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; border-radius: 5px; cursor: pointer; }
+  .btn-mv:hover { background: #e2e8f0; }
+
+  .quick-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .qchip {
+    font-size: 10.5px; padding: 3px 7px; border-radius: 999px; border: 1px solid #fca5a5;
+    background: #fff5f5; color: #991b1b; cursor: pointer; font-weight: 600;
+  }
+  .qchip:hover { background: #fee2e2; }
+
+  .preview-wrap { display: flex; justify-content: center; overflow-x: auto; padding-bottom: 20px; }
   .bio-page {
     width: 210mm; min-height: 297mm; background: #fffcf5; padding: 11mm; position: relative;
-    box-shadow: 0 12px 35px rgba(127, 29, 29, 0.16);
+    box-shadow: 0 12px 35px rgba(127, 29, 29, 0.16); flex-shrink: 0;
   }
   .bio-frame {
     min-height: 274mm; padding: 12mm 14mm; border: 4px double #b45309; position: relative; background: #fffdf8;
@@ -78,7 +112,17 @@
   .bio-table td.sep { width: 14px; font-weight: 700; color: #9ca3af; }
   .bio-photo { width: 130px; height: 162px; object-fit: cover; border: 3px solid #d97706; border-radius: 8px; padding: 2px; background: #fff; flex-shrink: 0; }
 
-  /* Theme Variants */
+  /* Preview interactive line drag hover indicator */
+  .pv-row { position: relative; transition: background .12s; }
+  .pv-row:hover { background: rgba(220, 38, 38, 0.05); }
+  .pv-row.pv-drag-over { outline: 2px dashed #2563eb; background: rgba(37, 99, 235, 0.07); }
+  .pv-grip {
+    display: inline-block; width: 14px; color: #94a3b8; font-size: 12px; cursor: grab;
+    opacity: 0; transition: opacity .12s; user-select: none; margin-right: 4px;
+  }
+  .pv-row:hover .pv-grip { opacity: 1; }
+
+  /* Theme Variants 1..6 */
   .theme-2 { background: #fff5f5; }
   .theme-2 .bio-frame { border: 5px ridge #991b1b; background: #fff9f9; }
   .theme-2 .bio-main-title { color: #991b1b; border-bottom-color: #991b1b; }
@@ -108,22 +152,91 @@
   .theme-6 .bio-main-title { color: #0f172a; border-bottom-color: #94a3b8; }
   .theme-6 .corner, .theme-6 .bio-photo { color: #334155; border-color: #475569; }
 
+  /* =========================================================
+     THEME 7: EXACT GANESH FLORAL RED BIODATA (MATCHING PDF)
+     ========================================================= */
+  .theme-7 {
+    background: #ffffff;
+    padding: 8.5mm;
+    font-family: 'Cambria', 'Georgia', 'Times New Roman', serif;
+    color: #c81d18;
+  }
+  .floral-outer {
+    position: relative;
+    min-height: 279mm;
+    background: #ffffff;
+    padding: 20px;
+  }
+  .floral-edge { position: absolute; pointer-events: none; z-index: 2; }
+  .floral-top { top: 0; left: 0; right: 0; height: 18px; background-repeat: repeat-x; background-position: left center; }
+  .floral-bottom { bottom: 0; left: 0; right: 0; height: 18px; background-repeat: repeat-x; background-position: left center; }
+  .floral-left { top: 18px; bottom: 18px; left: 0; width: 18px; background-repeat: repeat-y; background-position: center top; }
+  .floral-right { top: 18px; bottom: 18px; right: 0; width: 18px; background-repeat: repeat-y; background-position: center top; }
+
+  .g7-body {
+    padding: 6mm 10mm 8mm;
+    color: #c81d18;
+    font-family: 'Cambria', 'Georgia', 'Times New Roman', serif;
+  }
+  .g7-top-row {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; margin-bottom: 4px;
+  }
+  .g7-ganesh-slot { width: 62px; height: 68px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .g7-auspicious {
+    flex: 1; text-align: center; font-size: 11.5pt; font-weight: 700;
+    color: #c81d18; letter-spacing: 0.4px; padding-top: 8px;
+  }
+  .g7-name-wrap {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 14px;
+    margin: 2px 0 8px;
+  }
+  .g7-name {
+    font-size: 16.5pt; font-weight: 800; color: #c81d18;
+    letter-spacing: 0.4px; margin: 4px 0 10px;
+  }
+  .g7-personal-row {
+    font-size: 11.5pt; font-weight: 700; color: #c81d18; line-height: 1.85;
+  }
+  .g7-photo {
+    width: 114px; height: 142px; object-fit: cover; border: 2.5px solid #c81d18;
+    border-radius: 4px; padding: 2px; background: #fff; flex-shrink: 0;
+  }
+  .g7-sec { margin-top: 15px; }
+  .g7-sec-head {
+    font-size: 12.5pt; font-weight: 800; color: #c81d18; margin-bottom: 6px;
+  }
+  .g7-indented {
+    padding-left: 29%;
+  }
+  .g7-line {
+    font-size: 10pt; font-weight: 700; color: #c81d18; line-height: 1.82;
+  }
+  .g7-mob-row {
+    display: flex; align-items: baseline; margin-top: 18px;
+    font-weight: 800; color: #c81d18;
+  }
+  .g7-mob-lbl { width: 29%; font-size: 13pt; }
+  .g7-mob-val { font-size: 15pt; letter-spacing: 0.4px; }
+
   @media print {
     @page { size: A4; margin: 0; }
     body { background: #fff; }
-    .topbar, .tpl-strip, .editor-panel { display: none !important; }
+    .topbar, .tpl-strip, .editor-panel, .pv-grip { display: none !important; }
     .workspace { display: block; padding: 0; }
     .bio-page { box-shadow: none; width: 100%; min-height: auto; }
+    .pv-row:hover { background: transparent !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   }
 </style>
 </head>
 <body>
   <div class="topbar">
-    <h1>💍 Indian Marriage Biodata Maker (Add/Remove Fields • Free PDF)</h1>
+    <h1>💍 Indian Marriage Biodata Maker (Ganesh Floral + Drag Lines + Custom Fields)</h1>
     <div class="topbar-actions">
+      <button class="btn" id="btnSampleFloral">🌺 Ganesh Floral Sample</button>
+      <button class="btn" id="btnSampleClassic">✨ Classic Sample</button>
       <button class="btn" id="btnBlank">🧹 Blank</button>
-      <button class="btn" id="btnSample">✨ Sample</button>
       <button class="btn btn-green" onclick="window.print()">🖨️ Print / Save A4 PDF</button>
       <a class="btn btn-gold" href="./">← Back to Cafe Portal</a>
     </div>
@@ -134,30 +247,63 @@
   <div class="workspace">
     <aside class="editor-panel">
       <div class="sec-card">
-        <div class="sec-head"><h3>Header &amp; Photo</h3></div>
-        <label>Auspicious Heading (Top Line)</label>
-        <select id="selAuspicious">
-          <option value="॥ श्री गणेशाय नमः ॥">॥ श्री गणेशाय नमः ॥ (Shree Ganeshaya Namah)</option>
-          <option value="ॐ नमः शिवाय">ॐ नमः शिवाय (Om Namah Shivaya)</option>
-          <option value="बिसमिल्लाह-इर-रहमान-इर-रहीम">Bismillah-ir-Rahman-ir-Rahim</option>
-          <option value="ੴ ਸਤਿ ਨਾਮੁ">ੴ Ek Onkar Satnam</option>
-          <option value="✝ With the Blessings of God">✝ With the Blessings of God</option>
-          <option value="">None (No Top Header)</option>
-        </select>
-        <label>Document Title</label><input id="fDocTitle" value="MARRIAGE BIODATA" />
-        <label>Customer Portrait Photo</label><input type="file" id="fPhoto" accept="image/*" />
+        <div class="sec-head"><h3>Header, Graphics &amp; Photo</h3></div>
+        <label>Auspicious Heading (Editable — e.g. SHREE GANESHYAY NAMH)</label>
+        <input id="fAuspicious" value="SHREE GANESHYAY NAMH" placeholder="SHREE GANESHYAY NAMH" />
+        <div class="two-col">
+          <div>
+            <label>Quick Heading Presets</label>
+            <select id="selAuspicious">
+              <option value="">-- Choose Preset --</option>
+              <option value="SHREE GANESHYAY NAMH">SHREE GANESHYAY NAMH</option>
+              <option value="॥ श्री गणेशाय नमः ॥">॥ श्री गणेशाय नमः ॥</option>
+              <option value="ॐ नमः शिवाय">ॐ नमः शिवाय</option>
+              <option value="बिसमिल्लाह-इर-रहमान-इर-रहीम">Bismillah-ir-Rahman-ir-Rahim</option>
+              <option value="ੴ ਸਤਿ ਨਾਮੁ">ੴ Ek Onkar Satnam</option>
+            </select>
+          </div>
+          <div>
+            <label>Candidate Name (Main Title)</label>
+            <input id="fDocTitle" value="KHUSHBOO KUMARI" placeholder="Candidate Full Name / MARRIAGE BIODATA" />
+          </div>
+        </div>
+        <div class="two-col">
+          <div>
+            <label>Mob. / Contact Line (Bottom)</label>
+            <input id="fMobile" value="9973332409" placeholder="9973332409" />
+          </div>
+          <div>
+            <label>Customer Portrait Photo (Optional)</label>
+            <input type="file" id="fPhoto" accept="image/*" />
+          </div>
+        </div>
+        <div class="two-col">
+          <label class="check-row">
+            <input type="checkbox" id="chkGanesh" checked /> Show Left &amp; Right Ganesh Icons
+          </label>
+          <div>
+            <label>Font Size Scale <span id="lblFontScale">100%</span></label>
+            <input type="range" id="rngFontScale" min="88" max="116" value="100" />
+          </div>
+        </div>
+        <div style="font-size:11px;color:#64748b;margin-top:2px">
+          💡 Tip: Lines reorder karne ke liye <b>⋮⋮</b> handle drag karein (Editor ya Preview dono mein!), aur naye fields/lines ke liye <b>+ Add Field</b> / <b>+ Add Line</b> dabayein.
+        </div>
       </div>
 
       <div id="sectionsEditor"></div>
+
+      <button type="button" class="btn btn-blue" id="btnAddSection" style="justify-content:center;padding:9px">+ Add New Section (Hobbies / Nanihal / Extra)</button>
     </aside>
 
     <main class="preview-wrap">
-      <div class="bio-page theme-1" id="bioPreview"></div>
+      <div class="bio-page theme-7" id="bioPreview"></div>
     </main>
   </div>
 
 <script>
 const THEMES = [
+  { id: 7, name: '7. 🌺 Ganesh Floral Red (PDF Match)' },
   { id: 1, name: '1. Royal Gold Mandap' },
   { id: 2, name: '2. Shubh Maroon Border' },
   { id: 3, name: '3. Bismillah Emerald' },
@@ -166,56 +312,214 @@ const THEMES = [
   { id: 6, name: '6. Classic Minimal Frame' }
 ];
 
-const SAMPLE = () => ({
-  theme: 1,
-  auspicious: '॥ श्री गणेशाय नमः ॥',
-  docTitle: 'MARRIAGE BIODATA',
+// Crisp inline vector SVG repeating diamond floral border matching the PDF leaf-flower pattern
+const FLORAL_TILE_SVG = encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">` +
+  `<rect width="18" height="18" fill="#ffffff"/>` +
+  `<path d="M9 1 L13 5 L9 9 L5 5 Z" fill="#146c2e"/>` +
+  `<path d="M9 17 L13 13 L9 9 L5 13 Z" fill="#146c2e"/>` +
+  `<path d="M1 9 L5 5 L9 9 L5 13 Z" fill="#15803d"/>` +
+  `<path d="M17 9 L13 5 L9 9 L13 13 Z" fill="#15803d"/>` +
+  `<circle cx="9" cy="9" r="4.8" fill="#c81d18"/>` +
+  `<circle cx="9" cy="9" r="2.2" fill="#fde047"/>` +
+  `<circle cx="9" cy="9" r="0.9" fill="#ffffff"/>` +
+  `</svg>`
+);
+const FLORAL_BG_CSS = `url('data:image/svg+xml,${FLORAL_TILE_SVG}')`;
+
+// Detailed ornate golden-saffron sitting Lord Ganesha SVG graphic (matches top-left & top-right icons)
+function getGaneshSvg(mirror = false) {
+  const tf = mirror ? 'transform="scale(-1,1) translate(-100,0)"' : '';
+  return `<svg viewBox="0 0 100 112" width="58" height="66" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="gGlow" cx="50%" cy="45%" r="50%">
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="0.9"/>
+        <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="gGold" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fde047"/>
+        <stop offset="55%" stop-color="#f59e0b"/>
+        <stop offset="100%" stop-color="#b45309"/>
+      </linearGradient>
+      <linearGradient id="gDhoti" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#ea580c"/>
+        <stop offset="100%" stop-color="#991b1b"/>
+      </linearGradient>
+    </defs>
+    <g ${tf}>
+      <circle cx="50" cy="46" r="40" fill="url(#gGlow)"/>
+      <!-- Base Pedestal Lotus -->
+      <ellipse cx="50" cy="100" rx="34" ry="7" fill="#991b1b" stroke="#fbbf24" stroke-width="1.5"/>
+      <path d="M22 97 Q50 86 78 97 Q50 104 22 97 Z" fill="#dc2626" stroke="#fde047" stroke-width="1"/>
+      <!-- Crown (Mukut) -->
+      <path d="M36 28 L42 12 L50 4 L58 12 L64 28 Z" fill="url(#gGold)" stroke="#9a3412" stroke-width="1.4"/>
+      <circle cx="50" cy="4" r="3" fill="#dc2626"/>
+      <path d="M34 27 Q50 22 66 27 L64 32 Q50 28 36 32 Z" fill="#dc2626" stroke="#fde047" stroke-width="1"/>
+      <!-- Ears -->
+      <ellipse cx="26" cy="41" rx="11" ry="14" fill="#fb923c" stroke="#b45309" stroke-width="1.5"/>
+      <ellipse cx="27" cy="42" rx="6" ry="9" fill="#fed7aa"/>
+      <ellipse cx="74" cy="41" rx="11" ry="14" fill="#fb923c" stroke="#b45309" stroke-width="1.5"/>
+      <ellipse cx="73" cy="42" rx="6" ry="9" fill="#fed7aa"/>
+      <!-- Head & Trunk -->
+      <circle cx="50" cy="41" r="16" fill="url(#gGold)" stroke="#b45309" stroke-width="1.4"/>
+      <!-- Tilak & Eyes -->
+      <path d="M47 30 L53 30 L50 37 Z" fill="#dc2626"/>
+      <circle cx="43" cy="39" r="2.1" fill="#451a03"/>
+      <circle cx="57" cy="39" r="2.1" fill="#451a03"/>
+      <path d="M40 36 Q43 34 46 36 M54 36 Q57 34 60 36" stroke="#7c2d12" stroke-width="1.3" fill="none"/>
+      <!-- Upper Arms -->
+      <path d="M35 55 Q20 48 18 35" stroke="#ea580c" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+      <circle cx="18" cy="34" r="4" fill="#fde047" stroke="#991b1b" stroke-width="1.2"/>
+      <path d="M65 55 Q80 48 82 35" stroke="#ea580c" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+      <circle cx="82" cy="34" r="4" fill="#fde047" stroke="#991b1b" stroke-width="1.2"/>
+      <!-- Torso & Sacred Thread -->
+      <ellipse cx="50" cy="68" rx="20" ry="18" fill="url(#gGold)" stroke="#b45309" stroke-width="1.5"/>
+      <path d="M37 56 Q50 72 64 78" stroke="#dc2626" stroke-width="2" fill="none"/>
+      <!-- Seated Legs & Dhoti -->
+      <path d="M27 78 Q36 96 50 93 Q64 96 73 78 Q62 72 50 76 Q38 72 27 78 Z" fill="url(#gDhoti)" stroke="#fde047" stroke-width="1.4"/>
+      <!-- Lower Hands (Blessing + Modak) -->
+      <path d="M34 64 Q24 72 27 80" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+      <circle cx="28" cy="80" r="3.8" fill="#fef08a" stroke="#b45309" stroke-width="1"/>
+      <path d="M66 64 Q76 72 72 80" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+      <circle cx="71" cy="80" r="4.2" fill="#fde047" stroke="#b45309" stroke-width="1"/>
+      <!-- Curved Trunk (on top of torso) -->
+      <path d="M47 43 Q47 59 54 63 Q60 65 59 58" stroke="#b45309" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <path d="M47 43 Q47 59 54 63 Q60 65 59 58" stroke="url(#gGold)" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <!-- Tusks -->
+      <path d="M41 47 L38 52" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M58 47 L60 51" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+  </svg>`;
+}
+
+const SAMPLE_FLORAL = () => ({
+  theme: 7,
+  auspicious: 'SHREE GANESHYAY NAMH',
+  docTitle: 'KHUSHBOO KUMARI',
+  mobile: '9973332409',
+  showGanesh: true,
+  fontScale: 100,
   photo: '',
   sections: [
     {
       name: 'Personal Details',
+      hideTitleInFloral: true,
+      quickChips: ['Gotra', 'Rashi', 'Time of Birth', 'Birth Place', 'Diet', 'Blood Group', 'Occupation'],
       fields: [
-        { k: 'Full Name', v: 'Aman Kumar Verma' },
-        { k: 'Date of Birth', v: '14 Oct 1998' },
-        { k: 'Birth Time & Place', v: '07:20 AM, Patna (Bihar)' },
-        { k: 'Height', v: '5 ft 9 in' },
-        { k: 'Complexion', v: 'Fair' },
-        { k: 'Caste / Gotra', v: 'Kayastha / Kashyap' },
-        { k: 'Rashi / Manglik', v: 'Mithun / Non-Manglik' },
-        { k: 'Diet & Habits', v: 'Vegetarian, Non-Smoker' }
+        { type: 'field', k: 'Date of Birth', sep: '', v: '02.04.2007' },
+        { type: 'field', k: 'Complexion', sep: ':-', v: 'Fair' },
+        { type: 'field', k: 'Cast', sep: ':-', v: 'Yadav' },
+        { type: 'field', k: 'Language Known', sep: ': -', v: 'Hindi' },
+        { type: 'field', k: 'Height', sep: ':-', v: '5’4”' }
       ]
     },
     {
-      name: 'Education & Career',
+      name: 'Educational Qualification :-',
+      quickChips: ['Graduation', 'Post Graduation', 'Diploma / ITI', 'Technical Course'],
       fields: [
-        { k: 'Highest Qualification', v: 'B.Tech (Computer Science)' },
-        { k: 'Occupation / Post', v: 'Software Engineer (TCS, Noida)' },
-        { k: 'Annual Income', v: 'Rs. 9.5 Lakh / Year' }
+        { type: 'line', k: '', sep: '', v: '10th (Passed From B.S.E.B Patna with 295 Marks (59%) (2022)' },
+        { type: 'line', k: '', sep: '', v: '12th , SCIENCE (Passed From B.S.E.B Patna with 260 (52%)(2024 )' },
+        { type: 'line', k: '', sep: '', v: 'BA, (Pursuing Form M.U Bodh Gaya (Sem -5)' },
+        { type: 'line', k: '', sep: '', v: 'A.N.M Shyam Nursing College Karauna, Jehanabad (2024-26)' }
       ]
     },
     {
-      name: 'Family Details',
+      name: 'Family Back Ground :-',
+      quickChips: ['Grandfather', 'Sister', 'Uncle', 'Maternal Uncle (Mama)'],
       fields: [
-        { k: "Father's Name", v: 'Shri Vijay Shankar Verma (Govt. Teacher)' },
-        { k: "Mother's Name", v: 'Smt. Sunita Devi (Homemaker)' },
-        { k: 'Brothers', v: '1 Younger Brother (Unmarried - Studying)' },
-        { k: 'Sisters', v: '1 Elder Sister (Married)' },
-        { k: 'Maternal Uncle (Mama)', v: 'Shri Rakesh Sinha (Gaya)' },
-        { k: 'Native Place', v: 'Jehanabad, Bihar' }
+        { type: 'field', k: 'Father', sep: ':-', v: 'Ajay Kumar (Govt. Teacher)' },
+        { type: 'field', k: 'Mother', sep: ':-', v: 'Smt. Lalmuni Devi (House Wife)' },
+        { type: 'field', k: 'BROTHER', sep: ':-', v: '1. Raushan Kumar (B.Sc 7th Sem)' },
+        { type: 'line',  k: '', sep: '', v: '2. Sachin Kumar (B.Sc 3rd Sem)' }
       ]
     },
     {
-      name: 'Contact Details',
+      name: 'Residence :-',
+      quickChips: ['Block', 'State', 'Landmark', 'Permanent Address'],
       fields: [
-        { k: 'Contact Number', v: '+91 98765 43210 / +91 91234 56789' },
-        { k: 'Residential Address', v: 'Boring Road, Patna, Bihar - 800001' }
+        { type: 'field', k: 'Village', sep: ':-', v: 'Bishubigha' },
+        { type: 'field', k: 'Po', sep: ':-', v: 'Jaytipur Kurua' },
+        { type: 'field', k: 'Ps', sep: ':-', v: 'Ghoshi,' },
+        { type: 'field', k: 'Dist.', sep: ':-', v: 'Jehanabad (Bihar) Pin -' },
+        { type: 'line',  k: '', sep: '', v: '804418' }
       ]
     }
   ]
 });
 
-let bio = SAMPLE();
+const SAMPLE_CLASSIC = () => ({
+  theme: 1,
+  auspicious: '॥ श्री गणेशाय नमः ॥',
+  docTitle: 'MARRIAGE BIODATA',
+  mobile: '+91 98765 43210',
+  showGanesh: true,
+  fontScale: 100,
+  photo: '',
+  sections: [
+    {
+      name: 'Personal Details',
+      quickChips: ['Gotra', 'Rashi / Nakshatra', 'Manglik', 'Blood Group'],
+      fields: [
+        { type: 'field', k: 'Full Name', sep: ':', v: 'Aman Kumar Verma' },
+        { type: 'field', k: 'Date of Birth', sep: ':', v: '14 Oct 1998' },
+        { type: 'field', k: 'Birth Time & Place', sep: ':', v: '07:20 AM, Patna (Bihar)' },
+        { type: 'field', k: 'Height', sep: ':', v: '5 ft 9 in' },
+        { type: 'field', k: 'Complexion', sep: ':', v: 'Fair' },
+        { type: 'field', k: 'Caste / Gotra', sep: ':', v: 'Kayastha / Kashyap' },
+        { type: 'field', k: 'Rashi / Manglik', sep: ':', v: 'Mithun / Non-Manglik' },
+        { type: 'field', k: 'Diet & Habits', sep: ':', v: 'Vegetarian, Non-Smoker' }
+      ]
+    },
+    {
+      name: 'Education & Career',
+      quickChips: ['Work Location', 'Previous Experience'],
+      fields: [
+        { type: 'field', k: 'Highest Qualification', sep: ':', v: 'B.Tech (Computer Science)' },
+        { type: 'field', k: 'Occupation / Post', sep: ':', v: 'Software Engineer (TCS, Noida)' },
+        { type: 'field', k: 'Annual Income', sep: ':', v: 'Rs. 9.5 Lakh / Year' }
+      ]
+    },
+    {
+      name: 'Family Details',
+      quickChips: ['Grandfather', 'Chacha', 'Mama (Maternal Uncle)'],
+      fields: [
+        { type: 'field', k: "Father's Name", sep: ':', v: 'Shri Vijay Shankar Verma (Govt. Teacher)' },
+        { type: 'field', k: "Mother's Name", sep: ':', v: 'Smt. Sunita Devi (Homemaker)' },
+        { type: 'field', k: 'Brothers', sep: ':', v: '1 Younger Brother (Unmarried - Studying)' },
+        { type: 'field', k: 'Sisters', sep: ':', v: '1 Elder Sister (Married)' },
+        { type: 'field', k: 'Maternal Uncle (Mama)', sep: ':', v: 'Shri Rakesh Sinha (Gaya)' },
+        { type: 'field', k: 'Native Place', sep: ':', v: 'Jehanabad, Bihar' }
+      ]
+    },
+    {
+      name: 'Contact Details',
+      quickChips: ['Alternate Phone', 'Email'],
+      fields: [
+        { type: 'field', k: 'Contact Number', sep: ':', v: '+91 98765 43210 / +91 91234 56789' },
+        { type: 'field', k: 'Residential Address', sep: ':', v: 'Boring Road, Patna, Bihar - 800001' }
+      ]
+    }
+  ]
+});
+
+let bio = (() => {
+  try {
+    const saved = localStorage.getItem('sdc_biodata_v2');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && Array.isArray(parsed.sections)) return parsed;
+    }
+  } catch {}
+  return SAMPLE_FLORAL();
+})();
+
+let dragRowRef = null; // { si, fi }
+let dragSecIdx = null;
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function saveDraft() {
+  try { localStorage.setItem('sdc_biodata_v2', JSON.stringify(bio)); } catch {}
+}
 
 function renderThemes() {
   document.getElementById('themeStrip').innerHTML = THEMES.map(t =>
@@ -224,50 +528,243 @@ function renderThemes() {
 }
 
 function renderEditors() {
-  document.getElementById('selAuspicious').value = bio.auspicious;
-  document.getElementById('fDocTitle').value = bio.docTitle;
-  document.getElementById('sectionsEditor').innerHTML = bio.sections.map((sec, si) => `
-    <div class="sec-card" style="margin-bottom:10px">
-      <div class="sec-head">
-        <h3>${esc(sec.name)}</h3>
-        <button class="btn btn-light btn-sm" data-addf="${si}">+ Add Field</button>
-      </div>
-      ${sec.fields.map((f, fi) => `
-        <div class="dyn-row">
-          <input value="${esc(f.k)}" data-si="${si}" data-fi="${fi}" data-part="k" placeholder="Field Name" />
-          <input value="${esc(f.v)}" data-si="${si}" data-fi="${fi}" data-part="v" placeholder="Details" />
-          <button class="btn btn-del btn-sm" data-delf="${si}:${fi}">✕</button>
+  document.getElementById('fAuspicious').value = bio.auspicious || '';
+  document.getElementById('fDocTitle').value = bio.docTitle || '';
+  document.getElementById('fMobile').value = bio.mobile || '';
+  document.getElementById('chkGanesh').checked = bio.showGanesh !== false;
+  document.getElementById('rngFontScale').value = bio.fontScale || 100;
+  document.getElementById('lblFontScale').textContent = `${bio.fontScale || 100}%`;
+
+  document.getElementById('sectionsEditor').innerHTML = bio.sections.map((sec, si) => {
+    const chips = (sec.quickChips || ['Gotra', 'Income', 'Occupation', 'Sister', 'Maternal Uncle']).map(ch =>
+      `<button type="button" class="qchip" data-qadd="${si}" data-qname="${esc(ch)}">+ ${esc(ch)}</button>`
+    ).join('');
+    return `
+      <div class="sec-card" data-sec="${si}" draggable="false">
+        <div class="sec-head">
+          <span class="drag-handle" title="Drag Section Up/Down" data-secdrag="${si}">⋮⋮</span>
+          <input class="sec-title-inp" value="${esc(sec.name)}" data-secname="${si}" placeholder="Section Heading" />
+          <div class="sec-btns">
+            <button type="button" class="btn btn-light btn-sm" data-addf="${si}">+ Add Field</button>
+            <button type="button" class="btn btn-light btn-sm" data-addline="${si}">+ Add Line</button>
+            ${bio.sections.length > 1 ? `<button type="button" class="btn btn-del btn-sm" data-delsec="${si}" title="Delete Section">✕</button>` : ''}
+          </div>
         </div>
-      `).join('')}
-    </div>
-  `).join('');
+        <div class="rows-list" data-rows-sec="${si}">
+          ${sec.fields.map((f, fi) => {
+            const isLine = f.type === 'line' || (!f.k && f.v);
+            return `
+              <div class="dyn-row ${isLine ? 'is-line' : ''}" draggable="true" data-dragrow="${si}:${fi}">
+                <span class="drag-handle" title="Drag line to reorder">⋮⋮</span>
+                ${isLine ? '' : `<input value="${esc(f.k)}" data-si="${si}" data-fi="${fi}" data-part="k" placeholder="Field Name" />`}
+                <input value="${esc(f.v)}" data-si="${si}" data-fi="${fi}" data-part="v" placeholder="${isLine ? 'Free-text line (e.g. BA Pursuing M.U...)' : 'Details / Value'}" />
+                <div class="row-actions">
+                  <button type="button" class="btn-mv" data-mv="${si}:${fi}:-1" title="Move Up">↑</button>
+                  <button type="button" class="btn-mv" data-mv="${si}:${fi}:1" title="Move Down">↓</button>
+                  <button type="button" class="btn btn-del btn-sm" data-delf="${si}:${fi}">✕</button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+        <div class="quick-chips">${chips}</div>
+      </div>`;
+  }).join('');
+
+  wireEditorDrag();
 }
 
-function renderPreview() {
-  const el = document.getElementById('bioPreview');
-  el.className = `bio-page theme-${bio.theme}`;
-  const photoTag = bio.photo ? `<img class="bio-photo" src="${bio.photo}" alt="Photo" />` : '';
+function moveField(fromSi, fromFi, toSi, toFi) {
+  const srcList = bio.sections[fromSi]?.fields;
+  const dstList = bio.sections[toSi]?.fields;
+  if (!srcList || !dstList || fromFi < 0 || fromFi >= srcList.length) return;
+  const [moved] = srcList.splice(fromFi, 1);
+  let targetIdx = Math.max(0, Math.min(dstList.length, toFi));
+  dstList.splice(targetIdx, 0, moved);
+  saveDraft();
+  renderEditors();
+  renderPreview();
+}
 
-  const secHtml = bio.sections.map((sec, idx) => {
-    const rows = sec.fields.filter(f => f.k || f.v).map(f => `
-      <tr><td class="lbl">${esc(f.k)}</td><td class="sep">:</td><td>${esc(f.v)}</td></tr>
-    `).join('');
+function wireEditorDrag() {
+  document.querySelectorAll('[data-dragrow]').forEach(row => {
+    row.addEventListener('dragstart', e => {
+      const [si, fi] = row.dataset.dragrow.split(':').map(Number);
+      dragRowRef = { si, fi };
+      row.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', row.dataset.dragrow);
+    });
+    row.addEventListener('dragend', () => {
+      row.classList.remove('dragging');
+      document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
+      dragRowRef = null;
+    });
+    row.addEventListener('dragover', e => {
+      if (!dragRowRef) return;
+      e.preventDefault();
+      row.classList.add('drag-over');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      row.classList.remove('drag-over');
+      if (!dragRowRef) return;
+      const [toSi, toFi] = row.dataset.dragrow.split(':').map(Number);
+      if (dragRowRef.si === toSi && dragRowRef.fi === toFi) return;
+      moveField(dragRowRef.si, dragRowRef.fi, toSi, toFi);
+    });
+  });
+
+  // Section header drag reordering
+  document.querySelectorAll('[data-secdrag]').forEach(h => {
+    const card = h.closest('.sec-card');
+    h.addEventListener('mousedown', () => card.setAttribute('draggable', 'true'));
+    h.addEventListener('mouseup', () => card.setAttribute('draggable', 'false'));
+    card.addEventListener('dragstart', e => {
+      if (dragRowRef) return;
+      dragSecIdx = Number(card.dataset.sec);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    card.addEventListener('dragend', () => {
+      card.setAttribute('draggable', 'false');
+      document.querySelectorAll('.drag-over-sec').forEach(x => x.classList.remove('drag-over-sec'));
+      dragSecIdx = null;
+    });
+    card.addEventListener('dragover', e => {
+      if (dragSecIdx === null) return;
+      e.preventDefault();
+      card.classList.add('drag-over-sec');
+    });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-over-sec'));
+    card.addEventListener('drop', e => {
+      card.classList.remove('drag-over-sec');
+      if (dragSecIdx === null) return;
+      e.preventDefault();
+      const toSec = Number(card.dataset.sec);
+      if (dragSecIdx !== toSec) {
+        const [moved] = bio.sections.splice(dragSecIdx, 1);
+        bio.sections.splice(toSec, 0, moved);
+        saveDraft(); renderEditors(); renderPreview();
+      }
+      dragSecIdx = null;
+    });
+  });
+}
+
+function wirePreviewDrag() {
+  document.querySelectorAll('#bioPreview [data-pvrow]').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      const [si, fi] = el.dataset.pvrow.split(':').map(Number);
+      dragRowRef = { si, fi };
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', el.dataset.pvrow);
+    });
+    el.addEventListener('dragend', () => {
+      document.querySelectorAll('.pv-drag-over').forEach(x => x.classList.remove('pv-drag-over'));
+      dragRowRef = null;
+    });
+    el.addEventListener('dragover', e => {
+      if (!dragRowRef) return;
+      e.preventDefault();
+      el.classList.add('pv-drag-over');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('pv-drag-over'));
+    el.addEventListener('drop', e => {
+      e.preventDefault();
+      el.classList.remove('pv-drag-over');
+      if (!dragRowRef) return;
+      const [toSi, toFi] = el.dataset.pvrow.split(':').map(Number);
+      if (dragRowRef.si === toSi && dragRowRef.fi === toFi) return;
+      moveField(dragRowRef.si, dragRowRef.fi, toSi, toFi);
+    });
+  });
+}
+
+function formatFloralField(f) {
+  if (f.type === 'line' || !f.k) return esc(f.v);
+  const sep = f.sep !== undefined ? f.sep : ':-';
+  return sep ? `${esc(f.k)} ${esc(sep)} ${esc(f.v)}` : `${esc(f.k)} ${esc(f.v)}`;
+}
+
+function renderFloralPreview(el) {
+  const scale = (bio.fontScale || 100) / 100;
+  const showGanesh = bio.showGanesh !== false;
+  const gLeft = showGanesh ? `<div class="g7-ganesh-slot">${getGaneshSvg(false)}</div>` : '<div class="g7-ganesh-slot"></div>';
+  const gRight = showGanesh ? `<div class="g7-ganesh-slot">${getGaneshSvg(true)}</div>` : '<div class="g7-ganesh-slot"></div>';
+  const photoTag = bio.photo ? `<img class="g7-photo" src="${bio.photo}" alt="Photo" />` : '';
+
+  const sec0 = bio.sections[0];
+  const personalLines = sec0 ? sec0.fields.map((f, fi) => {
+    if (!f.k && !f.v) return '';
+    return `<div class="g7-personal-row pv-row" draggable="true" data-pvrow="0:${fi}"><span class="pv-grip">⋮⋮</span>${formatFloralField(f)}</div>`;
+  }).join('') : '';
+
+  const restSecs = bio.sections.slice(1).map((sec, offset) => {
+    const si = offset + 1;
+    const rows = sec.fields.map((f, fi) => {
+      if (!f.k && !f.v) return '';
+      return `<div class="g7-line pv-row" draggable="true" data-pvrow="${si}:${fi}"><span class="pv-grip">⋮⋮</span>${formatFloralField(f)}</div>`;
+    }).join('');
     if (!rows) return '';
-    if (idx === 0 && photoTag) {
+    return `
+      <div class="g7-sec">
+        <div class="g7-sec-head">${esc(sec.name)}</div>
+        <div class="g7-indented">${rows}</div>
+      </div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="floral-outer">
+      <div class="floral-edge floral-top" style="background-image:${FLORAL_BG_CSS}"></div>
+      <div class="floral-edge floral-bottom" style="background-image:${FLORAL_BG_CSS}"></div>
+      <div class="floral-edge floral-left" style="background-image:${FLORAL_BG_CSS}"></div>
+      <div class="floral-edge floral-right" style="background-image:${FLORAL_BG_CSS}"></div>
+      <div class="g7-body" style="font-size:${(scale * 100).toFixed(0)}%">
+        <div class="g7-top-row">
+          ${gLeft}
+          <div class="g7-auspicious">${esc(bio.auspicious || 'SHREE GANESHYAY NAMH')}</div>
+          ${gRight}
+        </div>
+        <div class="g7-name-wrap">
+          <div style="flex:1">
+            <div class="g7-name">${esc(bio.docTitle || 'CANDIDATE NAME')}</div>
+            ${personalLines}
+          </div>
+          ${photoTag}
+        </div>
+        ${restSecs}
+        ${bio.mobile ? `<div class="g7-mob-row"><div class="g7-mob-lbl">Mob.:-</div><div class="g7-mob-val">${esc(bio.mobile)}</div></div>` : ''}
+      </div>
+    </div>`;
+}
+
+function renderClassicPreview(el) {
+  const photoTag = bio.photo ? `<img class="bio-photo" src="${bio.photo}" alt="Photo" />` : '';
+  const secHtml = bio.sections.map((sec, si) => {
+    const rows = sec.fields.map((f, fi) => {
+      if (!f.k && !f.v) return '';
+      if (f.type === 'line' || !f.k) {
+        return `<tr class="pv-row" draggable="true" data-pvrow="${si}:${fi}"><td colspan="3"><span class="pv-grip">⋮⋮</span>${esc(f.v)}</td></tr>`;
+      }
+      return `<tr class="pv-row" draggable="true" data-pvrow="${si}:${fi}"><td class="lbl"><span class="pv-grip">⋮⋮</span>${esc(f.k)}</td><td class="sep">:</td><td>${esc(f.v)}</td></tr>`;
+    }).join('');
+    if (!rows) return '';
+    if (si === 0 && photoTag) {
       return `
         <div class="bio-sec" style="margin-top:0">
           <div class="bio-top-grid">
             <div style="flex:1">
-              <div class="bio-sec-title">${esc(sec.name)}</div>
+              <div class="bio-sec-title">${esc(sec.name.replace(/\s*:-$/, ''))}</div>
               <table class="bio-table">${rows}</table>
             </div>
             ${photoTag}
           </div>
         </div>`;
     }
-    return `<div class="bio-sec"><div class="bio-sec-title">${esc(sec.name)}</div><table class="bio-table">${rows}</table></div>`;
+    return `<div class="bio-sec"><div class="bio-sec-title">${esc(sec.name.replace(/\s*:-$/, ''))}</div><table class="bio-table">${rows}</table></div>`;
   }).join('');
 
+  const mobSec = bio.mobile ? `<div class="bio-sec"><table class="bio-table"><tr><td class="lbl">Mobile No.</td><td class="sep">:</td><td><b>${esc(bio.mobile)}</b></td></tr></table></div>` : '';
   el.innerHTML = `
     <div class="bio-frame">
       <span class="corner c-tl">❖</span><span class="corner c-tr">❖</span>
@@ -275,42 +772,131 @@ function renderPreview() {
       ${bio.auspicious ? `<div class="bio-auspicious">${esc(bio.auspicious)}</div>` : ''}
       <div class="bio-main-title">${esc(bio.docTitle || 'MARRIAGE BIODATA')}</div>
       ${secHtml}
+      ${mobSec}
     </div>`;
+}
+
+function renderPreview() {
+  const el = document.getElementById('bioPreview');
+  el.className = `bio-page theme-${bio.theme}`;
+  if (bio.theme === 7) renderFloralPreview(el);
+  else renderClassicPreview(el);
+  wirePreviewDrag();
 }
 
 document.getElementById('themeStrip').addEventListener('click', e => {
   const b = e.target.closest('[data-th]');
-  if (b) { bio.theme = Number(b.dataset.th); renderThemes(); renderPreview(); }
+  if (b) {
+    bio.theme = Number(b.dataset.th);
+    saveDraft(); renderThemes(); renderPreview();
+  }
 });
-document.getElementById('selAuspicious').addEventListener('change', e => { bio.auspicious = e.target.value; renderPreview(); });
-document.getElementById('fDocTitle').addEventListener('input', e => { bio.docTitle = e.target.value; renderPreview(); });
+
+document.getElementById('fAuspicious').addEventListener('input', e => { bio.auspicious = e.target.value; saveDraft(); renderPreview(); });
+document.getElementById('selAuspicious').addEventListener('change', e => {
+  if (!e.target.value) return;
+  bio.auspicious = e.target.value;
+  document.getElementById('fAuspicious').value = bio.auspicious;
+  e.target.value = '';
+  saveDraft(); renderPreview();
+});
+document.getElementById('fDocTitle').addEventListener('input', e => { bio.docTitle = e.target.value; saveDraft(); renderPreview(); });
+document.getElementById('fMobile').addEventListener('input', e => { bio.mobile = e.target.value; saveDraft(); renderPreview(); });
+document.getElementById('chkGanesh').addEventListener('change', e => { bio.showGanesh = e.target.checked; saveDraft(); renderPreview(); });
+document.getElementById('rngFontScale').addEventListener('input', e => {
+  bio.fontScale = Number(e.target.value);
+  document.getElementById('lblFontScale').textContent = `${bio.fontScale}%`;
+  saveDraft(); renderPreview();
+});
 document.getElementById('fPhoto').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
-  const r = new FileReader(); r.onload = () => { bio.photo = r.result; renderPreview(); }; r.readAsDataURL(f);
+  const r = new FileReader(); r.onload = () => { bio.photo = r.result; saveDraft(); renderPreview(); }; r.readAsDataURL(f);
 });
 
 document.getElementById('sectionsEditor').addEventListener('input', e => {
-  const si = e.target.dataset.si, fi = e.target.dataset.fi, part = e.target.dataset.part;
-  if (si !== undefined) { bio.sections[si].fields[fi][part] = e.target.value; renderPreview(); }
-});
-document.getElementById('sectionsEditor').addEventListener('click', e => {
-  if (e.target.dataset.addf !== undefined) {
-    bio.sections[Number(e.target.dataset.addf)].fields.push({ k: 'New Field', v: '' });
-    renderEditors(); renderPreview();
+  const secN = e.target.dataset.secname;
+  if (secN !== undefined) {
+    bio.sections[Number(secN)].name = e.target.value;
+    saveDraft(); renderPreview();
+    return;
   }
-  if (e.target.dataset.delf !== undefined) {
-    const [si, fi] = e.target.dataset.delf.split(':').map(Number);
-    bio.sections[si].fields.splice(fi, 1);
-    renderEditors(); renderPreview();
+  const si = e.target.dataset.si, fi = e.target.dataset.fi, part = e.target.dataset.part;
+  if (si !== undefined) {
+    bio.sections[Number(si)].fields[Number(fi)][part] = e.target.value;
+    saveDraft(); renderPreview();
   }
 });
 
-document.getElementById('btnSample').addEventListener('click', () => { bio = SAMPLE(); renderThemes(); renderEditors(); renderPreview(); });
+document.getElementById('sectionsEditor').addEventListener('click', e => {
+  const addF = e.target.closest('[data-addf]');
+  if (addF) {
+    bio.sections[Number(addF.dataset.addf)].fields.push({ type: 'field', k: 'New Field', sep: ':-', v: '' });
+    saveDraft(); renderEditors(); renderPreview();
+    return;
+  }
+  const addL = e.target.closest('[data-addline]');
+  if (addL) {
+    bio.sections[Number(addL.dataset.addline)].fields.push({ type: 'line', k: '', sep: '', v: '' });
+    saveDraft(); renderEditors(); renderPreview();
+    return;
+  }
+  const qAdd = e.target.closest('[data-qadd]');
+  if (qAdd) {
+    const si = Number(qAdd.dataset.qadd);
+    bio.sections[si].fields.push({ type: 'field', k: qAdd.dataset.qname, sep: ':-', v: '' });
+    saveDraft(); renderEditors(); renderPreview();
+    return;
+  }
+  const mvBtn = e.target.closest('[data-mv]');
+  if (mvBtn) {
+    const [si, fi, dir] = mvBtn.dataset.mv.split(':').map(Number);
+    const toFi = fi + dir;
+    if (toFi >= 0 && toFi < bio.sections[si].fields.length) {
+      moveField(si, fi, si, toFi);
+    }
+    return;
+  }
+  const delF = e.target.closest('[data-delf]');
+  if (delF) {
+    const [si, fi] = delF.dataset.delf.split(':').map(Number);
+    bio.sections[si].fields.splice(fi, 1);
+    saveDraft(); renderEditors(); renderPreview();
+    return;
+  }
+  const delS = e.target.closest('[data-delsec]');
+  if (delS) {
+    const si = Number(delS.dataset.delsec);
+    if (bio.sections.length > 1) {
+      bio.sections.splice(si, 1);
+      saveDraft(); renderEditors(); renderPreview();
+    }
+  }
+});
+
+document.getElementById('btnAddSection').addEventListener('click', () => {
+  bio.sections.push({
+    name: 'New Section :-',
+    quickChips: ['Hobbies', 'Expectations', 'Maternal Details'],
+    fields: [{ type: 'field', k: 'Detail', sep: ':-', v: '' }]
+  });
+  saveDraft(); renderEditors(); renderPreview();
+});
+
+document.getElementById('btnSampleFloral').addEventListener('click', () => {
+  bio = SAMPLE_FLORAL(); saveDraft(); renderThemes(); renderEditors(); renderPreview();
+});
+document.getElementById('btnSampleClassic').addEventListener('click', () => {
+  bio = SAMPLE_CLASSIC(); saveDraft(); renderThemes(); renderEditors(); renderPreview();
+});
 document.getElementById('btnBlank').addEventListener('click', () => {
-  bio = SAMPLE();
+  const curTheme = bio.theme;
+  bio = curTheme === 7 ? SAMPLE_FLORAL() : SAMPLE_CLASSIC();
+  bio.theme = curTheme;
   bio.photo = '';
+  bio.docTitle = curTheme === 7 ? '' : 'MARRIAGE BIODATA';
+  bio.mobile = '';
   bio.sections.forEach(s => s.fields.forEach(f => f.v = ''));
-  renderEditors(); renderPreview();
+  saveDraft(); renderThemes(); renderEditors(); renderPreview();
 });
 
 renderThemes();
